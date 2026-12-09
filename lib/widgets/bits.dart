@@ -7,33 +7,36 @@ import 'app_icon.dart';
 import 'box.dart';
 import 'pressable.dart';
 
-/// `.ico` (+ `.g` `.b` `.p` variants): 46px glossy circle with an icon.
+/// `.ico`: neutral glass circle with an ink icon.
 class Ico extends StatelessWidget {
-  const Ico(this.icon, {super.key, this.v = ''});
+  const Ico(this.icon, {super.key, this.size = 46, this.color});
   final String icon;
-  final String v;
+  final double size;
+  final Color? color;
 
-  static const _t = {
-    '': (Color(0xFFFFE6B8), Color(0xFFF6BB5F), Color(0xFFD98A1C), Color(0xFF7A4705)),
-    'g': (Color(0xFFD4F0DF), Color(0xFF8FD3A9), Color(0xFF3F9457), Color(0xFF1D6A3B)),
-    'b': (Color(0xFFD6E9F9), Color(0xFF8FC2EA), Color(0xFF3A82B5), Color(0xFF1D5D93)),
-    'p': (Color(0xFFE6DCF9), Color(0xFFB9A3EA), Color(0xFF7048B0), Color(0xFF4F2F98)),
-  };
+  @override
+  Widget build(BuildContext context) => Orb(size: size, child: AppIcon(icon, color: color ?? AppColors.of(context).ink));
+}
+
+/// Neutral glass circle behind icons and avatar letters: the cards' glass with no tint.
+class Orb extends StatelessWidget {
+  const Orb({super.key, this.size = 46, required this.child});
+  final double size;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final (t1, t2, tc, fg) = _t[v]!;
+    final c = AppColors.of(context);
     return CssBox(
       radius: 999,
-      width: 46,
-      height: 46,
-      layers: [
-        CssRadial(const Offset(.3, .22), [(const Color(0xFFFFFFFF), 0), (const Color(0xFFFFFFFF), .09), (const Color(0x00FFFFFF), .34)]),
-        CssLinear(160, [(t1, 0), (t2, 1)]),
-      ],
-      insets: [sh(0, -6, 10, 0, const Color(0x1F000000)), sh(0, 1, 2, 0, const Color(0xCCFFFFFF))],
-      shadows: [sh(0, 8, 16, -8, tc)],
-      child: Center(child: AppIcon(icon, color: fg)),
+      width: size,
+      height: size,
+      color: mix(c.ink, c.dark ? .06 : .04),
+      layers: glassLayers(c),
+      border: c.gb,
+      insets: [sh(0, -5, 8, 0, Color(c.dark ? 0x33000000 : 0x10000000)), ...glassInsets(c)],
+      shadows: [sh(0, 6, 12, -6, c.sh)],
+      child: Center(child: child),
     );
   }
 }
