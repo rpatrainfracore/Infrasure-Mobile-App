@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -42,10 +43,10 @@ class _Tr {
 
 class _TabAnim {
   _TabAnim(double v)
-      : grow = _Tr(550, Ease.tabGrow, v), // flex-grow 1 -> 2.3
-        label = _Tr(500, Ease.label, v), // max-width 0 -> 70px
-        fade = _Tr(300, Ease.css, v),
-        slide = _Tr(400, Ease.css, v),
+      : grow = _Tr(300, Ease.tabGrow, v), // flex-grow 1 -> 2.3
+        label = _Tr(280, Ease.label, v), // max-width 0 -> 70px
+        fade = _Tr(250, Ease.css, v),
+        slide = _Tr(280, Ease.css, v),
         color = _Tr(250, Ease.css, v);
   final _Tr grow, label, fade, slide, color;
   List<_Tr> get all => [grow, label, fade, slide, color];
@@ -53,8 +54,9 @@ class _TabAnim {
 
 /// `.tabbar` with the liquid `.drop` that follows the active tab and squishes.
 class GlassTabBar extends StatefulWidget {
-  const GlassTabBar({super.key, required this.active, required this.pages, required this.visible, required this.squish, required this.badge, required this.onTap});
+  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.visible, required this.squish, required this.badge, required this.onTap});
   final String active;
+  final ValueListenable<String?> swipe; // during a finger swipe, the tab to show as active already
   final PageController pages; // the tabs' pager: the drop follows its offset live
   final bool visible; // false = display:none (auth screens)
   final int squish; // bump to replay the squish keyframes
@@ -66,7 +68,8 @@ class GlassTabBar extends StatefulWidget {
 }
 
 class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStateMixin {
-  late final List<_TabAnim> _tabs = [for (final t in tabItems) _TabAnim(t.$1 == widget.active ? 1 : 0)];
+  late String _shown = _target;
+  late final List<_TabAnim> _tabs = [for (final t in tabItems) _TabAnim(t.$1 == _shown ? 1 : 0)];
   late final Ticker _ticker = createTicker(_tick);
   double _now = 0, _squishAt = -1e9;
   String? _pressed;
@@ -77,26 +80,46 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     if (!busy) _ticker.stop();
   }
 
+  String get _target => widget.swipe.value ?? widget.active;
+
   @override
   void initState() {
     super.initState();
+    widget.swipe.addListener(_swiped);
     _ticker.start();
+  }
+
+  void _show(bool snap) {
+    _shown = _target;
+    for (var i = 0; i < tabItems.length; i++) {
+      final on = tabItems[i].$1 == _shown ? 1.0 : 0.0;
+      for (final x in _tabs[i].all) {
+        x.go(on, _now, snap: snap);
+      }
+    }
+  }
+
+  void _swiped() {
+    if (!widget.visible || _target == _shown) return;
+    setState(() => _show(false));
+    _wake();
   }
 
   @override
   void didUpdateWidget(GlassTabBar old) {
     super.didUpdateWidget(old);
+    if (old.swipe != widget.swipe) {
+      old.swipe.removeListener(_swiped);
+      widget.swipe.addListener(_swiped);
+    }
     // Transitions never run while (or right after being) display:none.
     final snap = !widget.visible || !old.visible;
-    if (old.active != widget.active || snap) {
-      for (var i = 0; i < tabItems.length; i++) {
-        final on = tabItems[i].$1 == widget.active ? 1.0 : 0.0;
-        for (final x in _tabs[i].all) {
-          x.go(on, _now, snap: snap);
-        }
-      }
-    }
+    if (_target != _shown || snap) _show(snap);
     if (widget.visible && old.squish != widget.squish) _squishAt = _now;
+    _wake();
+  }
+
+  void _wake() {
     if (!_ticker.isActive) {
       // Ticker time restarts at 0, so rebase every running clock.
       final shift = _now;
@@ -113,6 +136,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    widget.swipe.removeListener(_swiped);
     _ticker.dispose();
     super.dispose();
   }
@@ -173,6 +197,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                 transform: Matrix4.diagonal3Values(sx, sy, 1),
                 child: CssBox(
                   radius: 32,
+                  cache: false, // its width changes every frame while it moves
                   // Neutral frosted glass: white in light mode, faint light-on-dark in dark mode.
                   layers: [
                     CssRadial(const Offset(.24, .18), [(c.hi, 0), (c.hi, .09), (null, .46)], rx: .6, ry: .55),
@@ -219,7 +244,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     }
     return Semantics(
       button: true,
-      selected: id == widget.active,
+      selected: id == _shown,
       label: label,
       excludeSemantics: true,
       child: Listener(

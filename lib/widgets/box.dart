@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/colors.dart';
@@ -25,6 +27,7 @@ class CssBox extends StatelessWidget {
     this.sat = 1,
     this.grouped = false,
     this.clip = false,
+    this.cache = true,
     this.padding,
     this.width,
     this.height,
@@ -39,6 +42,7 @@ class CssBox extends StatelessWidget {
   final double blur, sat;
   final bool grouped; // share the backdrop with sibling glass in a BackdropGroup
   final bool clip; // overflow:hidden
+  final bool cache; // keep blurred inset shadows as images; false when the size animates (the tab drop)
   final EdgeInsetsGeometry? padding;
   final double? width, height;
   final Widget? child;
@@ -49,14 +53,22 @@ class CssBox extends StatelessWidget {
     final bw = border == null ? 0.0 : borderPx(context);
     final pad = border == null ? padding : EdgeInsets.all(bw).add(padding ?? EdgeInsets.zero);
     Widget w = CustomPaint(
-      painter: _BoxPainter(radius, color, layers, border, bw, insets),
+      painter: _BoxPainter(radius, color, layers, border, bw, insets, cache ? MediaQuery.devicePixelRatioOf(context) : 0),
       child: pad == null ? child : Padding(padding: pad, child: child),
     );
     if (blur > 0) {
+      // In sliding tabs the live blur pauses; glass made like the frost shows the frost instead.
+      final scope = FrostScope.maybeOf(context);
+      final frost = scope?.frost;
+      if (scope != null) {
+        // Other blurred boxes (the near-opaque due card) just show the still, already soft background.
+        final fill = _FrostFill(frost: frost?.blur == blur && frost?.sat == sat ? frost : null, ticks: scope.ticks);
+        w = Stack(fit: StackFit.passthrough, children: [Positioned.fill(child: fill), w]);
+      }
       final f = backdrop(blur, sat);
       w = grouped && BackdropGroup.of(context) != null
-          ? BackdropFilter.grouped(filter: f, child: w)
-          : BackdropFilter(filter: f, child: w);
+          ? BackdropFilter.grouped(filter: f, enabled: frost == null, child: w)
+          : BackdropFilter(filter: f, enabled: frost == null, child: w);
     }
     if (blur > 0 || clip) w = ClipRRect(clipper: _Clip(radius), child: w);
     if (shadows.isNotEmpty) w = CustomPaint(painter: _ShadowPainter(radius, shadows), child: w);
@@ -75,13 +87,50 @@ class _Clip extends CustomClipper<RRect> {
 }
 
 class _BoxPainter extends CustomPainter {
-  const _BoxPainter(this.radius, this.color, this.layers, this.border, this.bw, this.insets);
+  const _BoxPainter(this.radius, this.color, this.layers, this.border, this.bw, this.insets, this.dpr);
   final double radius;
   final Color? color;
   final List<Gradient> layers;
   final Color? border;
   final double bw; // border width, 0 without border
   final List<BoxShadow> insets;
+  final double dpr; // 0: draw blurred insets live instead of from the cache
+
+  /// Blurred inset shadows drawn once at device resolution: live, each one is an offscreen pass every frame.
+  static final _insetImages = <(Size, double, double, double, BoxShadow), ui.Image>{};
+
+  void _inset(Canvas canvas, Rect rect, RRect inner, BoxShadow s) {
+    final hole = _rr(inner.outerRect.deflate(s.spreadRadius).shift(s.offset), inner.tlRadiusX - s.spreadRadius);
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(s.blurRadius * 2 + s.offset.distance + 2))
+      ..addRRect(hole);
+    final p = Paint()..color = s.color;
+    if (s.blurRadius > 0) p.maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius / 2);
+    canvas.save();
+    canvas.clipRRect(inner);
+    canvas.drawPath(path, p);
+    canvas.restore();
+  }
+
+  ui.Image _insetImage(Rect rect, RRect inner, BoxShadow s) {
+    final key = (rect.size, radius, bw, dpr, s); // values, not toString: release builds shorten that
+    var img = _insetImages[key];
+    if (img == null) {
+      if (_insetImages.length >= 64) {
+        for (final i in _insetImages.values) {
+          i.dispose();
+        }
+        _insetImages.clear();
+      }
+      final rec = ui.PictureRecorder();
+      _inset(Canvas(rec)..scale(dpr), rect, inner, s);
+      final pic = rec.endRecording();
+      _insetImages[key] = img = pic.toImageSync((rect.width * dpr).ceil(), (rect.height * dpr).ceil());
+      pic.dispose();
+    }
+    return img;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -98,19 +147,15 @@ class _BoxPainter extends CustomPainter {
 
     if (insets.isNotEmpty) {
       final inner = _rr(rect.deflate(bw), radius - bw);
-      canvas.save();
-      canvas.clipRRect(inner);
       for (final s in insets.reversed) {
-        final hole = _rr(inner.outerRect.deflate(s.spreadRadius).shift(s.offset), inner.tlRadiusX - s.spreadRadius);
-        final path = Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(s.blurRadius * 2 + s.offset.distance + 2))
-          ..addRRect(hole);
-        final p = Paint()..color = s.color;
-        if (s.blurRadius > 0) p.maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius / 2);
-        canvas.drawPath(path, p);
+        if (s.blurRadius > 0 && dpr > 0) {
+          final img = _insetImage(rect, inner, s);
+          canvas.drawImageRect(img, Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
+              Rect.fromLTWH(0, 0, img.width / dpr, img.height / dpr), Paint()..filterQuality = FilterQuality.low);
+        } else {
+          _inset(canvas, rect, inner, s);
+        }
       }
-      canvas.restore();
     }
 
     if (border != null) {
@@ -208,5 +253,84 @@ class Glass extends StatelessWidget {
       height: height,
       child: child,
     );
+  }
+}
+
+/// A still copy of the background as the glass blur shows it (blurred, saturated), made when the
+/// tabs start to slide: the background holds still meanwhile, so it matches the live blur.
+class Frost {
+  const Frost(this.image, this.origin, this.blur, this.sat);
+  final ui.Image image; // at logical pixels
+  final Offset origin; // where the image's top left is on screen
+  final double blur, sat; // the backdrop it stands in for
+}
+
+/// Gives the boxes inside the tabs the [frost] while they slide; [ticks] fires as the page moves.
+class FrostScope extends InheritedWidget {
+  const FrostScope({super.key, required this.frost, required this.ticks, required super.child});
+  final Frost? frost;
+  final Listenable ticks;
+
+  static FrostScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FrostScope>();
+
+  @override
+  bool updateShouldNotify(FrostScope old) => old.frost != frost || old.ticks != ticks;
+}
+
+/// The part of the frost behind a box. Its own layer, so following the page as it slides
+/// repaints only this, not the box's content.
+class _FrostFill extends LeafRenderObjectWidget {
+  const _FrostFill({required this.frost, required this.ticks});
+  final Frost? frost;
+  final Listenable ticks;
+
+  @override
+  _RenderFrost createRenderObject(BuildContext context) => _RenderFrost(frost, ticks);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFrost r) => r.set(frost, ticks);
+}
+
+class _RenderFrost extends RenderBox {
+  _RenderFrost(this._frost, this._ticks);
+  Frost? _frost;
+  Listenable _ticks;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  void set(Frost? frost, Listenable ticks) {
+    if (frost == _frost && ticks == _ticks) return;
+    if (attached && _frost != null) _ticks.removeListener(markNeedsPaint);
+    _frost = frost;
+    _ticks = ticks;
+    if (attached && _frost != null) _ticks.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    if (_frost != null) _ticks.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    if (_frost != null) _ticks.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final f = _frost;
+    if (f == null) return;
+    final at = localToGlobal(Offset.zero) - f.origin;
+    context.canvas.drawImageRect(f.image, at & size, offset & size, Paint()..filterQuality = FilterQuality.low);
   }
 }
