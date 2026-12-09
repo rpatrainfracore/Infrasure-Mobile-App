@@ -40,7 +40,7 @@ class MaintenanceScreen extends StatelessWidget {
           ]),
         );
 
-    Widget method(String m, String icon, String v, String label) {
+    Widget method(String m, String icon, String label) {
       final on = s.method == m;
       return Padding(
         padding: EdgeInsets.only(bottom: m == 'UPI' ? 0 : 12),
@@ -55,7 +55,7 @@ class MaintenanceScreen extends StatelessWidget {
               shadows: on ? [sh(0, 0, 0, 3, const Color(0x223B505A)), sh(0, 14, 30, -16, c.sh)] : null,
               insets: on ? [sh(0, 1, 0, 0, c.hi)] : null,
               child: Row(children: [
-                Ico(icon, v: v),
+                Ico(icon),
                 const SizedBox(width: 14),
                 Expanded(child: Text(label, style: ts(15.5, w: w650, c: c.ink, ls: 0))),
                 _Radio(on: on),
@@ -75,9 +75,9 @@ class MaintenanceScreen extends StatelessWidget {
       const SizedBox(height: 12),
       row('August 2023', true),
       const H3('Pay with'),
-      method('Card', 'card', 'b', 'Credit / Debit card'),
-      method('Net banking', 'bank', 'p', 'Net banking'),
-      method('UPI', 'qr', 'g', 'UPI'),
+      method('Card', 'card', 'Credit / Debit card'),
+      method('Net banking', 'bank', 'Net banking'),
+      method('UPI', 'qr', 'UPI'),
       const SizedBox(height: 24),
       PrimaryBtn(s.paid ? 'All paid' : 'Pay ₹4,250', disabled: s.paid, onTap: () => s.load(s.pay)),
     ]);

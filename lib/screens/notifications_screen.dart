@@ -23,14 +23,14 @@ class NotificationsScreen extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       ItemCard(
-        leading: const Ico('users', v: 'p'),
+        leading: const Ico('users'),
         title: 'Visitor at gate',
         sub: 'Amit Sharma is waiting at Gate 2',
         trailing: s.dots.contains(1) ? const Dot() : null,
         onTap: () => s.readNotification(1),
       ),
       const Eyebrow('Earlier'),
-      const ItemCard(leading: Ico('cal', v: 'b'), title: 'Committee meeting', sub: 'AGM on 2 Aug, 6 PM', button: false),
+      const ItemCard(leading: Ico('cal'), title: 'Committee meeting', sub: 'AGM on 2 Aug, 6 PM', button: false),
     ]);
   }
 }

@@ -67,17 +67,7 @@ class ProfileScreen extends StatelessWidget {
         button: false,
         title: 'Rohan Rao',
         sub: 'Spouse',
-        leading: CssBox(
-          radius: 999,
-          width: 46,
-          height: 46,
-          layers: [
-            CssRadial(const Offset(.3, .22), [(Colors.white, 0), (Colors.white, .09), (null, .34)]),
-            CssLinear(160, [(const Color(0xFFD4F0DF), 0), (const Color(0xFF8FD3A9), 1)]),
-          ],
-          insets: [sh(0, -5, 8, 0, const Color(0x1A000000))],
-          child: Center(child: Text('R', style: ts(16, w: w700, c: const Color(0xFF1D6A3B)))),
-        ),
+        leading: Orb(child: Text('R', style: ts(16, w: w700, c: c.ink))),
       ),
     ]);
   }

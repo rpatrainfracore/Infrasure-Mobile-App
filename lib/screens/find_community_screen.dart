@@ -73,7 +73,7 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: m == found.last ? 0 : 12),
             child: ItemCard(
-              leading: const Ico('bld', v: 'g'),
+              leading: const Ico('bld'),
               title: m.$1,
               sub: m.$2,
               chev: true,

@@ -9,13 +9,13 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 
-/// `ITEMS`: name, type, icon, ico variant, favourite, go.
+/// `ITEMS`: name, type, icon, favourite, go.
 const searchItems = [
-  ('Maintenance', 'Module', 'tool', '', true, 'maintenance'),
-  ('Visitor Entry', 'Module', 'users', 'g', true, null),
-  ('Meetings', 'Module', 'cal', 'b', false, null),
-  ('Helpdesk', 'Module', 'chat', 'p', false, null),
-  ('Rohan Rao', 'Family · Spouse', 'user', 'g', false, null),
+  ('Maintenance', 'Module', 'tool', true, 'maintenance'),
+  ('Visitor Entry', 'Module', 'users', true, null),
+  ('Meetings', 'Module', 'cal', false, null),
+  ('Helpdesk', 'Module', 'chat', false, null),
+  ('Rohan Rao', 'Family · Spouse', 'user', false, null),
 ];
 
 /// `#search` — segmented filter + live search.
@@ -40,7 +40,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final s = AppScope.of(context);
     final c = AppColors.of(context);
     final q = _q.text.trim().toLowerCase();
-    final list = searchItems.where((x) => (_mode == 'all' || x.$5) && '${x.$1} ${x.$2}'.toLowerCase().contains(q)).toList();
+    final list = searchItems.where((x) => (_mode == 'all' || x.$4) && '${x.$1} ${x.$2}'.toLowerCase().contains(q)).toList();
 
     Widget seg(String id, String label) {
       final on = _mode == id;
@@ -87,11 +87,11 @@ class _SearchScreenState extends State<SearchScreen> {
         Padding(
           padding: EdgeInsets.only(bottom: x == list.last ? 0 : 12),
           child: ItemCard(
-            leading: Ico(x.$3, v: x.$4),
+            leading: Ico(x.$3),
             title: x.$1,
             sub: x.$2,
             chev: true,
-            onTap: () => x.$6 != null ? s.go(x.$6!) : s.toast('Coming soon'),
+            onTap: () => x.$5 != null ? s.go(x.$5!) : s.toast('Coming soon'),
           ),
         ),
     ]);

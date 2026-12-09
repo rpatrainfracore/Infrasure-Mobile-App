@@ -20,19 +20,19 @@ class HomeScreen extends StatelessWidget {
     final h = DateTime.now().hour;
     void soon() => s.toast('Coming soon');
 
-    Widget tile(String icon, String v, String label, VoidCallback onTap) => Pressable(
+    Widget tile(String icon, String label, VoidCallback onTap) => Pressable(
           onTap: onTap,
           child: Glass(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Ico(icon, v: v),
+              Ico(icon),
               const SizedBox(height: 16),
               Text(label, style: ts(14.5, w: w600, c: c.ink, ls: 0)),
             ]),
           ),
         );
-    final maint = tile('tool', '', 'Maintenance', () => s.go('maintenance'));
-    final visitor = tile('users', 'g', 'Visitor entry', soon);
+    final maint = tile('tool', 'Maintenance', () => s.go('maintenance'));
+    final visitor = tile('users', 'Visitor entry', soon);
 
     return MainPage(id: 'home', children: [
       Padding(
@@ -72,9 +72,9 @@ class HomeScreen extends StatelessWidget {
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: tile('cal', 'b', 'Meetings', soon)),
+        Expanded(child: tile('cal', 'Meetings', soon)),
         const SizedBox(width: 12),
-        Expanded(child: tile('chat', 'p', 'Helpdesk', soon)),
+        Expanded(child: tile('chat', 'Helpdesk', soon)),
       ]),
     ]);
   }
