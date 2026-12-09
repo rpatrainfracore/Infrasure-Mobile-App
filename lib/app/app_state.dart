@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/css.dart';
+import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
 const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'search', 'notifications', 'profile', 'settings', 'maintenance'];
@@ -33,6 +34,19 @@ class AppState extends ChangeNotifier {
   /// The five tabs side by side: swiped by the user, or moved here when a tab is shown.
   final pages = PageController();
 
+  /// True while the pager is between tabs (swiped or sliding). Neither of these notifies the app:
+  /// only the glass, the background and the tab bar listen, so a swipe rebuilds nothing else.
+  final moving = ValueNotifier(false);
+
+  /// During a finger swipe, the tab the page is mostly over (the tab bar shows it right away); else null.
+  final swipeTab = ValueNotifier<String?>(null);
+
+  /// The background's still glass backdrop while [moving]: the glass in the tabs shows it instead of blurring live.
+  final frost = ValueNotifier<Frost?>(null);
+
+  /// Bumped instead of notifying the app when only the tab changed: then just the tab bar has anything to show.
+  final tabBar = ValueNotifier(0);
+
   bool get auth => authIds.contains(current);
   String get activeTab => current == 'maintenance' ? origin : current;
 
@@ -50,7 +64,8 @@ class AppState extends ChangeNotifier {
         pages.jumpToPage(i);
       }
     }
-    notifyListeners();
+    // A whole-app rebuild here costs frames just as a swipe lands.
+    tabIds.contains(from) && tabIds.contains(id) ? tabBar.value++ : notifyListeners();
   }
 
   void go(String id) {
@@ -132,6 +147,10 @@ class AppState extends ChangeNotifier {
     _toastTimer?.cancel();
     reg.dispose();
     pages.dispose();
+    moving.dispose();
+    swipeTab.dispose();
+    frost.dispose();
+    tabBar.dispose();
     ol.dispose();
     rs.dispose();
     for (final s in scrolls.values) {

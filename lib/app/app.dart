@@ -15,6 +15,7 @@ import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../widgets/box.dart';
 import '../widgets/mesh_background.dart';
 import '../widgets/overlays.dart';
 import '../widgets/tab_bar.dart';
@@ -116,7 +117,7 @@ class Shell extends StatelessWidget {
 
     final phone = Stack(
       children: [
-        const Positioned.fill(child: MeshBackground()),
+        Positioned.fill(child: MeshBackground(pause: s.moving, frost: s.frost)),
         Positioned.fill(
           bottom: kb,
           child: Stack(
@@ -141,7 +142,10 @@ class Shell extends StatelessWidget {
                 left: 14,
                 right: 14,
                 bottom: 14,
-                child: GlassTabBar(active: s.activeTab, pages: s.pages, visible: !s.auth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                child: ListenableBuilder(
+                  listenable: s.tabBar,
+                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.auth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                ),
               ),
             ],
           ),
@@ -216,19 +220,33 @@ class _Tabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return NotificationListener<ScrollEndNotification>(
+    return NotificationListener<ScrollNotification>(
       onNotification: (n) {
+        if (n.depth != 0) return false; // a page's own vertical scroll, not the pager
         final p = s.pages.page;
-        // depth 0 is the pager itself, not a page's own vertical scroll.
-        if (n.depth == 0 && p != null && tabIds.contains(s.current) && tabIds[p.round()] != s.current) s.show(tabIds[p.round()]);
+        final onTabs = p != null && tabIds.contains(s.current);
+        if (n is ScrollStartNotification) {
+          s.moving.value = true;
+          if (n.dragDetails != null && onTabs) s.swipeTab.value = s.current;
+        } else if (n is ScrollUpdateNotification) {
+          if (s.swipeTab.value != null && onTabs) s.swipeTab.value = tabIds[p.round().clamp(0, tabIds.length - 1)]; // iOS overscroll goes past the ends
+        } else if (n is ScrollEndNotification) {
+          if (onTabs && tabIds[p.round()] != s.current) s.show(tabIds[p.round()]);
+          s.swipeTab.value = null;
+          s.moving.value = false;
+        }
         return false;
       },
-      child: PageView(
-        controller: s.pages,
-        // The keyboard is up: a sideways drag must not change the tab while typing.
-        physics: typing ? const NeverScrollableScrollPhysics() : null,
-        allowImplicitScrolling: true,
-        children: [for (final id in tabIds) _Group(child: _screen(id))],
+      child: ValueListenableBuilder(
+        valueListenable: s.frost,
+        builder: (context, frost, pager) => FrostScope(frost: frost, ticks: s.pages, child: pager!),
+        child: PageView(
+          controller: s.pages,
+          // The keyboard is up: a sideways drag must not change the tab while typing.
+          physics: typing ? const NeverScrollableScrollPhysics() : null,
+          allowImplicitScrolling: true,
+          children: [for (final id in tabIds) _Group(child: _screen(id))],
+        ),
       ),
     );
   }
