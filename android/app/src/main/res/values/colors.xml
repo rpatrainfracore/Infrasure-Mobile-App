@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- base colour from Community_2.html -->
+    <color name="base">#F7F3EE</color>
+	<color name="ic_launcher_background">#FFFFFF</color>
+</resources>

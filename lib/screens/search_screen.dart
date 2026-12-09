@@ -1,0 +1,99 @@
+import 'package:flutter/widgets.dart';
+
+import '../app/app_state.dart';
+import '../core/colors.dart';
+import '../core/css.dart';
+import '../core/styles.dart';
+import '../widgets/bits.dart';
+import '../widgets/box.dart';
+import '../widgets/controls.dart';
+import '../widgets/layouts.dart';
+
+/// `ITEMS`: name, type, icon, ico variant, favourite, go.
+const searchItems = [
+  ('Maintenance', 'Module', 'tool', '', true, 'maintenance'),
+  ('Visitor Entry', 'Module', 'users', 'g', true, null),
+  ('Meetings', 'Module', 'cal', 'b', false, null),
+  ('Helpdesk', 'Module', 'chat', 'p', false, null),
+  ('Rohan Rao', 'Family · Spouse', 'user', 'g', false, null),
+];
+
+/// `#search` — segmented filter + live search.
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final _q = TextEditingController();
+  String _mode = 'all';
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final c = AppColors.of(context);
+    final q = _q.text.trim().toLowerCase();
+    final list = searchItems.where((x) => (_mode == 'all' || x.$5) && '${x.$1} ${x.$2}'.toLowerCase().contains(q)).toList();
+
+    Widget seg(String id, String label) {
+      final on = _mode == id;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _mode = id),
+          child: Semantics(
+            button: true,
+            selected: on,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: on ? 1 : 0),
+              duration: const Duration(milliseconds: 300),
+              curve: Ease.css,
+              builder: (context, t, _) => CssBox(
+                radius: 18,
+                height: 42,
+                layers: on
+                    ? [CssLinear(180, c.dark ? [(const Color(0x30FFFFFF), 0), (const Color(0x14FFFFFF), 1)] : [(const Color(0xD9FFFFFF), 0), (const Color(0x80FFFFFF), 1)])]
+                    : const [],
+                insets: on ? [sh(0, 1, 0, 0, const Color(0xFFFFFFFF))] : const [],
+                shadows: [sh(0, 4, 10, -4, Color.fromRGBO(0, 0, 0, .2 * t))],
+                child: Center(child: Text(label, style: ts(14, w: w600, c: Color.lerp(c.muted, c.ink, t), ls: 0))),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return MainPage(id: 'search', children: [
+      const PageHead('Search', 'Find modules and people'),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Glass(radius: 22, padding: const EdgeInsets.all(4), child: Row(children: [seg('all', 'Search anything'), seg('fav', 'Favourites')])),
+      ),
+      GlassField(controller: _q, icon: 'search', hint: 'Search modules, people…', onChanged: (_) => setState(() {})),
+      if (list.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 36),
+          child: Text('No results found', textAlign: TextAlign.center, style: ts(15, c: c.muted)),
+        ),
+      for (final x in list)
+        Padding(
+          padding: EdgeInsets.only(bottom: x == list.last ? 0 : 12),
+          child: ItemCard(
+            leading: Ico(x.$3, v: x.$4),
+            title: x.$1,
+            sub: x.$2,
+            chev: true,
+            onTap: () => x.$6 != null ? s.go(x.$6!) : s.toast('Coming soon'),
+          ),
+        ),
+    ]);
+  }
+}

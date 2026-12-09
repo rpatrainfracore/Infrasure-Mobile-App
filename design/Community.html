@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f3ee">
+<title>Community</title>
+<style>
+:root{--base:#f7f3ee;--ink:#16181a;--muted:#7f858a;--line:#ffffff80;--g1:#ffffffb0;--g2:#ffffff4d;--gb:#ffffffc0;--hi:#fffffff2;--sh:#5a3c1a30;--primary:#3b505a;--accent:#d98a1c;--accent-soft:#ffe7c2;--accent-ink:#9a5a05;--ok:#3f9457;--danger:#cf5a52;
+--b1:#ffd7a0;--b2:#bfe8cb;--b3:#f9bcb1;--b4:#d9cdf6;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--base:#0d0f11;--ink:#f3f1ee;--muted:#9a9fa4;--line:#ffffff1f;--g1:#ffffff1f;--g2:#ffffff08;--gb:#ffffff2e;--hi:#ffffff3d;--sh:#00000066;--primary:#7b98a5;--accent:#eba340;--accent-soft:#4a3414;--accent-ink:#f2bd6a;--b1:#6b4514;--b2:#14503f;--b3:#5a2430;--b4:#2c2560;color-scheme:dark}}
+:root[data-theme="dark"]{--base:#0d0f11;--ink:#f3f1ee;--muted:#9a9fa4;--line:#ffffff1f;--g1:#ffffff1f;--g2:#ffffff08;--gb:#ffffff2e;--hi:#ffffff3d;--sh:#00000066;--primary:#7b98a5;--accent:#eba340;--accent-soft:#4a3414;--accent-ink:#f2bd6a;--b1:#6b4514;--b2:#14503f;--b3:#5a2430;--b4:#2c2560;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--base);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;letter-spacing:-.011em}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+input{font:inherit;color:inherit}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.glass,.card,.field,.seg{background:radial-gradient(120% 100% at 0 0,var(--hi),transparent 52%),linear-gradient(150deg,var(--g1),var(--g2));-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);border:1px solid var(--gb);box-shadow:inset 0 1px 0 var(--hi),inset 0 -1px 0 #ffffff22,0 14px 30px -16px var(--sh)}
+
+.phone{height:100%;width:100%;position:relative;overflow:hidden;background:var(--base)}
+.app{height:100%;display:flex;flex-direction:column;position:relative}
+/* liquid mesh background */
+.app:before,.app:after{content:"";position:absolute;inset:-25%;pointer-events:none;filter:blur(30px);animation:drift 24s ease-in-out infinite alternate}
+.app:before{background:radial-gradient(34% 22% at 82% 14%,var(--b1),transparent 70%),radial-gradient(36% 26% at 12% 50%,var(--b2),transparent 70%),radial-gradient(34% 24% at 85% 88%,var(--b3),transparent 70%)}
+.app:after{background:radial-gradient(26% 18% at 14% 8%,var(--b4),transparent 70%),radial-gradient(22% 16% at 60% 60%,var(--b1),transparent 72%);animation-duration:31s;animation-direction:alternate-reverse;opacity:.8}
+@keyframes drift{to{transform:translate3d(4%,3%,0) scale(1.08) rotate(3deg)}}
+.views{flex:1;position:relative;min-height:0;z-index:1}
+.view{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;opacity:0;visibility:hidden;transform:translateY(10px) scale(.99);filter:blur(6px);transition:opacity .3s ease,transform .35s cubic-bezier(.2,.9,.3,1),filter .3s,visibility 0s .3s}
+.view::-webkit-scrollbar{display:none}
+.view.active{opacity:1;visibility:visible;transform:none;filter:none;transition-delay:0s}
+.page{padding:22px 20px 132px}
+.title{font-size:34px;font-weight:700;letter-spacing:-.035em;margin:6px 0 4px}
+.sub{color:var(--muted);font-size:15px;margin:0 0 22px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:26px 4px 12px}
+h3{font-size:18px;font-weight:650;margin:28px 2px 14px;letter-spacing:-.02em}
+.card{border-radius:26px}
+
+/* floating liquid-glass tab bar */
+.tabbar{position:absolute;z-index:10;left:14px;right:14px;bottom:14px;height:70px;padding:7px;border-radius:38px;display:flex;align-items:stretch;gap:0;
+background:linear-gradient(160deg,var(--g1),var(--g2));-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);border:1px solid var(--gb);box-shadow:inset 0 1px 0 var(--hi),inset 0 -8px 16px #ffffff14,0 22px 40px -14px var(--sh),0 2px 6px #00000012}
+.app[data-mode="auth"] .tabbar{display:none}
+.drop{position:absolute;top:7px;bottom:7px;left:0;border-radius:32px;pointer-events:none;will-change:transform,width;
+background:radial-gradient(60% 55% at 24% 18%,#fffffff2 0 9%,transparent 46%),radial-gradient(90% 70% at 50% 120%,#ffb95a99,transparent 65%),linear-gradient(170deg,#ffe9c7cc,#ffcf8ccc);
+border:1px solid #ffffffb8;box-shadow:inset 0 2px 3px #ffffffe6,inset 0 -7px 12px #e8921f38,0 8px 18px -8px #e8921f99}
+.drop.squish{animation:squish .6s cubic-bezier(.3,1.4,.5,1)}
+@keyframes squish{0%{transform:var(--t) scale(1,1)}30%{transform:var(--t) scale(1.1,.9)}65%{transform:var(--t) scale(.97,1.05)}100%{transform:var(--t) scale(1,1)}}
+.tab{position:relative;z-index:1;flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:7px;color:var(--muted);border-radius:32px;font-size:13px;font-weight:650;white-space:nowrap;transition:flex-grow .55s cubic-bezier(.3,1.35,.5,1),color .25s}
+.tab.on{flex-grow:2.3;color:#a05d06}
+.tab .lb{max-width:0;opacity:0;overflow:hidden;transform:translateX(-6px);transition:max-width .5s cubic-bezier(.3,1.2,.5,1),opacity .3s,transform .4s}
+.tab.on .lb{max-width:70px;opacity:1;transform:none}
+.tab:active .i{transform:scale(.88)}.tab .i{transition:transform .2s}
+.ic{position:relative;display:grid}
+.badge{position:absolute;top:-2px;right:-3px;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffd08a,var(--accent));box-shadow:0 0 0 2px #fff9}
+.badge[hidden]{display:none}
+
+/* auth */
+.auth{padding:0 24px;display:flex;flex-direction:column;justify-content:center;min-height:100%}
+.logo{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;margin-bottom:28px;color:#fff;background:radial-gradient(circle at 30% 22%,#fff 0 8%,transparent 30%),linear-gradient(160deg,#6a8794,#3b505a);box-shadow:inset 0 -8px 14px #0003,inset 0 2px 3px #fff9,0 16px 28px -10px #3b505a}
+.logo .i{width:28px;height:28px}
+.auth h1{font-size:34px;letter-spacing:-.035em;margin:0 0 8px}
+.auth p{color:var(--muted);font-size:16px;line-height:1.5;margin:0 0 30px}
+.lbl{font-size:13px;font-weight:600;margin:0 4px 8px;display:block;color:var(--muted)}
+.field{height:58px;border-radius:20px;display:flex;align-items:center;gap:12px;padding:0 18px;margin-bottom:18px;color:var(--muted);transition:border-color .2s,box-shadow .2s}
+.field:focus-within{border-color:var(--primary);color:var(--ink);box-shadow:0 0 0 4px #3b505a22,inset 0 1px 0 var(--hi)}
+.field.err{border-color:var(--danger)}
+.field input{border:0;outline:0;background:none;flex:1;font-size:16px;min-width:0}
+.errmsg{color:var(--danger);font-size:13px;margin:-8px 4px 16px;display:none}.errmsg.show{display:block}
+.btn{width:100%;height:58px;border-radius:29px;color:#fff;font-weight:650;font-size:16px;text-align:center;background:radial-gradient(80% 60% at 30% 0,#ffffff55,transparent 60%),linear-gradient(180deg,#5d7a87,#3b505a);border:1px solid #ffffff55;box-shadow:inset 0 1px 0 #ffffff80,inset 0 -6px 12px #0000002e,0 16px 26px -12px #3b505a;transition:transform .2s cubic-bezier(.3,1.5,.5,1),opacity .2s}
+.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.55;box-shadow:none}
+.link{display:block;margin:22px auto 0;color:var(--muted);font-size:14px;font-weight:600;text-align:center}
+.link b{color:var(--accent-ink)}
+.back{display:inline-flex;align-items:center;color:var(--ink);font-weight:600;font-size:15px;height:40px;margin:-6px 0 8px -6px;padding:0 14px 0 6px;border-radius:20px}
+
+/* home */
+.hello{display:flex;align-items:center;justify-content:space-between;margin:4px 0 22px}
+.hello small{display:block;color:var(--muted);font-size:14px;margin-bottom:2px}
+.hello strong{font-size:28px;letter-spacing:-.03em}
+.avatar{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;color:var(--accent-ink);background:radial-gradient(circle at 30% 22%,#fff 0 9%,transparent 36%),linear-gradient(160deg,#fff3dc,#ffd9a0);box-shadow:inset 0 -5px 8px #e8921f30,0 8px 18px -8px #e8921f88;border:1px solid #fff9}
+.due{border-radius:32px;padding:24px;color:#3d2506;display:flex;align-items:flex-end;justify-content:space-between;position:relative;overflow:hidden;
+background:radial-gradient(70% 60% at 18% 0,#fff8,transparent 60%),radial-gradient(50% 50% at 95% 110%,#fff5,transparent 70%),linear-gradient(135deg,#f2b457d9,#dc8420e6);border:1px solid #ffffff90;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 2px 2px #fffc,inset 0 -14px 24px #b8650f40,0 24px 40px -18px #dc8420}
+.due:after{content:"";position:absolute;width:120px;height:120px;right:-30px;top:-50px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff7,transparent 65%)}
+.due small{display:block;font-size:13px;font-weight:600;opacity:.75;margin-bottom:10px}
+.due strong{font-size:38px;letter-spacing:-.04em;font-weight:700}
+.due em{display:block;font-style:normal;font-size:13px;opacity:.7;margin-top:6px}
+.pay{position:relative;z-index:1;color:#fff;border-radius:24px;padding:14px 22px;font-weight:700;font-size:14px;background:radial-gradient(80% 60% at 30% 0,#fff4,transparent 60%),#15171a;box-shadow:inset 0 1px 0 #fff5,0 10px 18px -8px #0008;transition:transform .2s cubic-bezier(.3,1.5,.5,1)}
+.pay:active{transform:scale(.94)}
+.row-tiles{display:flex;gap:12px}
+.tile{flex:1;padding:16px;display:flex;flex-direction:column;gap:16px;font-weight:600;font-size:14.5px;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+.tile:active,.item:active,.method:active{transform:scale(.97)}
+.ico{--t1:#ffe6b8;--t2:#f6bb5f;--tc:#d98a1c;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#7a4705;flex:none;background:radial-gradient(circle at 30% 22%,#fff 0 9%,#fff0 34%),linear-gradient(160deg,var(--t1),var(--t2));box-shadow:inset 0 -6px 10px #0000001f,inset 0 1px 2px #fffc,0 8px 16px -8px var(--tc)}
+.ico.g{--t1:#d4f0df;--t2:#8fd3a9;--tc:#3f9457;color:#1d6a3b}.ico.b{--t1:#d6e9f9;--t2:#8fc2ea;--tc:#3a82b5;color:#1d5d93}.ico.p{--t1:#e6dcf9;--t2:#b9a3ea;--tc:#7048b0;color:#4f2f98}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* lists */
+.list{display:grid;gap:12px}
+.item{display:flex;align-items:center;gap:14px;padding:14px 16px;width:100%;transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+.item b{display:block;font-size:16px;font-weight:650}
+.item small{display:block;color:var(--muted);font-size:13.5px;margin-top:3px}
+.item .chev{margin-left:auto;color:var(--muted);width:18px;height:18px}
+.dot{margin-left:auto;width:10px;height:10px;border-radius:50%;flex:none;background:radial-gradient(circle at 30% 30%,#ffd08a,var(--accent));box-shadow:0 0 10px #f49a0088}
+.seg{display:flex;padding:4px;border-radius:22px;margin-bottom:14px}
+.seg button{flex:1;height:42px;border-radius:18px;text-align:center;font-weight:600;font-size:14px;color:var(--muted);transition:.3s}
+.seg button.on{color:var(--ink);background:linear-gradient(180deg,#ffffffd9,#ffffff80);box-shadow:inset 0 1px 0 #fff,0 4px 10px -4px #0003}
+@media(prefers-color-scheme:dark){.seg button.on{background:linear-gradient(180deg,#ffffff30,#ffffff14)}}
+.empty{text-align:center;color:var(--muted);padding:36px 0;font-size:15px}
+
+/* profile */
+.hero{padding:28px 20px;text-align:center;margin-top:6px;border-radius:34px}
+.hero .big{width:92px;height:92px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;font-size:34px;font-weight:700;color:#7a4705;background:radial-gradient(circle at 30% 22%,#fff 0 8%,transparent 32%),linear-gradient(160deg,#ffe6b8,#f6bb5f);box-shadow:inset 0 -8px 14px #0000001f,inset 0 2px 3px #fffc,0 16px 28px -12px #d98a1c}
+.hero h2{margin:0 0 8px;font-size:24px;letter-spacing:-.03em}
+.pillx{display:inline-block;background:var(--accent-soft);color:var(--accent-ink);font-weight:650;font-size:13px;padding:6px 14px;border-radius:20px;box-shadow:inset 0 1px 0 #fff9}
+.hero p{color:var(--muted);font-size:14px;margin:14px 0 0}
+.kv{padding:6px 20px}
+.kv div{display:flex;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line);font-size:15px}
+.kv div:last-child{border:0}.kv span{color:var(--muted)}.kv b{font-weight:650}
+.av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#1d6a3b;background:radial-gradient(circle at 30% 22%,#fff 0 9%,transparent 34%),linear-gradient(160deg,#d4f0df,#8fd3a9);box-shadow:inset 0 -5px 8px #0000001a}
+
+/* settings */
+.group{padding:0 16px;margin-bottom:14px}
+.group .item{padding:16px 0;border-bottom:1px solid var(--line)}.group .item:last-child{border:0}
+.sico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 30% 22%,#fffc 0 8%,transparent 34%),color-mix(in srgb,currentColor 14%,transparent);box-shadow:inset 0 -4px 8px color-mix(in srgb,currentColor 14%,transparent)}
+.c1{color:#7048b0}.c2{color:#3a82b5}.c3{color:#4e62a9}.c4{color:var(--accent)}
+.danger,.danger b{color:var(--danger)}
+
+/* maintenance */
+.due-row{display:flex;align-items:center;justify-content:space-between;padding:18px 20px}
+.due-row b{display:block;font-size:15px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.due-row strong{font-size:23px;letter-spacing:-.03em}
+.st{font-size:13px;font-weight:650;padding:8px 14px;border-radius:20px;box-shadow:inset 0 1px 0 #fffa}
+.st.pending{background:var(--accent-soft);color:var(--accent-ink)}.st.paid{background:#dff3e5;color:var(--ok)}
+@media(prefers-color-scheme:dark){.st.paid{background:#1d3a28}}
+.method{display:flex;align-items:center;gap:14px;padding:14px 16px;width:100%;transition:transform .25s cubic-bezier(.3,1.5,.5,1),border-color .25s}
+.method.on{border-color:var(--primary);box-shadow:inset 0 1px 0 var(--hi),0 0 0 3px #3b505a22,0 14px 30px -16px var(--sh)}
+.method b{font-size:15.5px;font-weight:650}
+.radio{margin-left:auto;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:transparent;transition:.3s cubic-bezier(.3,1.5,.5,1)}
+.method.on .radio{background:radial-gradient(circle at 30% 25%,#8aa6b3,var(--primary));border-color:var(--primary);color:#fff;transform:scale(1.08)}
+.radio .i{width:13px;height:13px;stroke-width:3}
+
+.toast{position:absolute;left:50%;bottom:104px;z-index:20;transform:translate(-50%,14px) scale(.9);color:var(--ink);padding:13px 22px;border-radius:26px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.35s cubic-bezier(.3,1.4,.5,1);white-space:nowrap;max-width:90%;background:linear-gradient(150deg,var(--g1),var(--g2));-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);border:1px solid var(--gb);box-shadow:inset 0 1px 0 var(--hi),0 18px 34px -12px var(--sh)}
+.toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.app[data-mode="auth"]~.toast{bottom:40px}
+
+@media(min-width:600px){
+body{display:grid;place-items:center;overflow:auto;background:color-mix(in srgb,var(--base) 70%,#8a8f93)}
+.phone{width:390px;height:min(844px,calc(100dvh - 40px));border-radius:46px;box-shadow:0 0 0 10px #111,0 40px 80px -20px #0006}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 2.8-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14.8c2.2.6 3.5 2.3 3.5 5.2"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+<symbol id="i-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/></symbol>
+<symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5h.01M17 20.5h3.5V18"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5L20 15M20 20v-5h-5"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M15 9h3a1 1 0 0 1 1 1v11M3 21h18M9 7h2M9 11h2M9 15h2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+<symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+</defs></svg>
+
+<div class="phone">
+<div class="app" id="app" data-mode="auth">
+<main class="views">
+
+<section class="view active" id="login"><div class="auth">
+  <div class="logo"><svg class="i"><use href="#i-bld"/></svg></div>
+  <h1>Welcome back</h1><p>Sign in to your community account.</p>
+  <label class="lbl" for="lid">Login ID</label>
+  <div class="field"><svg class="i"><use href="#i-user"/></svg><input id="lid" placeholder="Enter your login ID" autocomplete="username"></div>
+  <label class="lbl" for="pw">Password</label>
+  <div class="field"><svg class="i"><use href="#i-lock"/></svg><input id="pw" type="password" placeholder="Enter your password" autocomplete="current-password"></div>
+  <button class="btn" data-go="home">Sign in</button>
+  <button class="link" data-go="register">New here? <b>Register your device</b></button>
+</div></section>
+
+<section class="view" id="register"><div class="auth">
+  <div class="logo"><svg class="i"><use href="#i-hash"/></svg></div>
+  <h1>Register device</h1><p>Enter the registration number you received from your society office.</p>
+  <label class="lbl" for="reg">Registration number</label>
+  <div class="field" id="regField"><svg class="i"><use href="#i-hash"/></svg><input id="reg" placeholder="e.g. REG-48210"></div>
+  <div class="errmsg" id="regErr">Please enter your registration number.</div>
+  <button class="btn" id="regNext">Continue</button>
+  <button class="link" data-go="login"><b>Back to sign in</b></button>
+</div></section>
+
+<section class="view" id="home"><div class="page">
+  <div class="hello"><div><small id="greet">Good afternoon</small><strong>Aditi</strong></div><button class="avatar" data-go="profile" aria-label="Profile">A</button></div>
+  <div class="due" id="dueCard"></div>
+  <h3>Favourites</h3>
+  <div class="row-tiles">
+    <button class="card tile" data-go="maintenance"><span class="ico"><svg class="i"><use href="#i-tool"/></svg></span>Maintenance</button>
+    <button class="card tile" data-soon><span class="ico g"><svg class="i"><use href="#i-users"/></svg></span>Visitor entry</button>
+  </div>
+  <h3>All features</h3>
+  <div class="grid">
+    <button class="card tile" data-go="maintenance"><span class="ico"><svg class="i"><use href="#i-tool"/></svg></span>Maintenance</button>
+    <button class="card tile" data-soon><span class="ico g"><svg class="i"><use href="#i-users"/></svg></span>Visitor entry</button>
+    <button class="card tile" data-soon><span class="ico b"><svg class="i"><use href="#i-cal"/></svg></span>Meetings</button>
+    <button class="card tile" data-soon><span class="ico p"><svg class="i"><use href="#i-chat"/></svg></span>Helpdesk</button>
+  </div>
+</div></section>
+
+<section class="view" id="search"><div class="page">
+  <h1 class="title">Search</h1><p class="sub">Find modules and people</p>
+  <div class="seg"><button class="on" data-tab="all">Search anything</button><button data-tab="fav">Favourites</button></div>
+  <div class="field"><svg class="i"><use href="#i-search"/></svg><input id="q" placeholder="Search modules, people…"></div>
+  <div class="list" id="results"></div>
+</div></section>
+
+<section class="view" id="notifications"><div class="page">
+  <h1 class="title">Notifications</h1><p class="sub">Stay on top of what’s happening</p>
+  <div class="eyebrow" style="margin-top:6px">Today</div>
+  <div class="list">
+    <button class="card item" data-n><span class="ico"><svg class="i"><use href="#i-tool"/></svg></span><span><b>Maintenance reminder</b><small>₹4,250 due 5 Aug</small></span><i class="dot"></i></button>
+    <button class="card item" data-n><span class="ico p"><svg class="i"><use href="#i-users"/></svg></span><span><b>Visitor at gate</b><small>Amit Sharma is waiting at Gate 2</small></span><i class="dot"></i></button>
+  </div>
+  <div class="eyebrow">Earlier</div>
+  <div class="list"><div class="card item"><span class="ico b"><svg class="i"><use href="#i-cal"/></svg></span><span><b>Committee meeting</b><small>AGM on 2 Aug, 6 PM</small></span></div></div>
+</div></section>
+
+<section class="view" id="profile"><div class="page">
+  <div class="card hero"><div class="big">A</div><h2>Aditi Rao</h2><span class="pillx">Owner</span><p>Block B, 12th Floor · B-1204</p></div>
+  <h3>Contact &amp; ownership</h3>
+  <div class="card kv"><div><span>Phone</span><b>+91 98200 11234</b></div><div><span>Owner ID</span><b>OWN-10482</b></div></div>
+  <h3>Family members</h3>
+  <div class="card item"><span class="av">R</span><span><b>Rohan Rao</b><small>Spouse</small></span></div>
+</div></section>
+
+<section class="view" id="settings"><div class="page">
+  <h1 class="title">Settings</h1><p class="sub">Manage your account</p>
+  <div class="card group">
+    <button class="item" data-soon><span class="sico c1"><svg class="i"><use href="#i-users"/></svg></span><span><b>Manage accounts</b><small>Multi-login</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+    <button class="item" id="sync"><span class="sico c2"><svg class="i"><use href="#i-sync"/></svg></span><span><b>Sync data</b><small id="syncT">Last synced 8:14 AM</small></span></button>
+    <button class="item" data-soon><span class="sico c3"><svg class="i"><use href="#i-cal"/></svg></span><span><b>Financial year</b><small>FY 2025–26</small></span></button>
+  </div>
+  <div class="card group">
+    <button class="item" data-soon><span class="sico c4"><svg class="i"><use href="#i-key"/></svg></span><b>Change password</b><svg class="i chev"><use href="#i-r"/></svg></button>
+  </div>
+  <div class="card group">
+    <button class="item danger" data-go="login"><span class="sico"><svg class="i"><use href="#i-out"/></svg></span><b>Log out</b></button>
+  </div>
+</div></section>
+
+<section class="view" id="maintenance"><div class="page">
+  <button class="back" id="back"><svg class="i"><use href="#i-l"/></svg>Back</button>
+  <h1 class="title">Maintenance</h1><p class="sub">Dues and payment</p>
+  <div class="list">
+    <div class="card due-row"><div><b>October 2023</b><strong>₹4,250</strong></div><span class="st pending" id="octSt">Pending</span></div>
+    <div class="card due-row"><div><b>September 2023</b><strong>₹4,250</strong></div><span class="st paid">Paid</span></div>
+    <div class="card due-row"><div><b>August 2023</b><strong>₹4,250</strong></div><span class="st paid">Paid</span></div>
+  </div>
+  <h3>Pay with</h3>
+  <div class="list" id="methods">
+    <button class="card method" data-m="Card"><span class="ico b"><svg class="i"><use href="#i-card"/></svg></span><b>Credit / Debit card</b><span class="radio"><svg class="i"><use href="#i-ok"/></svg></span></button>
+    <button class="card method" data-m="Net banking"><span class="ico p"><svg class="i"><use href="#i-bank"/></svg></span><b>Net banking</b><span class="radio"><svg class="i"><use href="#i-ok"/></svg></span></button>
+    <button class="card method on" data-m="UPI"><span class="ico g"><svg class="i"><use href="#i-qr"/></svg></span><b>UPI</b><span class="radio"><svg class="i"><use href="#i-ok"/></svg></span></button>
+  </div>
+  <button class="btn" id="payBtn" style="margin-top:24px">Pay ₹4,250</button>
+</div></section>
+
+</main>
+
+<nav class="tabbar" aria-label="Main">
+  <i class="drop" id="drop"></i>
+  <button class="tab on" data-tab-go="home" aria-label="Home"><svg class="i"><use href="#i-home"/></svg><span class="lb">Home</span></button>
+  <button class="tab" data-tab-go="search" aria-label="Search"><svg class="i"><use href="#i-search"/></svg><span class="lb">Search</span></button>
+  <button class="tab" data-tab-go="notifications" aria-label="Alerts"><span class="ic"><svg class="i"><use href="#i-bell"/></svg><i class="badge" id="badge"></i></span><span class="lb">Alerts</span></button>
+  <button class="tab" data-tab-go="profile" aria-label="Profile"><svg class="i"><use href="#i-user"/></svg><span class="lb">Profile</span></button>
+  <button class="tab" data-tab-go="settings" aria-label="Settings"><svg class="i"><use href="#i-set"/></svg><span class="lb">Settings</span></button>
+</nav>
+</div>
+<div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const TABS=['home','search','notifications','profile','settings'],AUTH=['login','register'];
+let current='login',origin='home',paid=false,method='UPI',mode='all';
+
+function placeDrop(){const on=$('.tab.on'),d=$('#drop');if(!on||!on.offsetWidth)return;d.style.width=on.offsetWidth+'px';const t='translateX('+on.offsetLeft+'px)';d.style.setProperty('--t',t);d.style.transform=t}
+function animateDrop(){const d=$('#drop');placeDrop();d.classList.remove('squish');void d.offsetWidth;if(AUTH.includes(current))return;d.classList.add('squish');const t0=performance.now();(function f(t){placeDrop();if(t-t0<700)requestAnimationFrame(f)})(t0)}
+addEventListener('resize',placeDrop);
+function show(id){
+  current=id;
+  $$('.view').forEach(v=>{v.classList.toggle('active',v.id===id);v.classList.toggle('push',false)});
+  $('#app').dataset.mode=AUTH.includes(id)?'auth':'main';
+  const t=id==='maintenance'?origin:id;
+  $$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tabGo===t));
+  animateDrop();
+}
+function go(id){
+  if(id==='maintenance'&&TABS.includes(current))origin=current;
+  show(id);
+}
+function tab(id){
+  if(current===id||(current==='maintenance'&&origin===id&&id==='home')){
+    const v=$('#'+id);v.scrollTo({top:0,behavior:'smooth'});if(current!==id)show(id);return;
+  }
+  show(id);
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1800)}
+
+$$('[data-go]').forEach(e=>e.addEventListener('click',()=>go(e.dataset.go)));
+$$('[data-tab-go]').forEach(e=>e.addEventListener('click',()=>tab(e.dataset.tabGo)));
+$$('[data-soon]').forEach(e=>e.addEventListener('click',()=>toast('Coming soon')));
+$('#back').addEventListener('click',()=>show(origin));
+
+/* greeting */
+const h=new Date().getHours();$('#greet').textContent=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+
+/* due card + payment */
+function renderDue(){
+  $('#dueCard').innerHTML=paid
+   ?'<div><small>Maintenance</small><strong>All paid</strong><em>You’re up to date</em></div><button class="pay" data-go="maintenance">View</button>'
+   :'<div><small>Maintenance due</small><strong>₹4,250</strong><em>Due 5 Aug</em></div><button class="pay" data-go="maintenance">Pay now</button>';
+  $('#dueCard .pay').addEventListener('click',()=>go('maintenance'));
+  const st=$('#octSt');st.textContent=paid?'Paid':'Pending';st.className='st '+(paid?'paid':'pending');
+  const b=$('#payBtn');b.disabled=paid;b.textContent=paid?'All paid':'Pay ₹4,250';
+}
+$$('.method').forEach(m=>m.addEventListener('click',()=>{method=m.dataset.m;$$('.method').forEach(x=>x.classList.toggle('on',x===m))}));
+$('#payBtn').addEventListener('click',()=>{paid=true;renderDue();toast('Demo payment via '+method+' successful')});
+renderDue();
+
+/* search */
+const ITEMS=[
+ {n:'Maintenance',t:'Module',i:'tool',c:'',fav:1,go:'maintenance'},
+ {n:'Visitor Entry',t:'Module',i:'users',c:'g',fav:1},
+ {n:'Meetings',t:'Module',i:'cal',c:'b'},
+ {n:'Helpdesk',t:'Module',i:'chat',c:'p'},
+ {n:'Rohan Rao',t:'Family · Spouse',i:'user',c:'g'}
+];
+function renderResults(){
+  const q=$('#q').value.trim().toLowerCase();
+  const list=ITEMS.filter(x=>(mode==='all'||x.fav)&&(x.n+' '+x.t).toLowerCase().includes(q));
+  $('#results').innerHTML=list.length?list.map((x,k)=>`<button class="card item" data-k="${ITEMS.indexOf(x)}"><span class="ico ${x.c}"><svg class="i"><use href="#i-${x.i}"/></svg></span><span><b>${x.n}</b><small>${x.t}</small></span><svg class="i chev"><use href="#i-r"/></svg></button>`).join(''):'<div class="empty">No results found</div>';
+}
+$('#results').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const x=ITEMS[b.dataset.k];x.go?go(x.go):toast('Coming soon')});
+$('#q').addEventListener('input',renderResults);
+$$('[data-tab]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.tab;$$('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));renderResults()}));
+renderResults();
+
+/* notifications */
+function updateBadge(){$('#badge').hidden=!$$('#notifications .dot').length}
+$$('[data-n]').forEach(n=>n.addEventListener('click',()=>{const d=n.querySelector('.dot');if(d)d.remove();updateBadge()}));
+updateBadge();
+
+/* settings + register */
+$('#sync').addEventListener('click',()=>{const d=new Date();$('#syncT').textContent='Last synced '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});toast('Data synced')});
+$('#regNext').addEventListener('click',()=>{
+  const v=$('#reg').value.trim(),bad=!v;
+  $('#regField').classList.toggle('err',bad);$('#regErr').classList.toggle('show',bad);
+  if(!bad)toast('Registration number '+v+' received');
+});
+$('#reg').addEventListener('input',()=>{$('#regField').classList.remove('err');$('#regErr').classList.remove('show')});
+</script>
+</body>
+</html>

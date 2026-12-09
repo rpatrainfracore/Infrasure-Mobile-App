@@ -1,0 +1,255 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../core/colors.dart';
+import '../screens/find_community_screen.dart';
+import '../screens/home_screen.dart';
+import '../screens/login_screen.dart';
+import '../screens/maintenance_screen.dart';
+import '../screens/notifications_screen.dart';
+import '../screens/otp_screen.dart';
+import '../screens/profile_screen.dart';
+import '../screens/register_community_screen.dart';
+import '../screens/register_screen.dart';
+import '../screens/search_screen.dart';
+import '../screens/settings_screen.dart';
+import '../widgets/mesh_background.dart';
+import '../widgets/overlays.dart';
+import '../widgets/tab_bar.dart';
+import '../widgets/view_slot.dart';
+import 'app_state.dart';
+
+class CommunityApp extends StatefulWidget {
+  const CommunityApp({super.key});
+  @override
+  State<CommunityApp> createState() => _CommunityAppState();
+}
+
+class _CommunityAppState extends State<CommunityApp> {
+  final _state = AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      if (mounted) _state.later(1800, _state.endSplash);
+    });
+  }
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ThemeData theme(Brightness b) => ThemeData(
+      brightness: b,
+      useMaterial3: true,
+      // 2018 styles carry no line height, so unset heights stay CSS `line-height: normal`
+      // (the 2021 set would add 1.43 to every text).
+      typography: Typography.material2018(),
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.transparent,
+      scaffoldBackgroundColor: (b == Brightness.dark ? AppColors.darkTheme : AppColors.light).base,
+      textSelectionTheme: TextSelectionThemeData(
+        selectionColor: const Color(0x553B505A),
+        selectionHandleColor: (b == Brightness.dark ? AppColors.darkTheme : AppColors.light).primary,
+      ),
+    );
+    return MaterialApp(
+      title: 'Infrasure',
+      debugShowCheckedModeBanner: false,
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
+      home: AppScope(state: _state, child: const Shell()),
+    );
+  }
+}
+
+Widget _screen(String id) => switch (id) {
+  'login' => const LoginScreen(),
+  'otplogin' => const OtpScreen(reset: false),
+  'reset' => const OtpScreen(reset: true),
+  'register' => const RegisterScreen(),
+  'noreg' => const FindCommunityScreen(),
+  'regcom' => const RegisterCommunityScreen(),
+  'home' => const HomeScreen(),
+  'search' => const SearchScreen(),
+  'notifications' => const NotificationsScreen(),
+  'profile' => const ProfileScreen(),
+  'settings' => const SettingsScreen(),
+  _ => const MaintenanceScreen(),
+};
+
+/// Where Android's back gesture goes: the screen's own Back button, if any.
+void _back(AppState s) {
+  if (s.busy) return;
+  switch (s.current) {
+    case 'otplogin' || 'reset':
+      s.go('login');
+    case 'noreg' || 'regcom':
+      s.go('register');
+    case 'maintenance':
+      s.show(s.origin);
+    case 'search' || 'notifications' || 'profile' || 'settings':
+      s.show('home');
+    default:
+      SystemNavigator.pop();
+  }
+}
+
+/// `body` > `.phone` > `.app`.
+class Shell extends StatelessWidget {
+  const Shell({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final c = AppColors.of(context);
+    final mq = MediaQuery.of(context);
+    final kb = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom);
+
+    final phone = Stack(
+      children: [
+        const Positioned.fill(child: MeshBackground()),
+        Positioned.fill(
+          bottom: kb,
+          child: Stack(
+            children: [
+              // The tabs share one slot (in Home's place) and page sideways inside it.
+              for (final id in viewIds)
+                if (id == 'home')
+                  Positioned.fill(
+                    child: ViewSlot(
+                      active: tabIds.contains(s.current),
+                      child: _Tabs(typing: kb > 0),
+                    ),
+                  )
+                else if (!tabIds.contains(id))
+                  Positioned.fill(
+                    child: ViewSlot(
+                      active: s.current == id,
+                      child: _Group(child: _screen(id)),
+                    ),
+                  ),
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: GlassTabBar(active: s.activeTab, pages: s.pages, visible: !s.auth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+              ),
+            ],
+          ),
+        ),
+        ToastView(msg: s.toastMsg, on: s.toastOn, auth: s.auth),
+        Positioned.fill(child: LoaderOverlay(on: s.busy)),
+      ],
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+      ),
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back(s);
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Scaffold(
+              resizeToAvoidBottomInset: false,
+              backgroundColor: c.base,
+              body: SafeArea(
+                maintainBottomViewPadding: true,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    if (box.maxWidth < 600) return phone;
+                    // @media(min-width:600px): framed 390px phone on a tinted page.
+                    return ColoredBox(
+                      color: Color.lerp(const Color(0xFF8A8F93), c.base, .7)!,
+                      child: Center(
+                        child: Container(
+                          width: 390,
+                          height: math.min(844, box.maxHeight - 40),
+                          decoration: BoxDecoration(
+                            color: c.base,
+                            borderRadius: BorderRadius.circular(46),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0xFF111111), spreadRadius: 10),
+                              BoxShadow(color: Color(0x66000000), offset: Offset(0, 40), blurRadius: 80, spreadRadius: -20),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: MediaQuery(
+                            data: mq.copyWith(size: Size(390, math.min(844, box.maxHeight - 40))),
+                            child: phone,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            // Over the status and navigation bars too, like the native splash it follows.
+            SplashOverlay(on: s.splash),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The five tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.typing});
+  final bool typing;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return NotificationListener<ScrollEndNotification>(
+      onNotification: (n) {
+        final p = s.pages.page;
+        // depth 0 is the pager itself, not a page's own vertical scroll.
+        if (n.depth == 0 && p != null && tabIds.contains(s.current) && tabIds[p.round()] != s.current) s.show(tabIds[p.round()]);
+        return false;
+      },
+      child: PageView(
+        controller: s.pages,
+        // The keyboard is up: a sideways drag must not change the tab while typing.
+        physics: typing ? const NeverScrollableScrollPhysics() : null,
+        allowImplicitScrolling: true,
+        children: [for (final id in tabIds) _Group(child: _screen(id))],
+      ),
+    );
+  }
+}
+
+/// One shared backdrop per view so its non-overlapping glass blurs in one pass.
+/// Kept alive, so a tab keeps its scroll and state when swiped away.
+class _Group extends StatefulWidget {
+  const _Group({required this.child});
+  final Widget child;
+  @override
+  State<_Group> createState() => _GroupState();
+}
+
+class _GroupState extends State<_Group> with AutomaticKeepAliveClientMixin {
+  final _key = BackdropKey();
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return BackdropGroup(backdropKey: _key, child: widget.child);
+  }
+}
