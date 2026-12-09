@@ -106,7 +106,7 @@ class _Radio extends StatelessWidget {
             gradient: on ? CssRadial(const Offset(.3, .25), [(const Color(0xFF8AA6B3), 0), (c.primary, 1)]) : null,
             border: Border.all(color: Color.lerp(c.line, c.primary, t.clamp(0.0, 1.0))!, width: borderPx(context, 2)),
           ),
-          child: Center(child: AppIcon('ok', size: 13, stroke: 3, color: Colors.white.withValues(alpha: t.clamp(0.0, 1.0)))),
+          child: Center(child: AppIcon('ok', size: 13, color: Colors.white.withValues(alpha: t.clamp(0.0, 1.0)))),
         ),
       ),
     );
