@@ -450,7 +450,7 @@ class _OptionSheet extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         child: Row(children: [
                           Expanded(child: Text(o, style: ts(16, w: o == selected ? w650 : FontWeight.w400, c: o == selected ? c.accentInk : c.ink))),
-                          if (o == selected) AppIcon('ok', size: 18, color: c.accentInk, stroke: 2.4),
+                          if (o == selected) AppIcon('ok', size: 18, color: c.accentInk),
                         ]),
                       ),
                     ),

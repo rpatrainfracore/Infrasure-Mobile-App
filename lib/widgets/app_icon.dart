@@ -3,34 +3,17 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/icons.dart';
 
-/// `<svg class="i"><use href="#i-NAME"/></svg>`: 24x24 viewBox, stroke-only,
-/// coloured with `currentColor` (the surrounding text colour by default).
+/// A named Phosphor icon (see `appIcons`), coloured with the surrounding text colour by default.
 class AppIcon extends StatelessWidget {
-  const AppIcon(this.name, {super.key, this.size = 22, this.color, this.stroke = 1.7});
+  const AppIcon(this.name, {super.key, this.size = 22, this.color});
 
   final String name;
   final double size;
   final Color? color;
-  final double stroke;
-
-  static final _cache = <String, String>{};
 
   @override
-  Widget build(BuildContext context) {
-    final col = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000);
-    if (col.a == 0) return SizedBox.square(dimension: size);
-    final svg = _cache.putIfAbsent(
-      '$name/$stroke',
-      () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" '
-          'stroke-width="$stroke" stroke-linecap="round" stroke-linejoin="round">${iconPaths[name]}</svg>',
-    );
-    return SvgPicture.string(
-      svg,
-      width: size,
-      height: size,
-      colorFilter: ColorFilter.mode(col, BlendMode.srcIn),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Icon(appIcons[name], size: size, color: color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000));
 }
 
 /// A full-colour inline SVG (SSO brand marks).
