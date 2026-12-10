@@ -239,6 +239,7 @@ class GlassField extends StatefulWidget {
     this.mb = 18,
     this.padH = 18,
     this.textarea = false,
+    this.trailing,
   });
 
   final TextEditingController controller;
@@ -252,18 +253,23 @@ class GlassField extends StatefulWidget {
   final Iterable<String>? autofill;
   final double mb, padH;
 
+  /// Shown at the field's end (e.g. the card network mark).
+  final Widget? trailing;
+
   @override
   State<GlassField> createState() => _GlassFieldState();
 }
 
 class _GlassFieldState extends State<GlassField> {
   FocusNode? _own;
+  bool _reveal = false; // an obscured field the user chose to show
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode());
 
   @override
   void initState() {
     super.initState();
     _node.addListener(_changed);
+    widget.controller.addListener(_cleared);
   }
 
   @override
@@ -273,13 +279,23 @@ class _GlassFieldState extends State<GlassField> {
       (old.focusNode ?? _own)?.removeListener(_changed);
       _node.addListener(_changed);
     }
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_cleared);
+      widget.controller.addListener(_cleared);
+    }
   }
 
   void _changed() => setState(() {});
 
+  /// A cleared field (signed in, society changed) hides its password again.
+  void _cleared() {
+    if (_reveal && widget.controller.text.isEmpty) setState(() => _reveal = false);
+  }
+
   @override
   void dispose() {
     _node.removeListener(_changed);
+    widget.controller.removeListener(_cleared);
     _own?.dispose();
     super.dispose();
   }
@@ -293,7 +309,7 @@ class _GlassFieldState extends State<GlassField> {
     final input = TextField(
       controller: widget.controller,
       focusNode: _node,
-      obscureText: widget.obscure,
+      obscureText: widget.obscure && !_reveal,
       keyboardType: ta ? TextInputType.multiline : widget.keyboard,
       inputFormatters: widget.formatters,
       textInputAction: ta ? TextInputAction.newline : (widget.onSubmit != null ? TextInputAction.go : TextInputAction.next),
@@ -327,6 +343,19 @@ class _GlassFieldState extends State<GlassField> {
             ],
             // Chrome's UA padding, which the CSS keeps: input 1px 2px, textarea 2px (inside min-height 80).
             Expanded(child: ta ? SizedBox(height: 80, child: Padding(padding: const EdgeInsets.all(2), child: input)) : Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: input)),
+            if (widget.trailing != null) ...[const SizedBox(width: 8), widget.trailing!],
+            if (widget.obscure)
+              // Show / hide: hidden by default; a 44dp target at the field's end.
+              Semantics(
+                button: true,
+                label: _reveal ? 'Hide password' : 'Show password',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _reveal = !_reveal),
+                  child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(_reveal ? 'eyeoff' : 'eye', color: fg))),
+                ),
+              ),
           ],
         ),
       ),

@@ -29,6 +29,9 @@ const appIcons = <String, IconData>{
   'receipt': IconData(0xe3ec, fontFamily: _reg, fontPackage: _pkg), // receipt
   'receiptx': IconData(0xed40, fontFamily: _reg, fontPackage: _pkg), // receipt-x
   'wait': IconData(0xe2b8, fontFamily: _reg, fontPackage: _pkg), // hourglass-medium
+  'eye': IconData(0xe220, fontFamily: _reg, fontPackage: _pkg), // eye
+  'eyeoff': IconData(0xe224, fontFamily: _reg, fontPackage: _pkg), // eye-slash
+  'shield': IconData(0xe40c, fontFamily: _reg, fontPackage: _pkg), // shield-check
   'ok': IconData(0xe182, fontFamily: 'PhosphorBold', fontPackage: _pkg), // check
 };
 
@@ -38,3 +41,8 @@ const googleSvg =
 
 const microsoftSvg =
     '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="#F25022" d="M1 1h10.5v10.5H1z"/><path fill="#7FBA00" d="M12.5 1H23v10.5H12.5z"/><path fill="#00A4EF" d="M1 12.5h10.5V23H1z"/><path fill="#FFB900" d="M12.5 12.5H23V23H12.5z"/></svg>';
+
+/// Card network marks (their own colours, like the Google and Microsoft logos).
+const mastercardSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 24"><circle cx="15" cy="12" r="9" fill="#EB001B"/><circle cx="23" cy="12" r="9" fill="#F79E1B"/><path d="M19 4.9a9 9 0 0 1 0 14.2a9 9 0 0 1 0-14.2z" fill="#FF5F00"/></svg>';
+const visaInk = Color(0xFF1A1F71), rupayInk = Color(0xFF1B3281), amexBlue = Color(0xFF2E77BC);

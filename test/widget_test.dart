@@ -2,7 +2,12 @@ import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
+import 'package:community_app/payments/card.dart';
+import 'package:community_app/payments/gateway.dart';
 import 'package:community_app/payments/upi.dart';
+import 'package:community_app/screens/pay_sheets.dart';
+import 'package:community_app/tenant/launcher_icon.dart';
+import 'package:community_app/widgets/controls.dart';
 import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
@@ -339,7 +344,7 @@ void main() {
       s.upiResult('PhonePe', 'INF2', parseUpiResponse('Status=SUBMITTED'));
       expect((s.paid, s.payPending, s.payRef), (false, true, 'INF2'));
       s.upiResult('Google Pay', 'INF3', parseUpiResponse('Status=SUCCESS&ApprovalRefNo=55'));
-      expect((s.paid, s.payPending, s.payRef, s.payApp, s.payBankRef), (true, false, 'INF3', 'Google Pay', '55'));
+      expect((s.paid, s.payPending, s.payRef, s.payVia, s.payBankRef), (true, false, 'INF3', 'Google Pay', '55'));
       s.dispose();
     });
 
@@ -382,12 +387,181 @@ void main() {
       await tester.pumpAndSettle();
       expect(fake.uris.length, 2);
       expect(fake.uris[0].split('tr=').last == fake.uris[1].split('tr=').last, isFalse); // a new ref per attempt
-      expect((s.paid, s.payApp, s.payBankRef), (true, 'PhonePe', '777'));
+      expect((s.paid, s.payVia, s.payBankRef), (true, 'PhonePe', '777'));
       expect(find.byType(UpiSheet), findsNothing);
       await tester.pump(const Duration(seconds: 2)); // the toast timer
       s.dispose();
     });
   });
+
+  group('cards', () {
+    test('Luhn, network, grouping', () {
+      expect(luhnValid('4111 1111 1111 1111'), isTrue);
+      expect(luhnValid('4000000000000002'), isTrue);
+      expect(luhnValid('4111111111111112'), isFalse);
+      expect(luhnValid(''), isFalse);
+      expect([for (final n in ['4111111111111111', '5555555555554444', '2223000048410010', '378282246310005', '6521500000000000', '5085000000000000', '9000'])
+        cardBrand(n)], [CardBrand.visa, CardBrand.mastercard, CardBrand.mastercard, CardBrand.amex, CardBrand.rupay, CardBrand.rupay, CardBrand.unknown]);
+      expect(formatCardNumber('4111111111111111'), '4111 1111 1111 1111');
+      expect(formatCardNumber('378282246310005'), '3782 822463 10005');
+      expect(cardNumberError('378282246310005'), isNull);
+      expect(cardNumberError('411111111111111'), 'Check the card number'); // 15 digits is not a Visa length
+      expect(cardNumberError(''), 'Enter your card number');
+    });
+
+    test('expiry: this month is fine, last month and nonsense are not; CVV length by network', () {
+      final now = DateTime(2026, 12, 10);
+      expect(expiryError('12/26', now), isNull);
+      expect(expiryError('01/27', now), isNull);
+      expect(expiryError('11/26', now), 'This card has expired');
+      expect(expiryError('13/27', now), 'Enter a real month (01–12)');
+      expect(expiryError('1/27', now), 'Enter expiry as MM/YY');
+      expect(expiryError('12/50', now), 'Check the expiry year');
+      expect(cvvError('123', CardBrand.visa), isNull);
+      expect(cvvError('123', CardBrand.amex), 'Enter the 4-digit CVV');
+      expect(cvvError('12a', CardBrand.visa), isNotNull);
+    });
+
+    test('input formatters group as you type and keep the cursor', () {
+      TextEditingValue type(TextInputFormatter f, String old, String now) =>
+          f.formatEditUpdate(TextEditingValue(text: old, selection: TextSelection.collapsed(offset: old.length)), TextEditingValue(text: now, selection: TextSelection.collapsed(offset: now.length)));
+      expect(type(CardNumberFormatter(), '4111 1111', '4111 11111').text, '4111 1111 1');
+      expect(type(CardNumberFormatter(), '', '41111111111111111111111').text, '4111 1111 1111 1111 111'); // 19 at most
+      expect(type(ExpiryFormatter(), '12', '122').text, '12/2');
+      expect(type(ExpiryFormatter(), '12/', '12').text, '12'); // deleting the slash is allowed
+    });
+  });
+
+  group('gateway (test mode)', () {
+    PaymentRequest card(String n) => PaymentRequest(amount: 4250, note: 'x', card: CardDetails(number: n, name: 'A', expiry: '12/30', cvv: '123'));
+    final g = MockPaymentGateway(delay: Duration.zero);
+    test('test card succeeds after an OTP; the decline card, other cards and a cancel fail', () async {
+      final ok = await g.pay(card('4111 1111 1111 1111'), _Bank(otp: '123456'));
+      expect((ok.status, ok.via, ok.ref!.startsWith('pay_test_')), (PayStatus.success, 'Visa •• 1111', true));
+      expect((await g.pay(card('4000000000000002'), _Bank(otp: '123456'))).reason, 'Your bank declined this card.');
+      expect((await g.pay(card('5555555555554444'), _Bank(otp: '123456'))).reason, 'Test mode takes test cards only.');
+      expect((await g.pay(card('4111111111111111'), _Bank())).reason, 'You cancelled the payment.');
+      expect(card('4111111111111111').toString().contains('4111111111111111'), isFalse); // never printed
+    });
+    test('net banking follows the bank page', () async {
+      PaymentRequest bank() => const PaymentRequest(amount: 4250, note: 'x', bank: Bank('HDFC', 'HDFC Bank'));
+      expect((await g.pay(bank(), _Bank(page: true))).status, PayStatus.success);
+      expect((await g.pay(bank(), _Bank(page: false))).reason, 'HDFC Bank could not complete the payment.');
+      expect((await g.pay(bank(), _Bank())).reason, 'You cancelled the payment.');
+    });
+  });
+
+  test('launcher icon per society, Infrasure for any other', () {
+    expect(launcherIconFor(MockTenantRepository.demoClients[1]), 'GreenMeadows');
+    expect(launcherIconFor(MockTenantRepository.demoClients[2]), 'Lakeview');
+    expect(launcherIconFor(MockTenantRepository.demoClients[0]), 'Infrasure');
+    expect(launcherIconFor(null), 'Infrasure');
+  });
+
+  Future<void> sheetHarness(WidgetTester tester, Widget sheet) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final pal = BrandPalette(defaultPrimary, defaultAccent);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(fontFamily: 'Plus Jakarta Sans', extensions: [pal.light]),
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () => showModalBottomSheet<void>(context: ctx, isScrollControlled: true, builder: (_) => sheet),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('password fields start hidden and the eye shows and hides them', (tester) async {
+    final ctl = TextEditingController(text: 'secret');
+    final pal = BrandPalette(defaultPrimary, defaultAccent);
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(extensions: [pal.light]), home: Scaffold(body: GlassField(controller: ctl, obscure: true))));
+    bool hidden() => tester.widget<TextField>(find.byType(TextField)).obscureText;
+    expect((hidden(), find.bySemanticsLabel('Show password').evaluate().length), (true, 1));
+    await tester.tap(find.bySemanticsLabel('Show password'));
+    await tester.pump();
+    expect((hidden(), find.bySemanticsLabel('Hide password').evaluate().length), (false, 1));
+    await tester.tap(find.bySemanticsLabel('Hide password'));
+    await tester.pump();
+    expect(hidden(), isTrue);
+    await tester.tap(find.bySemanticsLabel('Show password'));
+    await tester.pump();
+    ctl.clear(); // signed in, or the society changed: hidden again
+    await tester.pump();
+    expect(hidden(), isTrue);
+    ctl.dispose();
+  });
+
+  testWidgets('card sheet: a declined card can be retried with the test card and its OTP', (tester) async {
+    final s = AppState(gateway: MockPaymentGateway(delay: const Duration(milliseconds: 50)));
+    await sheetHarness(tester, CardSheet(state: s));
+    expect(find.text('TEST MODE'), findsOneWidget);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), '4000000000000002');
+    await tester.enterText(fields.at(1), 'Aditi Rao');
+    await tester.enterText(fields.at(2), '1230');
+    await tester.enterText(fields.at(3), '123');
+    await tester.pumpAndSettle();
+    expect(find.text('VISA'), findsOneWidget);
+    await tester.tap(find.text('Pay ₹4,250'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('declined this'), findsOneWidget);
+    await tester.tap(find.textContaining('Use another'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '4111111111111111');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pay ₹4,250'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Verifying with'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '654321');
+    await tester.tap(find.text('Verify and pay'));
+    await tester.pumpAndSettle();
+    expect((s.paid, s.payVia, s.payRef!.startsWith('pay_test_')), (true, 'Visa •• 1111', true));
+    expect(find.byType(CardSheet), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    s.dispose();
+  });
+
+  testWidgets('net banking sheet: search, bank page failure, then success', (tester) async {
+    final s = AppState(gateway: MockPaymentGateway(delay: const Duration(milliseconds: 50)));
+    await sheetHarness(tester, BankSheet(state: s));
+    expect(find.text('Kotak'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'idfc');
+    await tester.pumpAndSettle();
+    expect(find.text('IDFC FIRST Bank'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HDFC'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Simulated bank page'), findsOneWidget);
+    await tester.tap(find.text('Failure'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('could not complete'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Success'));
+    await tester.pumpAndSettle();
+    expect((s.paid, s.payVia), (true, 'HDFC Bank'));
+    await tester.pump(const Duration(seconds: 2));
+    s.dispose();
+  });
+}
+
+/// A bank that answers the OTP page / bank page as told (null = closed).
+class _Bank implements BankChallenge {
+  _Bank({String? otp, this.page}) : _otp = otp; // ignore: prefer_initializing_formals
+  @override
+  Future<String?> otp(String via, double amount) async => _otp;
+  @override
+  Future<bool?> bankPage(Bank bank, double amount) async => page;
+  final String? _otp;
+  final bool? page;
 }
 
 /// Two UPI apps; each payment answers with the next canned response.

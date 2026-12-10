@@ -1,6 +1,7 @@
 package com.infrasure.community_app
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
@@ -14,7 +15,10 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 
-/** UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks. */
+/**
+ * UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks.
+ * Launcher icon per society: one activity-alias per brand, switched when the app goes to the background.
+ */
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
 
@@ -25,6 +29,35 @@ class MainActivity : FlutterActivity() {
                 "listUpiApps" -> result.success(listUpiApps())
                 "startPayment" -> startPayment(call.argument<String>("package"), call.argument<String>("uri"), result)
                 else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/launcher").setMethodCallHandler { call, result ->
+            if (call.method == "setLauncherIcon") {
+                val brand = call.argument<String>("brand").takeIf { it in LAUNCHER_BRANDS } ?: LAUNCHER_BRANDS[0]
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("brand", brand).apply()
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    // Switching launcher components while in front can restart the app on some phones; in the background it cannot be seen.
+    override fun onStop() {
+        super.onStop()
+        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null) ?: return
+        val pkg = MainActivity::class.java.name.substringBeforeLast('.')
+        // The wanted entry first, so there is never a moment without a launcher icon.
+        for (b in LAUNCHER_BRANDS.sortedBy { it != want }) {
+            val cn = ComponentName(this, "$pkg.Launcher$b")
+            val on = when (packageManager.getComponentEnabledSetting(cn)) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                else -> b == LAUNCHER_BRANDS[0] // the manifest default: only Infrasure
+            }
+            if (on != (b == want)) {
+                val state = if (b == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                packageManager.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
             }
         }
     }
@@ -99,5 +132,8 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val UPI_REQUEST = 4251
+
+        /** Activity-alias suffixes in the manifest; the first is the default. */
+        private val LAUNCHER_BRANDS = listOf("Infrasure", "GreenMeadows", "Lakeview")
     }
 }

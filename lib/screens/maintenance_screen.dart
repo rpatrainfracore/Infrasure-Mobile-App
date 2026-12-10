@@ -10,9 +10,10 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import 'pay_sheets.dart';
 import 'upi_sheet.dart';
 
-/// `#maintenance` — dues list, payment method; UPI opens the resident's UPI app, card and net banking are a demo.
+/// `#maintenance` — dues list and payment: UPI opens the resident's UPI app; card and net banking go through the gateway.
 class MaintenanceScreen extends StatelessWidget {
   const MaintenanceScreen({super.key});
 
@@ -76,7 +77,7 @@ class MaintenanceScreen extends StatelessWidget {
         ItemCard(
           button: false,
           leading: Ico(s.paid ? 'receipt' : 'wait'),
-          title: s.paid ? 'Paid via ${s.payApp}' : 'Pending in ${s.payApp}',
+          title: s.paid ? 'Paid via ${s.payVia}' : 'Pending in ${s.payVia}',
           sub: 'Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
         ),
       ],
@@ -92,7 +93,11 @@ class MaintenanceScreen extends StatelessWidget {
       PrimaryBtn(
         s.paid ? 'You’re up to date' : (s.payPending ? 'Payment pending' : 'Pay ₹4,250 securely'),
         disabled: s.paid || s.payPending, // a pending payment must not be paid twice
-        onTap: () => s.method == 'UPI' ? showUpiSheet(context, s) : s.load(s.pay),
+        onTap: () => switch (s.method) {
+          'UPI' => showUpiSheet(context, s),
+          'card' => showCardSheet(context, s),
+          _ => showBankSheet(context, s),
+        },
       ),
     ]);
   }
