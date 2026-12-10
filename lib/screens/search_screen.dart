@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../widgets/bits.dart';
@@ -38,7 +38,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final q = _q.text.trim().toLowerCase();
     final list = searchItems.where((x) => (_mode == 'all' || x.$4) && '${x.$1} ${x.$2}'.toLowerCase().contains(q)).toList();
 
@@ -59,10 +59,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 radius: 18,
                 height: 42,
                 layers: on
-                    ? [CssLinear(180, c.dark ? [(const Color(0x30FFFFFF), 0), (const Color(0x14FFFFFF), 1)] : [(const Color(0xD9FFFFFF), 0), (const Color(0x80FFFFFF), 1)])]
+                    ? [CssLinear(180, [(c.segTop, 0), (c.segBottom, 1)])]
                     : const [],
-                insets: on ? [sh(0, 1, 0, 0, const Color(0xFFFFFFFF))] : const [],
-                shadows: [sh(0, 4, 10, -4, Color.fromRGBO(0, 0, 0, .2 * t))],
+                insets: on ? [sh(0, 1, 0, 0, c.segInset)] : const [],
+                shadows: [sh(0, 4, 10, -4, c.segShadow(t))],
                 child: Center(child: Text(label, style: Txt.sub(Color.lerp(c.sub, c.ink, t)!, w: w700))),
               ),
             ),

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import 'app_icon.dart';
@@ -17,6 +17,7 @@ class PrimaryBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.tokens;
     return Pressable(
       onTap: onTap,
       enabled: !disabled,
@@ -30,13 +31,13 @@ class PrimaryBtn extends StatelessWidget {
           height: 58,
           width: double.infinity,
           layers: [
-            CssRadial(const Offset(.3, 0), [(const Color(0x55FFFFFF), 0), (null, .6)], rx: .8, ry: .6),
-            CssLinear(180, [(const Color(0xFF5D7A87), 0), (const Color(0xFF3B505A), 1)]),
+            CssRadial(const Offset(.3, 0), [(c.btnShine, 0), (null, .6)], rx: .8, ry: .6),
+            CssLinear(180, [(c.btnTop, 0), (c.btnBottom, 1)]),
           ],
-          border: const Color(0x55FFFFFF),
-          shadows: disabled ? const [] : [sh(0, 16, 26, -12, const Color(0xFF3B505A))],
-          insets: disabled ? const [] : [sh(0, 1, 0, 0, const Color(0x80FFFFFF)), sh(0, -6, 12, 0, const Color(0x2E000000))],
-          child: Center(child: Text(label, style: Txt.button(Colors.white))),
+          border: c.btnShine,
+          shadows: disabled ? const [] : [sh(0, 16, 26, -12, c.btnBottom)],
+          insets: disabled ? const [] : [sh(0, 1, 0, 0, c.btnInsetHi), sh(0, -6, 12, 0, c.btnInsetLo)],
+          child: Center(child: Text(label, style: Txt.button(c.onPrimary))),
         ),
       ),
     );
@@ -54,7 +55,7 @@ class LinkBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Padding(
       padding: EdgeInsets.only(top: top),
       child: Align(
@@ -90,7 +91,7 @@ class BackBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Transform.translate(
@@ -124,7 +125,7 @@ class SsoBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Pressable(
       onTap: onTap,
       ms: 200,
@@ -150,7 +151,7 @@ class FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
       child: Text.rich(
@@ -179,7 +180,7 @@ class ErrMsg extends StatelessWidget {
         offset: Offset(0, top),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(text, style: Txt.sub(AppColors.danger)),
+          child: Text(text, style: Txt.sub(context.tokens.danger)),
         ),
       ),
     );
@@ -196,8 +197,8 @@ class FieldShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final target = err ? AppColors.danger : (focused ? c.primary : c.gb);
+    final c = context.tokens;
+    final target = err ? c.danger : (focused ? c.focus : c.glassBorder);
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: target),
       duration: const Duration(milliseconds: 200),
@@ -211,8 +212,8 @@ class FieldShell extends StatelessWidget {
           height: height,
           border: border,
           padding: padding ?? const EdgeInsets.symmetric(horizontal: 18),
-          shadows: BoxShadow.lerpList(glassShadows(c), [sh(0, 0, 0, 4, const Color(0x223B505A))], t),
-          insets: BoxShadow.lerpList(glassInsets(c), [sh(0, 1, 0, 0, c.hi)], t),
+          shadows: BoxShadow.lerpList(glassShadows(c), [sh(0, 0, 0, 4, c.focusRing)], t),
+          insets: BoxShadow.lerpList(glassInsets(c), [sh(0, 1, 0, 0, c.glassHi)], t),
           child: DefaultTextStyle.merge(style: TextStyle(color: focused ? c.ink : c.muted), child: child),
         ),
       ),
@@ -285,7 +286,7 @@ class _GlassFieldState extends State<GlassField> {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final focused = _node.hasFocus;
     final fg = focused ? c.ink : c.muted;
     final ta = widget.textarea;
@@ -304,7 +305,7 @@ class _GlassFieldState extends State<GlassField> {
       maxLines: ta ? null : 1,
       textAlignVertical: ta ? TextAlignVertical.top : null,
       style: Txt.body(focused ? c.ink : c.sub),
-      cursorColor: c.primary,
+      cursorColor: c.focus,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
         hintStyle: Txt.body(c.placeholder),
@@ -357,7 +358,7 @@ class _SelectFieldState extends State<SelectField> {
     final v = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      barrierColor: const Color(0x33000000),
+      barrierColor: context.tokens.scrim,
       isScrollControlled: true,
       builder: (_) => _OptionSheet(title: widget.title, options: widget.options, selected: widget.controller.text),
     );
@@ -371,7 +372,7 @@ class _SelectFieldState extends State<SelectField> {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -417,17 +418,17 @@ class _OptionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         child: CssBox(
           radius: 26,
-          color: c.base.withValues(alpha: c.dark ? .72 : .6),
+          color: c.sheetBg,
           layers: glassLayers(c),
-          border: c.gb,
+          border: c.glassBorder,
           insets: glassInsets(c),
-          shadows: [sh(0, 18, 34, -12, c.sh)],
+          shadows: [sh(0, 18, 34, -12, c.glassShadow)],
           blur: 26,
           sat: 1.8,
           padding: const EdgeInsets.symmetric(vertical: 10),

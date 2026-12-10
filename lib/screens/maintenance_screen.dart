@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../widgets/app_icon.dart';
@@ -18,7 +18,7 @@ class MaintenanceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
 
     Widget row(String month, bool paid) => Glass(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -32,10 +32,10 @@ class MaintenanceScreen extends StatelessWidget {
             ),
             CssBox(
               radius: 20,
-              color: paid ? (c.dark ? const Color(0xFF1D3A28) : const Color(0xFFDFF3E5)) : c.accentSoft,
+              color: paid ? c.okSoft : c.accentSoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              insets: [sh(0, 1, 0, 0, const Color(0xAAFFFFFF))],
-              child: Text(paid ? 'Paid' : 'Due', style: Txt.sub(paid ? AppColors.ok : c.accentInk, w: w700)),
+              insets: [sh(0, 1, 0, 0, c.pillInset)],
+              child: Text(paid ? 'Paid' : 'Due', style: Txt.sub(paid ? c.ok : c.accentInk, w: w700)),
             ),
           ]),
         );
@@ -47,13 +47,13 @@ class MaintenanceScreen extends StatelessWidget {
         child: Pressable(
           onTap: () => s.setMethod(m),
           child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: on ? c.primary : c.gb),
+            tween: ColorTween(end: on ? c.primary : c.glassBorder),
             duration: const Duration(milliseconds: 250),
             builder: (context, border, _) => Glass(
               border: border,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              shadows: on ? [sh(0, 0, 0, 3, const Color(0x223B505A)), sh(0, 14, 30, -16, c.sh)] : null,
-              insets: on ? [sh(0, 1, 0, 0, c.hi)] : null,
+              shadows: on ? [sh(0, 0, 0, 3, c.selectRing), sh(0, 14, 30, -16, c.glassShadow)] : null,
+              insets: on ? [sh(0, 1, 0, 0, c.glassHi)] : null,
               child: Row(children: [
                 Ico(icon),
                 const SizedBox(width: 14),
@@ -91,7 +91,7 @@ class _Radio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: on ? 1 : 0),
       duration: const Duration(milliseconds: 300),
@@ -103,10 +103,10 @@ class _Radio extends StatelessWidget {
           height: 24,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: on ? CssRadial(const Offset(.3, .25), [(const Color(0xFF8AA6B3), 0), (c.primary, 1)]) : null,
-            border: Border.all(color: Color.lerp(c.line, c.primary, t.clamp(0.0, 1.0))!, width: borderPx(context, 2)),
+            gradient: on ? CssRadial(const Offset(.3, .25), [(c.radioHi, 0), (c.primary, 1)]) : null,
+            border: Border.all(color: Color.lerp(c.divider, c.primary, t.clamp(0.0, 1.0))!, width: borderPx(context, 2)),
           ),
-          child: Center(child: AppIcon('ok', size: 13, color: Colors.white.withValues(alpha: t.clamp(0.0, 1.0)))),
+          child: Center(child: AppIcon('ok', size: 13, color: c.onPrimary.withValues(alpha: t.clamp(0.0, 1.0)))),
         ),
       ),
     );

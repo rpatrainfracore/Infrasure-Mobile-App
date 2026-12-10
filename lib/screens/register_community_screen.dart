@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../widgets/bits.dart';
@@ -166,7 +166,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
     );
   }
 
-  Widget _chips(AppColors c) => Padding(
+  Widget _chips(AppTokens c) => Padding(
         key: _chipsKey,
         padding: const EdgeInsets.only(bottom: 18),
         child: Wrap(spacing: 10, runSpacing: 10, children: [
@@ -192,7 +192,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final kids = <Widget>[];
     var first = true;
     for (final x in form) {

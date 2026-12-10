@@ -2,8 +2,12 @@ import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
-import 'package:community_app/widgets/bits.dart';
+import 'package:community_app/theme/brand.dart';
+import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,9 +34,46 @@ void main() {
   });
 
   test('dark logo filter: navy turns white, orange stays', () {
-    List<int> apply(List<int> c) => [for (var r = 0; r < 3; r++) (logoOnDark[r * 5 + 2] * c[2] + logoOnDark[r * 5 + 4]).round().clamp(0, 255)];
+    final m = BrandPalette(defaultPrimary, defaultAccent).logoOnDark;
+    List<int> apply(List<int> c) => [for (var r = 0; r < 3; r++) (m[r * 5] * c[0] + m[r * 5 + 1] * c[1] + m[r * 5 + 2] * c[2] + m[r * 5 + 4]).round().clamp(0, 255)];
     expect(apply([0x22, 0x34, 0x4B]), [255, 255, 255]);
     expect(apply([0xD3, 0x54, 0x00]), [0xD3, 0x54, 0x00]);
+  });
+
+  testWidgets('logo colours: Infrasure gives navy and orange, demo logos their two colours; every palette reads', (tester) async {
+    Future<List<int>> seeds(String asset) => tester.runAsync(() async {
+          final codec = await ui.instantiateImageCodec(File(asset).readAsBytesSync());
+          final img = (await codec.getNextFrame()).image;
+          final px = await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+          return logoSeeds(px!.buffer.asUint8List());
+        }).then((v) => v!);
+    expect(await seeds(infrasure.logoAsset), [0xFF22344B, 0xFFD35400]);
+    expect(await seeds('assets/branding/demo/green_meadows.png'), [0xFF1E5B3A, 0xFFE3A21A]);
+    expect(await seeds('assets/branding/demo/lakeview.png'), [0xFF0B4F6C, 0xFFE85D4A]);
+
+    for (final b in brands) {
+      final s = await seeds(b.logoAsset);
+      final p = BrandPalette(Color(s[0]), Color(s[1]));
+      for (final c in [p.light, p.dark]) {
+        final why = '${b.name} ${c.dark ? 'dark' : 'light'}';
+        void aa(Color fg, Color bg, String what, [double min = 4.5]) => expect(contrast(fg, bg), greaterThanOrEqualTo(min), reason: '$why: $what');
+        aa(c.ink, c.base, 'body text');
+        aa(c.sub, c.base, 'secondary text');
+        aa(c.primaryInk, c.base, 'eyebrows, active tab');
+        aa(c.accentInk, c.base, 'links');
+        aa(c.accentInk, c.accentSoft, 'due pill');
+        aa(c.ok, c.okSoft, 'paid pill');
+        aa(c.danger, c.base, 'errors');
+        aa(c.placeholder, c.dark ? c.base : c.shine, 'hints');
+        aa(c.onPrimary, c.btnTop, 'button top');
+        aa(c.onPrimary, c.btnBottom, 'button bottom');
+        aa(c.dueInk, c.dueTop, 'due card');
+        aa(c.avatarInk, c.avatarBottom, 'avatar');
+        aa(c.heroInk, c.heroBottom, 'profile avatar');
+        aa(c.accent, c.base, 'badge, focus', 3);
+        aa(c.muted, c.base, 'icons', 3);
+      }
+    }
   });
 
   test('OTP resend timer counts down from 30', () {

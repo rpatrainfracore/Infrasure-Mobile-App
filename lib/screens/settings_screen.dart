@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
@@ -15,14 +15,14 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     void soon() => s.toast('Coming soon — we’re working on it');
 
     Widget item(String icon, String title, {String? sub, bool chev = false, bool last = false, Color? text, required VoidCallback onTap}) => Pressable(
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.line, width: borderPx(context)))),
+            decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider, width: borderPx(context)))),
             child: ItemRow(leading: Ico(icon, size: 40, color: text), title: title, sub: sub, chev: chev, color: text),
           ),
         );
@@ -46,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
         item('cal', 'Financial year', sub: '2025–26', last: true, onTap: soon),
       ]),
       group([item('key', 'Change password', chev: true, last: true, onTap: soon)]),
-      group([item('out', 'Sign out', text: AppColors.danger, last: true, onTap: () => s.load(() => s.go('login')))]),
+      group([item('out', 'Sign out', text: c.danger, last: true, onTap: () => s.load(() => s.go('login')))]),
     ]);
   }
 }
