@@ -40,7 +40,8 @@ class _SplashOverlayState extends State<SplashOverlay> {
         ignoring: !widget.on,
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 1, end: widget.on ? 1 : 0),
-          duration: const Duration(milliseconds: 450),
+          // "Remove animations": the splash just goes, no fade.
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 450),
           curve: Curves.easeOut,
           // Faded out, the art leaves the tree, and its animations stop with it.
           builder: (context, t, child) => t <= 0.001 ? const SizedBox.shrink() : Opacity(opacity: t, child: child),
