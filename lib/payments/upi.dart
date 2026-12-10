@@ -1,0 +1,82 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+
+// TODO(payments): a resident's UPI app saying SUCCESS is not proof of payment. Verify every txn ref with the
+// backend (payment gateway / bank callback) before marking dues paid, and pay a merchant UPI ID issued by the
+// gateway instead of a society's personal UPI ID.
+
+/// A UPI ID (VPA): handle@bank.
+final vpaPattern = RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9]{2,64}$');
+
+/// Null for a valid UPI ID, else what to tell the user.
+String? vpaError(String v) {
+  final s = v.trim();
+  if (s.isEmpty) return 'Enter the UPI ID to pay to';
+  if (RegExp(r'^\d{10}$').hasMatch(s)) return 'Enter the UPI ID linked to this number, e.g. 9876543210@ybl';
+  if (!vpaPattern.hasMatch(s)) return 'Enter a valid UPI ID, e.g. society@okaxis';
+  return null;
+}
+
+final _rand = Random.secure();
+
+/// A fresh transaction reference for every attempt: "INF" + time + random digits, letters and digits only.
+String newTxnRef() => 'INF${DateTime.now().millisecondsSinceEpoch}${_rand.nextInt(1000000).toString().padLeft(6, '0')}';
+
+/// The upi://pay link, every value percent-encoded (spaces as %20: some apps misread '+').
+String upiUri({required String pa, required String pn, required double amount, required String tn, required String tr}) {
+  final q = {'pa': pa.trim(), 'pn': pn.trim(), 'am': amount.toStringAsFixed(2), 'cu': 'INR', 'tn': tn, 'tr': tr};
+  return 'upi://pay?${q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&')}';
+}
+
+enum UpiStatus { success, pending, failed }
+
+/// What the UPI app reported back.
+class UpiResult {
+  const UpiResult(this.status, {this.txnId, this.responseCode, this.approvalRef, this.txnRef});
+  final UpiStatus status;
+  final String? txnId, responseCode, approvalRef, txnRef;
+}
+
+/// Reads a UPI app's response ("txnId=…&responseCode=00&Status=SUCCESS&ApprovalRefNo=…"). Key case differs
+/// between apps, so keys are matched case-insensitively. No response (back pressed) or an unknown status counts as failed.
+UpiResult parseUpiResponse(String? raw) {
+  final f = <String, String>{};
+  for (final part in (raw ?? '').split('&')) {
+    final i = part.indexOf('=');
+    if (i <= 0) continue;
+    var v = part.substring(i + 1);
+    try {
+      v = Uri.decodeComponent(v.replaceAll('+', ' '));
+    } catch (_) {} // a malformed escape: keep it as sent
+    f[part.substring(0, i).trim().toLowerCase()] = v.trim();
+  }
+  String? get(String k) => (f[k]?.isEmpty ?? true) ? null : f[k];
+  final status = switch ((get('status') ?? '').toUpperCase()) {
+    'SUCCESS' || 'SUCCESSFUL' => UpiStatus.success,
+    'SUBMITTED' || 'PENDING' => UpiStatus.pending,
+    _ => UpiStatus.failed,
+  };
+  return UpiResult(status, txnId: get('txnid'), responseCode: get('responsecode'), approvalRef: get('approvalrefno') ?? get('approvalref'), txnRef: get('txnref'));
+}
+
+/// A UPI app on the phone.
+class UpiApp {
+  const UpiApp(this.packageName, this.label, this.icon);
+  final String packageName, label;
+  final Uint8List? icon;
+}
+
+/// The Android side (MainActivity): lists UPI apps and opens one with a payment link.
+class UpiChannel {
+  const UpiChannel();
+  static const _ch = MethodChannel('infrasure/upi');
+
+  Future<List<UpiApp>> apps() async {
+    final list = await _ch.invokeListMethod<Map<Object?, Object?>>('listUpiApps') ?? const [];
+    return [for (final m in list) UpiApp(m['package']! as String, m['label']! as String, m['icon'] as Uint8List?)];
+  }
+
+  /// Opens [app] with [uri]; completes with its raw response when the user comes back (null if none).
+  Future<String?> pay(UpiApp app, String uri) => _ch.invokeMethod<String>('startPayment', {'package': app.packageName, 'uri': uri});
+}

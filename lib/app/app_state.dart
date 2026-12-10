@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/css.dart';
+import '../payments/upi.dart';
 import '../tenant/auth.dart';
 import '../tenant/client.dart';
 import '../tenant/settings.dart';
@@ -45,6 +46,10 @@ class AppState extends ChangeNotifier {
   bool splash = true, busy = false;
 
   bool paid = false;
+
+  /// The last UPI payment: our transaction ref, the app it went through, the bank's ref; pending until confirmed.
+  String? payRef, payApp, payBankRef;
+  bool payPending = false;
   String method = 'UPI'; // shown in the toast: 'card', 'net banking' or 'UPI'
   final dots = <int>{0, 1};
   String synced = 'Last synced at 8:14 AM';
@@ -226,6 +231,8 @@ class AppState extends ChangeNotifier {
     session = null;
     settings = null;
     paid = false;
+    payPending = false;
+    payRef = payApp = payBankRef = null;
     reg.clear();
     regErr = null;
     loginId.clear();
@@ -274,6 +281,18 @@ class AppState extends ChangeNotifier {
   void setMethod(String m) {
     method = m;
     notifyListeners();
+  }
+
+  /// What a UPI app reported for October's dues ([ref] is the app's transaction ref). Failures change nothing.
+  void upiResult(String app, String ref, UpiResult r) {
+    if (r.status == UpiStatus.failed) return;
+    payRef = ref;
+    payApp = app;
+    payBankRef = r.approvalRef ?? r.txnId;
+    payPending = r.status == UpiStatus.pending;
+    paid = r.status == UpiStatus.success;
+    notifyListeners();
+    toast(paid ? '₹4,250 paid via $app' : 'Payment pending — we’ll update once confirmed');
   }
 
   void pay() {
