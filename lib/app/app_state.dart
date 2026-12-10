@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/css.dart';
+import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
 import '../tenant/client.dart';
+import '../tenant/launcher_icon.dart';
 import '../tenant/settings.dart';
 import '../tenant/store.dart';
 import '../tenant/tenants.dart';
@@ -20,8 +22,9 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, this.client, this.session, this.settings})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, this.client, this.session, this.settings})
       : tenants = tenants ?? MockTenantRepository(),
+        gateway = gateway ?? MockPaymentGateway(),
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
@@ -29,6 +32,9 @@ class AppState extends ChangeNotifier {
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
+
+  /// Card and net banking payments (test mode until a real gateway is wired in).
+  final PaymentGateway gateway;
   final ClientSettingsRepository settingsRepo;
   final AuthRepository auth;
   final ClientStore clients;
@@ -47,10 +53,11 @@ class AppState extends ChangeNotifier {
 
   bool paid = false;
 
-  /// The last UPI payment: our transaction ref, the app it went through, the bank's ref; pending until confirmed.
-  String? payRef, payApp, payBankRef;
+  /// The last payment: its ref, what it went through ("GPay", "Visa •• 1111", "HDFC Bank"), the bank's ref;
+  /// pending until confirmed.
+  String? payRef, payVia, payBankRef;
   bool payPending = false;
-  String method = 'UPI'; // shown in the toast: 'card', 'net banking' or 'UPI'
+  String method = 'UPI'; // 'card', 'net banking' or 'UPI'
   final dots = <int>{0, 1};
   String synced = 'Last synced at 8:14 AM';
 
@@ -181,6 +188,7 @@ class AppState extends ChangeNotifier {
     await _keep(clients.saveClient(c));
     await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
+    setLauncherIcon(c).ignore();
     toast('Connected to ${c.name}');
     go('login');
   }
@@ -232,7 +240,7 @@ class AppState extends ChangeNotifier {
     settings = null;
     paid = false;
     payPending = false;
-    payRef = payApp = payBankRef = null;
+    payRef = payVia = payBankRef = null;
     reg.clear();
     regErr = null;
     loginId.clear();
@@ -245,6 +253,7 @@ class AppState extends ChangeNotifier {
       await clients.forget(c);
     }
     await brand.select(infrasure);
+    setLauncherIcon(null).ignore();
     go('register');
   }
 
@@ -286,19 +295,18 @@ class AppState extends ChangeNotifier {
   /// What a UPI app reported for October's dues ([ref] is the app's transaction ref). Failures change nothing.
   void upiResult(String app, String ref, UpiResult r) {
     if (r.status == UpiStatus.failed) return;
-    payRef = ref;
-    payApp = app;
-    payBankRef = r.approvalRef ?? r.txnId;
-    payPending = r.status == UpiStatus.pending;
-    paid = r.status == UpiStatus.success;
-    notifyListeners();
-    toast(paid ? '₹4,250 paid via $app' : 'Payment pending — we’ll update once confirmed');
+    recordPayment(via: app, ref: ref, bankRef: r.approvalRef ?? r.txnId, pending: r.status == UpiStatus.pending);
   }
 
-  void pay() {
-    paid = true;
+  /// October's dues paid (or pending) through [via]: the receipt shows [ref]; paying again stays blocked.
+  void recordPayment({required String via, required String ref, String? bankRef, bool pending = false}) {
+    payRef = ref;
+    payVia = via;
+    payBankRef = bankRef;
+    payPending = pending;
+    paid = !pending;
     notifyListeners();
-    toast('₹4,250 paid via $method');
+    toast(paid ? '₹4,250 paid via $via' : 'Payment pending — we’ll update once confirmed');
   }
 
   void readNotification(int i) {
