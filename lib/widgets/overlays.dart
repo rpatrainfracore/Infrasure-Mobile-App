@@ -56,8 +56,8 @@ class ToastView extends StatelessWidget {
                   sat: 1.8,
                   child: Text(
                     msg,
-                    maxLines: 1,
-                    softWrap: false,
+                    maxLines: 2, // large system text: wrap rather than cut
+                    textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
                     style: Txt.sub(c.ink, w: w600),
                   ),

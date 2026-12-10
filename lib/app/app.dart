@@ -24,17 +24,17 @@ import '../widgets/view_slot.dart';
 import 'app_state.dart';
 
 class CommunityApp extends StatefulWidget {
-  const CommunityApp({super.key, this.brand});
+  const CommunityApp({super.key, this.state});
 
-  /// The loaded brand (main); tests get Infrasure's defaults.
-  final BrandController? brand;
+  /// The app's state as main loaded it (saved society, session, brand); tests get a fresh one.
+  final AppState? state;
   @override
   State<CommunityApp> createState() => _CommunityAppState();
 }
 
 class _CommunityAppState extends State<CommunityApp> {
-  final _state = AppState();
-  late final _brand = widget.brand ?? BrandController();
+  late final _state = widget.state ?? AppState();
+  late final _brand = _state.brand;
 
   @override
   void initState() {
@@ -47,8 +47,7 @@ class _CommunityAppState extends State<CommunityApp> {
 
   @override
   void dispose() {
-    _state.dispose();
-    _brand.dispose();
+    _state.dispose(); // and its brand controller
     super.dispose();
   }
 
@@ -158,13 +157,13 @@ class Shell extends StatelessWidget {
                 bottom: 14,
                 child: ListenableBuilder(
                   listenable: s.tabBar,
-                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.auth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
                 ),
               ),
             ],
           ),
         ),
-        ToastView(msg: s.toastMsg, on: s.toastOn, auth: s.auth),
+        ToastView(msg: s.toastMsg, on: s.toastOn, auth: s.onAuth),
         Positioned.fill(child: LoaderOverlay(on: s.busy)),
       ],
     );

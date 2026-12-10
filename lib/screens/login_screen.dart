@@ -2,59 +2,65 @@ import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
 import '../core/icons.dart';
+import '../tenant/client.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 
-/// `#login` — password sign in, OTP, SSO.
-class LoginScreen extends StatefulWidget {
+/// `#login` — sign in to the connected society: password, OTP, SSO (only the ways it allows).
+class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
-  @override
-  State<LoginScreen> createState() => _LoginScreenState();
-}
-
-class _LoginScreenState extends State<LoginScreen> {
-  final _id = TextEditingController(), _pw = TextEditingController();
-
-  @override
-  void dispose() {
-    _id.dispose();
-    _pw.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    void sso(String name) {
+    final client = s.client;
+    bool has(AuthMethod m) => client?.allows(m) ?? true;
+
+    Future<void> sso(AuthMethod p, String name) async {
       s.toast('Signing in with $name…');
-      s.later(700, () => s.go('home'));
+      final e = await s.signIn((c) => s.auth.sso(c, p));
+      if (e != null) s.toast(e.message);
     }
 
-    void signIn() => s.load(() => s.go('home'));
+    Future<void> signIn() async {
+      final u = s.loginId.text.trim(), p = s.loginPw.text;
+      if (u.isEmpty || p.isEmpty) return s.setLoginErr('Enter your username and password');
+      s.setLoginErr(null);
+      final e = await s.signIn((c) => s.auth.login(c, u, p));
+      if (e != null) s.setLoginErr(e.message);
+    }
 
+    void edited(String _) => s.setLoginErr(null);
+
+    final google = has(AuthMethod.google), microsoft = has(AuthMethod.microsoft);
     return AuthPage(id: 'login', children: [
       const Brand(),
-      const AuthHead('Welcome back', 'Sign in to manage your home, visitors and dues.'),
-      const FieldLabel('Username or email'),
-      GlassField(controller: _id, icon: 'user', hint: 'Enter username or email', autofill: const ['username']),
-      const FieldLabel('Password'),
-      GlassField(controller: _pw, icon: 'lock', hint: 'Enter your password', obscure: true, mb: 10, autofill: const ['password'], onSubmit: signIn),
-      Padding(
-        padding: const EdgeInsets.only(right: 4, bottom: 18),
-        child: LinkBtn(bold: 'Forgot password?', top: 0, align: Alignment.centerRight, onTap: () => s.go('reset')),
-      ),
-      PrimaryBtn('Sign in', onTap: signIn),
-      const SizedBox(height: 12),
-      SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () => s.go('otplogin')),
-      const OrDivider('or continue with'),
-      Row(children: [
-        Expanded(child: SsoBtn(icon: const RawSvg(googleSvg), label: 'Google', onTap: () => sso('Google'))),
-        const SizedBox(width: 12),
-        Expanded(child: SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Microsoft', onTap: () => sso('Microsoft'))),
-      ]),
-      LinkBtn(plain: 'Not your society? ', bold: 'Switch society', onTap: () => s.go('register')),
+      AuthHead('Welcome back', client == null ? 'Sign in to manage your home, visitors and dues.' : 'Signing in to ${client.name}'),
+      if (has(AuthMethod.password)) ...[
+        const FieldLabel('Username or email'),
+        GlassField(controller: s.loginId, icon: 'user', hint: 'Enter username or email', autofill: const ['username'], onChanged: edited),
+        const FieldLabel('Password'),
+        GlassField(controller: s.loginPw, icon: 'lock', hint: 'Enter your password', obscure: true, mb: 10, autofill: const ['password'], onChanged: edited, onSubmit: signIn),
+        Padding(
+          padding: const EdgeInsets.only(right: 4, bottom: 18),
+          child: LinkBtn(bold: 'Forgot password?', top: 0, align: Alignment.centerRight, onTap: () => s.go('reset')),
+        ),
+        ErrMsg(s.loginErr ?? '', show: s.loginErr != null, top: 0),
+        PrimaryBtn('Sign in', onTap: signIn),
+        const SizedBox(height: 12),
+      ],
+      if (has(AuthMethod.otp)) SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () => s.go('otplogin')),
+      if (google || microsoft) ...[
+        const OrDivider('or continue with'),
+        Row(children: [
+          if (google) Expanded(child: SsoBtn(icon: const RawSvg(googleSvg), label: 'Google', onTap: () => sso(AuthMethod.google, 'Google'))),
+          if (google && microsoft) const SizedBox(width: 12),
+          if (microsoft) Expanded(child: SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Microsoft', onTap: () => sso(AuthMethod.microsoft, 'Microsoft'))),
+        ]),
+      ],
+      LinkBtn(plain: 'Not your society? ', bold: 'Change', onTap: s.leave),
     ]);
   }
 }

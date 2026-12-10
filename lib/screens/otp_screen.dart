@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
+import '../tenant/auth.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
@@ -18,20 +19,39 @@ class OtpScreen extends StatelessWidget {
 
     void focusLater(FocusNode n) => WidgetsBinding.instance.addPostFrameCallback((_) => n.requestFocus());
 
-    void send() {
+    void showErr(String m) => f.update(() {
+          f.err = m;
+          f.errOn = true;
+        });
+
+    /// Asks the society's server for an OTP; false (with a toast) when it could not.
+    Future<bool> sendOtp(String v) async {
+      final c = s.client;
+      if (c == null) {
+        s.go('register');
+        return false;
+      }
+      try {
+        await s.busyWhile(() => s.auth.sendOtp(c, v));
+        return true;
+      } catch (e) {
+        s.toast(AuthError.network.message);
+        return false;
+      }
+    }
+
+    Future<void> send() async {
       final v = f.id.text.trim();
       final bad = v.length < 3;
       f.update(() => f.idErr = bad);
-      if (bad) return;
-      s.load(() {
-        f.update(() => f.step2 = true);
-        f.startTimer();
-        s.toast('OTP sent to ${maskContact(v)}');
-        focusLater(f.codeFocus);
-      });
+      if (bad || !await sendOtp(v)) return;
+      f.update(() => f.step2 = true);
+      f.startTimer();
+      s.toast('OTP sent to ${maskContact(v)}');
+      focusLater(f.codeFocus);
     }
 
-    void verify() {
+    Future<void> verify() async {
       String? m;
       if (!RegExp(r'^\d{6}$').hasMatch(f.code.text)) {
         m = 'Enter the 6-digit OTP.';
@@ -45,15 +65,22 @@ class OtpScreen extends StatelessWidget {
         f.errOn = m != null;
       });
       if (m != null) return;
-      s.load(() {
-        if (reset) {
-          s.toast('Password updated — please sign in');
-          s.later(700, () => s.go('login'));
-        } else {
-          s.toast('You’re signed in');
-          s.later(600, () => s.go('home'));
+      final id = f.id.text.trim(), code = f.code.text, c = s.client;
+      if (c == null) return s.go('register');
+      if (reset) {
+        try {
+          await s.busyWhile(() => s.auth.resetPassword(c, id, code, f.pw.text));
+        } on AuthException catch (e) {
+          return showErr(e.error.message);
+        } catch (e) {
+          return showErr(AuthError.network.message);
         }
-      });
+        s.toast('Password updated — please sign in');
+        s.go('login');
+      } else {
+        final e = await s.signIn((c) => s.auth.verifyOtp(c, id, code));
+        e == null ? s.toast('You’re signed in') : showErr(e.message);
+      }
     }
 
     void hideErr(String _) {
@@ -108,9 +135,11 @@ class OtpScreen extends StatelessWidget {
               ? LinkBtn(plain: 'Resend OTP in ${f.left}s', disabled: true)
               : LinkBtn(
                   bold: 'Resend OTP',
-                  onTap: () {
+                  onTap: () async {
+                    final v = f.id.text.trim();
+                    if (!await sendOtp(v)) return;
                     f.startTimer();
-                    s.toast('OTP resent to ${maskContact(f.id.text.trim())}');
+                    s.toast('OTP resent to ${maskContact(v)}');
                   },
                 ),
           LinkBtn(

@@ -1,0 +1,114 @@
+import 'dart:convert';
+
+import 'client.dart';
+
+/// Tokens from a society's server. The session lasts while the refresh token does.
+class Session {
+  const Session({required this.accessToken, required this.refreshToken, required this.expiresAt});
+  final String accessToken, refreshToken;
+  final DateTime expiresAt;
+
+  bool get valid => DateTime.now().isBefore(expiresAt);
+
+  String encode() => jsonEncode({'access': accessToken, 'refresh': refreshToken, 'expires': expiresAt.toIso8601String()});
+
+  static Session? tryParse(String? s) {
+    if (s == null) return null;
+    try {
+      final j = jsonDecode(s) as Map<String, Object?>;
+      return Session(accessToken: j['access']! as String, refreshToken: j['refresh']! as String, expiresAt: DateTime.parse(j['expires']! as String));
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Sign-in failures; [message] is what the user sees.
+enum AuthError {
+  invalid('Incorrect username or password'),
+  invalidOtp('Incorrect username or OTP'),
+  network('Check your internet and try again');
+
+  const AuthError(this.message);
+  final String message;
+}
+
+class AuthException implements Exception {
+  const AuthException(this.error);
+  final AuthError error;
+  @override
+  String toString() => 'AuthException(${error.name})';
+}
+
+/// Signs residents in to their own society's server ([ClientConfig.baseUrl]); usernames are unique only within a society.
+abstract class AuthRepository {
+  Future<Session> login(ClientConfig c, String username, String password);
+  Future<void> sendOtp(ClientConfig c, String username);
+  Future<Session> verifyOtp(ClientConfig c, String username, String code);
+  Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword);
+  Future<Session> sso(ClientConfig c, AuthMethod provider);
+  Future<void> logout(ClientConfig c, Session s);
+}
+
+/// Demo servers: each society has its own users.
+class MockAuthRepository implements AuthRepository {
+  MockAuthRepository({this.delay = const Duration(milliseconds: 700)});
+  final Duration delay;
+
+  /// clientId -> username -> password.
+  static const users = {
+    'skyline': {'demo': 'demo123', 'aditi': 'aditi123'},
+    'greenmeadows': {'demo': 'green123'},
+    'lakeview': {'demo': 'lake123'},
+  };
+
+  /// The last server URL called, so tests can see each society goes to its own server.
+  String? lastUrl;
+
+  Future<void> _call(ClientConfig c, String path) async {
+    if (!isAllowedBaseUrl(c.baseUrl)) throw const AuthException(AuthError.network);
+    lastUrl = '${c.baseUrl}$path';
+    await Future<void>.delayed(delay);
+  }
+
+  Session _session(ClientConfig c, String who) {
+    final t = DateTime.now().microsecondsSinceEpoch;
+    return Session(accessToken: 'demo-access-${c.clientId}-$who-$t', refreshToken: 'demo-refresh-${c.clientId}-$t', expiresAt: DateTime.now().add(const Duration(days: 30)));
+  }
+
+  bool _known(ClientConfig c, String u) => users[c.clientId]?.containsKey(u) ?? false;
+
+  @override
+  Future<Session> login(ClientConfig c, String username, String password) async {
+    await _call(c, '/auth/login');
+    if (users[c.clientId]?[username] != password) throw const AuthException(AuthError.invalid);
+    return _session(c, username);
+  }
+
+  /// Always "sent", so the screen never tells who has an account.
+  @override
+  Future<void> sendOtp(ClientConfig c, String username) => _call(c, '/auth/otp');
+
+  /// Any 6-digit code works for a real user (demo).
+  @override
+  Future<Session> verifyOtp(ClientConfig c, String username, String code) async {
+    await _call(c, '/auth/otp/verify');
+    if (!_known(c, username) || !RegExp(r'^\d{6}$').hasMatch(code)) throw const AuthException(AuthError.invalidOtp);
+    return _session(c, username);
+  }
+
+  @override
+  Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword) async {
+    await _call(c, '/auth/password/reset');
+    if (!_known(c, username) || !RegExp(r'^\d{6}$').hasMatch(code)) throw const AuthException(AuthError.invalidOtp);
+  }
+
+  @override
+  Future<Session> sso(ClientConfig c, AuthMethod provider) async {
+    await _call(c, '/auth/sso/${provider.name}');
+    return _session(c, provider.name);
+  }
+
+  @override
+  Future<void> logout(ClientConfig c, Session s) => _call(c, '/auth/logout');
+}

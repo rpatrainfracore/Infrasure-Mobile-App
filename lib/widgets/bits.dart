@@ -179,6 +179,7 @@ class BrandLogo extends StatelessWidget {
   Widget build(BuildContext context) {
     final ctl = BrandScope.of(context);
     final b = brand ?? ctl.brand;
+    ctl.ensure(b); // reads this logo's colours once (async), for its dark-mode filter
     final img = Image.asset(b.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name);
     if (white) return ColorFiltered(colorFilter: ColorFilter.mode(context.tokens.shine, BlendMode.srcIn), child: img);
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;

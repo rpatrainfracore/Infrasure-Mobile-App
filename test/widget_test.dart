@@ -2,9 +2,14 @@ import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
+import 'package:community_app/tenant/auth.dart';
+import 'package:community_app/tenant/client.dart';
+import 'package:community_app/tenant/store.dart';
+import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/theme/brand.dart';
 import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -41,21 +46,23 @@ void main() {
   });
 
   testWidgets('logo colours: Infrasure gives navy and orange, demo logos their two colours; every palette reads', (tester) async {
-    Future<List<int>> seeds(String asset) => tester.runAsync(() async {
+    Future<List<int>> seeds(String asset) => tester
+        .runAsync(() async {
           final codec = await ui.instantiateImageCodec(File(asset).readAsBytesSync());
           final img = (await codec.getNextFrame()).image;
           final px = await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
           return logoSeeds(px!.buffer.asUint8List());
-        }).then((v) => v!);
+        })
+        .then((v) => v!);
     expect(await seeds(infrasure.logoAsset), [0xFF22344B, 0xFFD35400]);
     expect(await seeds('assets/branding/demo/green_meadows.png'), [0xFF1E5B3A, 0xFFE3A21A]);
     expect(await seeds('assets/branding/demo/lakeview.png'), [0xFF0B4F6C, 0xFFE85D4A]);
 
-    for (final b in brands) {
-      final s = await seeds(b.logoAsset);
-      final p = BrandPalette(Color(s[0]), Color(s[1]));
+    for (final client in MockTenantRepository.demoClients) {
+      final s = client.logoAsset == null ? const <int>[] : await seeds(client.logoAsset!);
+      final p = BrandPalette(client.primary ?? Color(s[0]), client.accent ?? Color(s[1]));
       for (final c in [p.light, p.dark]) {
-        final why = '${b.name} ${c.dark ? 'dark' : 'light'}';
+        final why = '${client.name} ${c.dark ? 'dark' : 'light'}';
         void aa(Color fg, Color bg, String what, [double min = 4.5]) => expect(contrast(fg, bg), greaterThanOrEqualTo(min), reason: '$why: $what');
         aa(c.ink, c.base, 'body text');
         aa(c.sub, c.base, 'secondary text');
@@ -90,7 +97,7 @@ void main() {
     expect(find.textContaining('Let’s find your'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pump();
-    expect(find.text('Enter your registration number to continue.'), findsOneWidget);
+    expect(find.text('Enter your registration number'), findsOneWidget);
   });
 
   testWidgets('tabs swipe, tap and keep their scroll; Back goes maintenance -> tab -> Home -> exit', (tester) async {
@@ -107,6 +114,7 @@ void main() {
       await tester.pump(); // a new animation starts its clock on this frame
       await tester.pump(const Duration(seconds: 1));
     }
+
     Future<void> back() async {
       await tester.binding.handlePopRoute();
       await settle();
@@ -131,5 +139,142 @@ void main() {
     expect(calls, isNot(contains('SystemNavigator.pop')));
     await back();
     expect(calls, contains('SystemNavigator.pop'));
+  });
+
+  group('registration number', () {
+    test('digits only, $regMinLen to $regMaxLen long', () {
+      expect(regNoError(''), 'Enter your registration number');
+      expect(regNoError('123'), 'Registration number must be 4–10 digits');
+      expect(regNoError('12345678901'), 'Registration number must be 4–10 digits');
+      expect(regNoError('48a10'), isNotNull);
+      expect(regNoError('4821'), isNull);
+      expect(regNoError('4821012345'), isNull);
+    });
+  });
+
+  group('society lookup', () {
+    const ok = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://x.infrasure.in');
+    TenantRepository repo(List<ClientConfig> cs) => MockTenantRepository(delay: Duration.zero, clients: cs);
+    Future<TenantError?> err(TenantRepository r, String n) async {
+      try {
+        await connectClient(r, n);
+        return null;
+      } on TenantException catch (e) {
+        return e.error;
+      }
+    }
+
+    test('found, not found, inactive', () async {
+      final r = MockTenantRepository(delay: Duration.zero);
+      expect((await connectClient(r, '51375')).name, 'Green Meadows Society');
+      expect(await err(r, '99999'), TenantError.notFound);
+      expect(await err(r, '39127'), TenantError.inactive);
+    });
+
+    test('a server off the allowed https domains is refused', () async {
+      for (final url in ['http://x.infrasure.in', 'https://infrasure.in.evil.com', 'https://evilinfrasure.in', 'https://user@x.infrasure.in', 'https://x.infrasure.in:8443', 'x.infrasure.in']) {
+        final bad = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: url);
+        expect(await err(repo([bad]), '1111'), TenantError.unsafe, reason: url);
+      }
+      expect((await connectClient(repo([ok]), '1111')).name, 'X');
+      expect(isAllowedBaseUrl('https://infrasure.in/v1'), isTrue);
+    });
+
+    test('saved society that no longer passes the check is dropped', () {
+      expect(ClientConfig.tryParse(ok.encode())!.clientId, 'x');
+      expect(ClientConfig.tryParse(const ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://evil.com').encode()), isNull);
+      expect(ClientConfig.tryParse('{not json'), isNull);
+    });
+  });
+
+  group('client-wise sign in', () {
+    final skyline = MockTenantRepository.demoClients[0], green = MockTenantRepository.demoClients[1];
+
+    test('usernames belong to their own society and calls go to its server', () async {
+      final a = MockAuthRepository(delay: Duration.zero);
+      expect((await a.login(skyline, 'demo', 'demo123')).accessToken, contains('skyline'));
+      expect(a.lastUrl, 'https://skyline.infrasure.in/auth/login');
+      await expectLater(a.login(green, 'demo', 'demo123'), throwsA(isA<AuthException>().having((e) => e.error.message, 'message', 'Incorrect username or password')));
+      expect((await a.login(green, 'demo', 'green123')).accessToken, contains('greenmeadows'));
+      expect(a.lastUrl, 'https://greenmeadows.infrasure.in/auth/login');
+    });
+
+    test('connect, sign in, then change society forgets the tokens and goes back to Infrasure', () async {
+      final mem = MemoryStore();
+      final s = AppState(
+        tenants: MockTenantRepository(delay: Duration.zero),
+        auth: MockAuthRepository(delay: Duration.zero),
+        clients: ClientStore(mem),
+      );
+      expect(s.current, 'register');
+      s.reg.text = '123';
+      await s.connect();
+      expect(s.regErr, 'Registration number must be 4–10 digits');
+      s.reg.text = '99999';
+      await s.connect();
+      expect(s.regErr, 'We couldn’t find a society with this number');
+      s.reg.text = '51375';
+      await s.connect();
+      expect((s.current, s.client?.name, s.brand.brand.name), ('login', 'Green Meadows Society', 'Green Meadows Society'));
+      expect(await s.signIn((c) => s.auth.login(c, 'demo', 'wrong')), AuthError.invalid);
+      expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123')), isNull);
+      expect(s.current, 'home');
+      expect(mem.values.keys, containsAll(['client', 'session.greenmeadows']));
+
+      // A restart with this storage opens Home; with only the society, Login.
+      final (client, session) = await ClientStore(mem).load();
+      expect(AppState(client: client, session: session).current, 'home');
+      expect(AppState(client: client).current, 'login');
+
+      await s.leave();
+      expect((s.current, s.client, s.session, s.brand.brand.name), ('register', null, null, 'Infrasure'));
+      expect(mem.values, isEmpty);
+      s.dispose();
+    });
+
+    test('an expired session is not restored', () async {
+      final mem = MemoryStore();
+      final store = ClientStore(mem);
+      await store.saveClient(green);
+      await store.saveSession(green, Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime.now().subtract(const Duration(minutes: 1))));
+      final (c, s) = await store.load();
+      expect((c?.clientId, s), ('greenmeadows', null));
+    });
+  });
+
+  group('layout', () {
+    setUpAll(() async {
+      // The real font: the test font's square glyphs would measure every text wrong.
+      final font = FontLoader('Plus Jakarta Sans');
+      for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+        font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
+      }
+      await font.load();
+    });
+
+    testWidgets('every screen fits a 360dp phone at 1.3x text, light and dark', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final skyline = MockTenantRepository.demoClients[0];
+      for (final dark in [false, true]) {
+        tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
+        final s = AppState(
+          client: skyline,
+          session: Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100)),
+        );
+        await tester.pumpWidget(CommunityApp(state: s));
+        s.endSplash();
+        for (final id in [...viewIds.where((v) => v != 'maintenance'), 'maintenance']) {
+          id == 'maintenance' ? s.go(id) : s.show(id);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull, reason: '$id ${dark ? 'dark' : 'light'}');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 }
