@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
@@ -9,7 +11,10 @@ import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
 
-/// `#home` — greeting, maintenance due card, favourites, all features.
+/// The tiles' sub lines: each tile keeps room for the tallest, so all tiles stay one height.
+const _tileSubs = ['Bills & receipts', 'Pre-approve guests', 'AGM & notices', 'Raise a request'];
+
+/// `#home` — greeting, maintenance due card, quick actions, services.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -18,21 +23,40 @@ class HomeScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final c = AppColors.of(context);
     final h = DateTime.now().hour;
-    void soon() => s.toast('Coming soon');
+    void soon() => s.toast('Coming soon — we’re working on it');
+    final subStyle = Txt.sub(c.sub);
 
-    Widget tile(String icon, String label, VoidCallback onTap) => Pressable(
+    double subHeight(BuildContext context, double width) {
+      final style = DefaultTextStyle.of(context).style.merge(subStyle);
+      var h = 0.0;
+      for (final t in _tileSubs) {
+        final p = TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
+          ..layout(maxWidth: width);
+        h = math.max(h, p.height);
+        p.dispose();
+      }
+      return h;
+    }
+
+    Widget tile(String icon, String title, String sub, VoidCallback onTap) => Pressable(
           onTap: onTap,
           child: Glass(
             padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Ico(icon),
-              const SizedBox(height: 16),
-              Text(label, style: ts(14.5, w: w600, c: c.ink, ls: 0)),
-            ]),
+            child: LayoutBuilder(
+              builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Ico(icon),
+                const SizedBox(height: 14),
+                Text(title, style: Txt.body(c.ink, w: w700)),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: subHeight(context, box.maxWidth)),
+                  child: Text(sub, style: subStyle),
+                ),
+              ]),
+            ),
           ),
         );
-    final maint = tile('tool', 'Maintenance', () => s.go('maintenance'));
-    final visitor = tile('users', 'Visitor entry', soon);
+    final maint = tile('tool', 'Maintenance', _tileSubs[0], () => s.go('maintenance'));
+    final visitor = tile('users', 'Visitors', _tileSubs[1], soon);
 
     return MainPage(id: 'home', children: [
       Padding(
@@ -40,9 +64,14 @@ class HomeScreen extends StatelessWidget {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening', style: ts(14, c: c.muted)),
-              const SizedBox(height: 2),
-              Text('Aditi', style: ts(28, w: w700, c: c.ink, ls: -.03)),
+              Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub)),
+              Text('Aditi', style: Txt.display(c.ink)),
+              const SizedBox(height: 10),
+              Glass(
+                radius: 999,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Text('B-1204 · Skyline Heights', style: Txt.sub(c.sub, w: w600)),
+              ),
             ]),
           ),
           Pressable(
@@ -66,15 +95,15 @@ class HomeScreen extends StatelessWidget {
         ]),
       ),
       _DueCard(paid: s.paid, onTap: () => s.go('maintenance')),
-      const H3('Favourites'),
+      const H3('Quick actions'),
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
-      const H3('All features'),
+      const H3('Services'),
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: tile('cal', 'Meetings', soon)),
+        Expanded(child: tile('cal', 'Meetings', _tileSubs[2], soon)),
         const SizedBox(width: 12),
-        Expanded(child: tile('chat', 'Helpdesk', soon)),
+        Expanded(child: tile('chat', 'Helpdesk', _tileSubs[3], soon)),
       ]),
     ]);
   }
@@ -111,30 +140,33 @@ class _DueCard extends StatelessWidget {
           height: 120,
           child: CssBox(radius: 999, layers: [CssRadial(const Offset(.35, .35), [(const Color(0x77FFFFFF), 0), (null, .65)])]),
         ),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(paid ? 'Maintenance' : 'Maintenance due', style: ts(13, w: w600, c: ink.withValues(alpha: .75))),
-              const SizedBox(height: 10),
-              Text(paid ? 'All paid' : '₹4,250', style: ts(38, w: w700, c: ink, ls: -.04)),
-              const SizedBox(height: 6),
-              Text(paid ? 'You’re up to date' : 'Due 5 Aug', style: ts(13, c: ink.withValues(alpha: .7))),
-            ]),
-          ),
-          Pressable(
-            onTap: onTap,
-            scale: .94,
-            ms: 200,
-            child: CssBox(
-              radius: 24,
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-              color: const Color(0xFF15171A),
-              layers: [CssRadial(const Offset(.3, 0), [(const Color(0x44FFFFFF), 0), (null, .6)], rx: .8, ry: .6)],
-              insets: [sh(0, 1, 0, 0, const Color(0x55FFFFFF))],
-              shadows: [sh(0, 10, 18, -8, const Color(0x88000000))],
-              child: Text(paid ? 'View' : 'Pay now', style: ts(14, w: w700, c: Colors.white, ls: 0)),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
+          Text((paid ? 'All clear' : 'October maintenance').toUpperCase(), style: Txt.eyebrow(ink.withValues(alpha: .75))),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink)),
+                const SizedBox(height: 4),
+                Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink.withValues(alpha: .75), w: w600)),
+              ]),
             ),
-          ),
+            Pressable(
+              onTap: onTap,
+              scale: .94,
+              ms: 200,
+              child: CssBox(
+                radius: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                color: const Color(0xFF15171A),
+                layers: [CssRadial(const Offset(.3, 0), [(const Color(0x44FFFFFF), 0), (null, .6)], rx: .8, ry: .6)],
+                insets: [sh(0, 1, 0, 0, const Color(0x55FFFFFF))],
+                shadows: [sh(0, 10, 18, -8, const Color(0x88000000))],
+                child: Text(paid ? 'View' : 'Pay now', style: Txt.button(Colors.white)),
+              ),
+            ),
+          ]),
         ]),
       ]),
     );

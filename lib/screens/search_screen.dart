@@ -11,11 +11,11 @@ import '../widgets/layouts.dart';
 
 /// `ITEMS`: name, type, icon, favourite, go.
 const searchItems = [
-  ('Maintenance', 'Module', 'tool', true, 'maintenance'),
-  ('Visitor Entry', 'Module', 'users', true, null),
-  ('Meetings', 'Module', 'cal', false, null),
-  ('Helpdesk', 'Module', 'chat', false, null),
-  ('Rohan Rao', 'Family · Spouse', 'user', false, null),
+  ('Maintenance', 'Bills & receipts', 'tool', true, 'maintenance'),
+  ('Visitors', 'Pre-approve guests', 'users', true, null),
+  ('Meetings', 'AGM & notices', 'cal', false, null),
+  ('Helpdesk', 'Raise a request', 'chat', false, null),
+  ('Rohan Rao', 'Household · Spouse', 'user', false, null),
 ];
 
 /// `#search` — segmented filter + live search.
@@ -63,7 +63,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     : const [],
                 insets: on ? [sh(0, 1, 0, 0, const Color(0xFFFFFFFF))] : const [],
                 shadows: [sh(0, 4, 10, -4, Color.fromRGBO(0, 0, 0, .2 * t))],
-                child: Center(child: Text(label, style: ts(14, w: w600, c: Color.lerp(c.muted, c.ink, t), ls: 0))),
+                child: Center(child: Text(label, style: Txt.sub(Color.lerp(c.sub, c.ink, t)!, w: w700))),
               ),
             ),
           ),
@@ -72,16 +72,20 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     return MainPage(id: 'search', children: [
-      const PageHead('Search', 'Find modules and people'),
+      const PageHead('Search', 'Find services, people and more'),
       Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: Glass(radius: 22, padding: const EdgeInsets.all(4), child: Row(children: [seg('all', 'Search anything'), seg('fav', 'Favourites')])),
+        child: Glass(radius: 22, padding: const EdgeInsets.all(4), child: Row(children: [seg('all', 'All'), seg('fav', 'Favourites')])),
       ),
-      GlassField(controller: _q, icon: 'search', hint: 'Search modules, people…', onChanged: (_) => setState(() {})),
+      GlassField(controller: _q, icon: 'search', hint: 'Try “maintenance”', onChanged: (_) => setState(() {})),
       if (list.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 36),
-          child: Text('No results found', textAlign: TextAlign.center, style: ts(15, c: c.muted)),
+          child: Column(children: [
+            Text('No results for “${_q.text.trim()}”', textAlign: TextAlign.center, style: Txt.body(c.ink, w: w700)),
+            const SizedBox(height: 4),
+            Text('Check the spelling or try another word.', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+          ]),
         ),
       for (final x in list)
         Padding(
@@ -91,7 +95,7 @@ class _SearchScreenState extends State<SearchScreen> {
             title: x.$1,
             sub: x.$2,
             chev: true,
-            onTap: () => x.$5 != null ? s.go(x.$5!) : s.toast('Coming soon'),
+            onTap: () => x.$5 != null ? s.go(x.$5!) : s.toast('Coming soon — we’re working on it'),
           ),
         ),
     ]);

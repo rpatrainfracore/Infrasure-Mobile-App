@@ -15,7 +15,7 @@ const communities = [
   ('Palm Grove Enclave', 'Gota, Ahmedabad', 'REG-72915'),
 ];
 
-/// `#noreg` — find your community by name.
+/// `#noreg` — find your society by name.
 class FindCommunityScreen extends StatefulWidget {
   const FindCommunityScreen({super.key});
   @override
@@ -54,21 +54,21 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
     return AuthPage(id: 'noreg', children: [
       BackBtn(onTap: () => s.go('register')),
       const Brand(),
-      const AuthHead('Find your community', 'Search by community name and select it to fill in your registration number.', small: true),
+      const AuthHead('Search your society', 'Type its name and pick it to fill in your registration number.'),
       GlassField(
         controller: _q,
         icon: 'search',
-        hint: 'Community name…',
+        hint: 'Society name',
         err: _err,
         mb: 12,
         onChanged: (_) => setState(() => _err = false),
         onSubmit: () => _search(s),
       ),
-      ErrMsg('Enter at least 2 characters to search.', show: _err, top: 0),
+      ErrMsg('Type at least 2 letters to search.', show: _err, top: 0),
       PrimaryBtn('Search', onTap: () => _search(s)),
       const SizedBox(height: 18),
       if (found != null && found.isNotEmpty) ...[
-        Eyebrow('${found.length}${found.length > 1 ? ' communities found' : ' community found'}', top: 0, bottom: 12),
+        Eyebrow('${found.length}${found.length > 1 ? ' societies found' : ' society found'}', top: 0, bottom: 12),
         for (final m in found)
           Padding(
             padding: EdgeInsets.only(bottom: m == found.last ? 0 : 12),
@@ -81,7 +81,7 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
                 s.reg.text = m.$3;
                 s.setRegErr(false);
                 s.go('register');
-                s.toast('Registration number filled in');
+                s.toast('Registration number added');
               },
             ),
           ),
@@ -89,13 +89,13 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
       if (found != null && found.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 36),
-          child: Text(
-            'No matching community found.\nTry a different name or contact your society office.',
-            textAlign: TextAlign.center,
-            style: ts(15, c: c.muted),
-          ),
+          child: Column(children: [
+            Text('No society found', textAlign: TextAlign.center, style: Txt.body(c.ink, w: w700)),
+            const SizedBox(height: 4),
+            Text('Try another name or ask your society office.', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+          ]),
         ),
-      LinkBtn(plain: 'Can’t find it? ', bold: 'Contact society office', onTap: () => s.toast('Please call your society office')),
+      LinkBtn(plain: 'Can’t find it? ', bold: 'Ask your society office', onTap: () => s.toast('Your society office can share it')),
     ]);
   }
 }

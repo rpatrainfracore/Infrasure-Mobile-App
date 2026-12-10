@@ -77,26 +77,25 @@ class ItemCard extends StatelessWidget {
       button: button,
       child: Glass(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev, button: button),
+        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev),
       ),
     );
   }
 }
 
-/// The inside of an `.item`: gap 14, `b` 16/650, `small` 13.5 muted.
+/// The inside of an `.item`: gap 14, body-bold title, sub line.
 class ItemRow extends StatelessWidget {
-  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.button = true, this.color});
+  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.color});
   final Widget leading;
   final String title;
   final String? sub;
   final Widget? trailing;
-  final bool chev, button;
+  final bool chev;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final ls = button ? 0.0 : -.011;
     return Row(
       children: [
         leading,
@@ -105,17 +104,11 @@ class ItemRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: ts(16, w: w650, c: color ?? c.ink, ls: ls),
-              ),
+              Text(title, style: Txt.body(color ?? c.ink, w: w700)),
               if (sub != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    sub!,
-                    style: ts(13.5, c: c.muted, ls: ls),
-                  ),
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(noOrphan(sub!), style: Txt.sub(c.sub)),
                 ),
             ],
           ),
@@ -139,12 +132,9 @@ class PageHead extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: ts(34, w: w700, c: c.ink, ls: -.035),
-          ),
+          Text(title, style: Txt.display(c.ink)),
           const SizedBox(height: 4),
-          Text(sub, style: ts(15, c: c.muted)),
+          Text(noOrphan(sub), style: Txt.body(c.sub)),
         ],
       ),
     );
@@ -159,10 +149,7 @@ class Eyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(h, top, h, bottom),
-    child: Text(
-      text.toUpperCase(),
-      style: ts(12, w: w600, c: AppColors.of(context).muted, ls: .14),
-    ),
+    child: Text(text.toUpperCase(), style: Txt.eyebrow(AppColors.of(context).sub)),
   );
 }
 
@@ -173,10 +160,7 @@ class H3 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 28, 2, 14),
-    child: Text(
-      text,
-      style: ts(18, w: w650, c: AppColors.of(context).ink, ls: -.02),
-    ),
+    child: Text(text, style: Txt.title(AppColors.of(context).ink)),
   );
 }
 

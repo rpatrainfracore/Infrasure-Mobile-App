@@ -17,14 +17,14 @@ class RegisterScreen extends StatelessWidget {
       s.setRegErr(v.isEmpty);
       if (v.isEmpty) return;
       s.load(() {
-        s.toast('Registration number $v verified');
+        s.toast('Society found — now sign in');
         s.later(600, () => s.go('login'));
       });
     }
 
     return AuthPage(id: 'register', children: [
       const Brand(),
-      const AuthHead('Enter registration number', 'Enter the registration number you received from your society office to get started.'),
+      const AuthHead('Let’s find your society', 'Enter the registration number shared by your society office.'),
       const FieldLabel('Registration number'),
       GlassField(
         controller: s.reg,
@@ -34,11 +34,11 @@ class RegisterScreen extends StatelessWidget {
         onChanged: (_) => s.setRegErr(false),
         onSubmit: next,
       ),
-      ErrMsg('Please enter your registration number.', show: s.regErr),
+      ErrMsg('Enter your registration number to continue.', show: s.regErr),
       PrimaryBtn('Continue', onTap: next),
-      LinkBtn(bold: 'Do not know your registration number?', onTap: () => s.go('noreg')),
+      LinkBtn(bold: 'Don’t know your registration number?', onTap: () => s.go('noreg')),
       const DivLine(),
-      LinkBtn(plain: 'Is your community new? ', bold: 'Register your community', top: 18, onTap: () => s.go('regcom')),
+      LinkBtn(plain: 'New to Infrasure? ', bold: 'Register your society', top: 18, onTap: () => s.go('regcom')),
     ]);
   }
 }

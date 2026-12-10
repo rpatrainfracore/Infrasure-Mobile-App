@@ -51,6 +51,7 @@ class _CommunityAppState extends State<CommunityApp> {
     ThemeData theme(Brightness b) => ThemeData(
       brightness: b,
       useMaterial3: true,
+      fontFamily: 'Plus Jakarta Sans',
       // 2018 styles carry no line height, so unset heights stay CSS `line-height: normal`
       // (the 2021 set would add 1.43 to every text).
       typography: Typography.material2018(),

@@ -46,10 +46,10 @@ void main() {
     // The splash timer waits for the first rasterized frame, which a test never reports; end it directly.
     AppScope.of(tester.element(find.byType(Shell))).endSplash();
     await tester.pump(const Duration(milliseconds: 2500));
-    expect(find.text('Enter registration number'), findsOneWidget);
+    expect(find.textContaining('Let’s find your'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pump();
-    expect(find.text('Please enter your registration number.'), findsOneWidget);
+    expect(find.text('Enter your registration number to continue.'), findsOneWidget);
   });
 
   testWidgets('tabs swipe, tap and keep their scroll; Back goes maintenance -> tab -> Home -> exit', (tester) async {

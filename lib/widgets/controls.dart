@@ -36,7 +36,7 @@ class PrimaryBtn extends StatelessWidget {
           border: const Color(0x55FFFFFF),
           shadows: disabled ? const [] : [sh(0, 16, 26, -12, const Color(0xFF3B505A))],
           insets: disabled ? const [] : [sh(0, 1, 0, 0, const Color(0x80FFFFFF)), sh(0, -6, 12, 0, const Color(0x2E000000))],
-          child: Center(child: Text(label, style: ts(16, w: w650, c: Colors.white, ls: 0))),
+          child: Center(child: Text(label, style: Txt.button(Colors.white))),
         ),
       ),
     );
@@ -73,7 +73,7 @@ class LinkBtn extends StatelessWidget {
                   if (bold.isNotEmpty) TextSpan(text: bold, style: TextStyle(color: c.accentInk, fontWeight: w700)),
                 ]),
                 textAlign: TextAlign.center,
-                style: ts(14, w: w600, c: c.muted, ls: 0),
+                style: Txt.sub(c.sub, w: w600),
               ),
             ),
           ),
@@ -105,7 +105,7 @@ class BackBtn extends StatelessWidget {
               child: Row(children: [
                 const SizedBox(width: 6),
                 AppIcon('l', color: c.ink),
-                Text('Back', style: ts(15, w: w600, c: c.ink, ls: 0)),
+                Text('Back', style: Txt.button(c.ink)),
               ]),
             ),
           ),
@@ -135,7 +135,7 @@ class SsoBtn extends StatelessWidget {
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           icon,
           const SizedBox(width: 12),
-          Text(label, style: ts(15, w: w650, c: c.ink, ls: 0)),
+          Text(label, style: Txt.button(c.ink)),
         ]),
       ),
     );
@@ -155,9 +155,9 @@ class FieldLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
       child: Text.rich(
         TextSpan(text: text, children: [
-          if (optional) TextSpan(text: ' (optional)', style: TextStyle(fontWeight: w500, color: c.muted.withValues(alpha: .8))),
+          if (optional) TextSpan(text: ' (optional)', style: TextStyle(fontWeight: w500, color: c.sub.withValues(alpha: .85))),
         ]),
-        style: ts(13, w: w600, c: c.muted),
+        style: Txt.sub(c.sub, w: w600),
       ),
     );
   }
@@ -179,7 +179,7 @@ class ErrMsg extends StatelessWidget {
         offset: Offset(0, top),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(text, style: ts(13, c: AppColors.danger)),
+          child: Text(text, style: Txt.sub(AppColors.danger)),
         ),
       ),
     );
@@ -303,11 +303,11 @@ class _GlassFieldState extends State<GlassField> {
       expands: ta,
       maxLines: ta ? null : 1,
       textAlignVertical: ta ? TextAlignVertical.top : null,
-      style: ts(16, c: fg, ls: 0),
+      style: Txt.body(focused ? c.ink : c.sub),
       cursorColor: c.primary,
       decoration: InputDecoration.collapsed(
         hintText: widget.hint,
-        hintStyle: ts(16, c: c.placeholder, ls: 0),
+        hintStyle: Txt.body(c.placeholder),
       ),
     );
     return Padding(
@@ -382,7 +382,7 @@ class _SelectFieldState extends State<SelectField> {
           child: Semantics(
             button: true,
             label: widget.title,
-            value: v.isEmpty ? 'Select' : v,
+            value: v.isEmpty ? 'Choose one' : v,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _pick,
@@ -394,10 +394,10 @@ class _SelectFieldState extends State<SelectField> {
                   if (widget.icon != null) ...[AppIcon(widget.icon!, color: fg), const SizedBox(width: 12)],
                   Expanded(
                     child: Text(
-                      v.isEmpty ? 'Select' : v,
+                      v.isEmpty ? 'Choose one' : v,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ts(16, c: v.isEmpty ? c.muted : fg, ls: 0),
+                      style: Txt.body(v.isEmpty ? c.placeholder : (_open ? c.ink : c.sub)),
                     ),
                   ),
                 ]),
@@ -439,7 +439,7 @@ class _OptionSheet extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 8, 22, 10),
-                  child: Text(title, style: ts(13, w: w600, c: c.muted)),
+                  child: Text(title, style: Txt.sub(c.sub, w: w600)),
                 ),
                 for (final o in options)
                   Pressable(
@@ -449,7 +449,7 @@ class _OptionSheet extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         child: Row(children: [
-                          Expanded(child: Text(o, style: ts(16, w: o == selected ? w650 : FontWeight.w400, c: o == selected ? c.accentInk : c.ink))),
+                          Expanded(child: Text(o, style: Txt.body(o == selected ? c.accentInk : c.ink, w: o == selected ? w700 : w500))),
                           if (o == selected) AppIcon('ok', size: 18, color: c.accentInk),
                         ]),
                       ),

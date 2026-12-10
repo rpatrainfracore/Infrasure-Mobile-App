@@ -25,43 +25,43 @@ bool _phone(String v) => RegExp(r'^\d{10}$').hasMatch(v.replaceAll(RegExp(r'[\s-
 
 /// Items: String = `.sec`, Fld = field, (Fld, Fld) = `.row2`, #chips = needs chips.
 final List<Object> form = [
-  'Community details',
-  const Fld('cName', 'Community name', ic: 'bld', ph: 'e.g. Skyline Heights', req: true),
-  const Fld('cType', 'Community type', t: 'select', ic: 'bld', req: true, o: ['Apartment / Condominium', 'Gated villas / Bungalows', 'Row houses', 'Township', 'Commercial complex', 'Mixed use']),
-  const Fld('cSoc', 'Society registration no.', opt: true, ic: 'hash', ph: 'If already registered'),
-  Fld('cUnits', 'No. of units / houses / flats', t: 'number', ic: 'users', ph: 'e.g. 120', req: true, chk: (v) => (double.tryParse(v) ?? 0) > 0 ? null : 'Enter a valid number of units.'),
-  (const Fld('cBlocks', 'Blocks / towers', t: 'number', opt: true, ph: 'e.g. 4'), const Fld('cYear', 'Year established', t: 'number', opt: true, ph: 'e.g. 2015')),
-  const Fld('cMgmt', 'Currently managed by', t: 'select', ic: 'users', opt: true, o: ['Managing committee', 'Property manager / agency', 'Builder / developer', 'Not yet formed']),
-  'Community address',
-  const Fld('aLine', 'Address line', ic: 'search', ph: 'Building / society name, street', req: true),
-  const Fld('aArea', 'Area / locality', ic: 'search', ph: 'e.g. Satellite', req: true),
-  const Fld('aLand', 'Landmark', opt: true, ic: 'search', ph: 'Near…'),
+  'Society details',
+  const Fld('cName', 'Society name', ic: 'bld', ph: 'e.g. Skyline Heights', req: true),
+  const Fld('cType', 'Society type', t: 'select', ic: 'bld', req: true, o: ['Apartments', 'Gated villas', 'Row houses', 'Township', 'Commercial complex', 'Mixed use']),
+  const Fld('cSoc', 'Registration number', opt: true, ic: 'hash', ph: 'If already registered'),
+  Fld('cUnits', 'Number of flats or units', t: 'number', ic: 'users', ph: 'e.g. 120', req: true, chk: (v) => (double.tryParse(v) ?? 0) > 0 ? null : 'Enter how many flats or units there are.'),
+  (const Fld('cBlocks', 'Towers', t: 'number', opt: true, ph: 'e.g. 4'), const Fld('cYear', 'Year built', t: 'number', opt: true, ph: 'e.g. 2015')),
+  const Fld('cMgmt', 'Managed by', t: 'select', ic: 'users', opt: true, o: ['Managing committee', 'Property manager or agency', 'Builder or developer', 'Not formed yet']),
+  'Address',
+  const Fld('aLine', 'Address line', ic: 'search', ph: 'Building and street', req: true),
+  const Fld('aArea', 'Area', ic: 'search', ph: 'e.g. Satellite', req: true),
+  const Fld('aLand', 'Landmark', opt: true, ic: 'search', ph: 'e.g. Opposite the park'),
   (
     const Fld('aCity', 'City', ph: 'e.g. Ahmedabad', req: true),
-    Fld('aPin', 'Pincode', t: 'tel', ph: '6 digits', req: true, chk: (v) => RegExp(r'^\d{6}$').hasMatch(v) ? null : 'Enter a valid 6-digit pincode.'),
+    Fld('aPin', 'Pincode', t: 'tel', ph: '6 digits', req: true, chk: (v) => RegExp(r'^\d{6}$').hasMatch(v) ? null : 'Pincode should be 6 digits.'),
   ),
   const Fld('aState', 'State', ic: 'search', ph: 'e.g. Gujarat', req: true),
-  'Key person details',
-  const Fld('kName', 'Full name', ic: 'user', ph: 'Name of key contact', req: true),
-  const Fld('kRole', 'Designation', t: 'select', ic: 'user', req: true, o: ['Chairman', 'Secretary', 'Treasurer', 'Committee member', 'Property manager', 'Builder / developer', 'Other']),
-  Fld('kMob', 'Mobile number', t: 'tel', ic: 'chat', ph: '10-digit mobile', req: true, chk: (v) => _phone(v) ? null : 'Enter a valid 10-digit mobile number.'),
-  Fld('kAlt', 'Alternate mobile', t: 'tel', opt: true, ic: 'chat', ph: 'Optional', chk: (v) => v.isEmpty || _phone(v) ? null : 'Enter a valid alternate mobile number.'),
-  Fld('kMail', 'Email address', t: 'email', ic: 'chat', ph: 'name@example.com', req: true, chk: (v) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(v) ? null : 'Enter a valid email address.'),
-  const Fld('kTime', 'Best time to contact', t: 'select', ic: 'cal', opt: true, o: ['Morning (9–12)', 'Afternoon (12–4)', 'Evening (4–8)', 'Anytime']),
-  'What are you looking for?',
+  'Key contact',
+  const Fld('kName', 'Full name', ic: 'user', ph: 'Who should we call?', req: true),
+  const Fld('kRole', 'Role', t: 'select', ic: 'user', req: true, o: ['Chairman', 'Secretary', 'Treasurer', 'Committee member', 'Property manager', 'Builder or developer', 'Other']),
+  Fld('kMob', 'Mobile number', t: 'tel', ic: 'chat', ph: '10-digit mobile', req: true, chk: (v) => _phone(v) ? null : 'Mobile number should be 10 digits.'),
+  Fld('kAlt', 'Alternate mobile', t: 'tel', opt: true, ic: 'chat', ph: '10-digit mobile', chk: (v) => v.isEmpty || _phone(v) ? null : 'Alternate number should be 10 digits.'),
+  Fld('kMail', 'Email', t: 'email', ic: 'chat', ph: 'name@example.com', req: true, chk: (v) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(v) ? null : 'Enter an email like name@example.com.'),
+  const Fld('kTime', 'Best time to call', t: 'select', ic: 'cal', opt: true, o: ['Morning (9–12)', 'Afternoon (12–4)', 'Evening (4–8)', 'Anytime']),
+  'What do you need?',
   #chips,
-  const Fld('rGo', 'Expected start', t: 'select', ic: 'cal', opt: true, o: ['Immediately', 'Within 1 month', '1–3 months', 'Just exploring']),
-  const Fld('rNote', 'Additional notes', t: 'textarea', ic: 'chat', opt: true, ph: 'Anything else we should know…'),
+  const Fld('rGo', 'When to start', t: 'select', ic: 'cal', opt: true, o: ['Right away', 'Within a month', 'In 1–3 months', 'Just exploring']),
+  const Fld('rNote', 'Notes', t: 'textarea', ic: 'chat', opt: true, ph: 'Anything else we should know?'),
 ];
 
-const needs = ['Maintenance billing', 'Visitor management', 'Helpdesk / complaints', 'Meetings & notices', 'Accounting', 'Amenity booking', 'Staff management', 'Security & patrol', 'Parking'];
+const needs = ['Maintenance billing', 'Visitor management', 'Helpdesk & complaints', 'Meetings & notices', 'Accounting', 'Amenity booking', 'Staff management', 'Security & patrol', 'Parking'];
 
 final List<Fld> allFields = [
   for (final x in form)
     if (x is Fld) x else if (x is (Fld, Fld)) ...[x.$1, x.$2],
 ];
 
-/// `#regcom` — register your community.
+/// `#regcom` — register your society.
 class RegisterCommunityScreen extends StatefulWidget {
   const RegisterCommunityScreen({super.key});
   @override
@@ -98,7 +98,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
       final v = _ctl[f.id]!.text.trim();
       String? m;
       if (f.req && v.isEmpty) {
-        m = 'Please fill in all the required fields.';
+        m = 'Fill in the highlighted fields.';
       } else if (v.isNotEmpty && f.chk != null) {
         m = f.chk!(v);
       }
@@ -110,7 +110,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
         }
       }
     }
-    if (first == null && _need.isEmpty) msg = 'Select at least one thing you are looking for.';
+    if (first == null && _need.isEmpty) msg = 'Pick at least one thing you need.';
     setState(() {
       _msg = msg;
       _msgOn = msg.isNotEmpty;
@@ -122,7 +122,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
     }
     FocusManager.instance.primaryFocus?.unfocus();
     s.load(() {
-      s.toast('Request submitted. We’ll contact you soon');
+      s.toast('Request sent — we’ll be in touch soon');
       if (mounted) {
         setState(() {
           for (final c in _ctl.values) {
@@ -183,7 +183,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 layers: _need.contains(n) ? [CssLinear(0, [(c.accentSoft, 0), (c.accentSoft, 1)])] : null,
                 border: _need.contains(n) ? c.accent : null,
-                child: Text(n, style: ts(14, w: w600, c: _need.contains(n) ? c.accentInk : c.muted, ls: 0)),
+                child: Text(n, style: Txt.sub(_need.contains(n) ? c.accentInk : c.sub, w: w600)),
               ),
             ),
         ]),
@@ -215,10 +215,10 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
     return AuthPage(id: 'regcom', children: [
       BackBtn(onTap: () => s.go('register')),
       const Brand(),
-      const AuthHead('Register your community', 'Tell us about your community and our team will get in touch.', small: true),
+      const AuthHead('Bring your society on board', 'Tell us about your society and we’ll get in touch.'),
       ...kids,
       ErrMsg(_msg, show: _msgOn),
-      PrimaryBtn('Submit request', onTap: () => _submit(s)),
+      PrimaryBtn('Send request', onTap: () => _submit(s)),
     ]);
   }
 }

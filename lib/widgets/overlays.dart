@@ -58,7 +58,7 @@ class ToastView extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: ts(14, w: w600, c: c.ink),
+                    style: Txt.sub(c.ink, w: w600),
                   ),
                 ),
               ),

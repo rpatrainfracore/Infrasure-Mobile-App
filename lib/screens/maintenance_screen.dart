@@ -25,9 +25,9 @@ class MaintenanceScreen extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(month, style: ts(15, w: w600, c: c.muted)),
-                const SizedBox(height: 6),
-                Text('₹4,250', style: ts(23, w: w700, c: c.ink, ls: -.03)),
+                Text(month, style: Txt.sub(c.sub, w: w600)),
+                const SizedBox(height: 4),
+                Text('₹4,250', style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               ]),
             ),
             CssBox(
@@ -35,7 +35,7 @@ class MaintenanceScreen extends StatelessWidget {
               color: paid ? (c.dark ? const Color(0xFF1D3A28) : const Color(0xFFDFF3E5)) : c.accentSoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               insets: [sh(0, 1, 0, 0, const Color(0xAAFFFFFF))],
-              child: Text(paid ? 'Paid' : 'Pending', style: ts(13, w: w650, c: paid ? AppColors.ok : c.accentInk)),
+              child: Text(paid ? 'Paid' : 'Due', style: Txt.sub(paid ? AppColors.ok : c.accentInk, w: w700)),
             ),
           ]),
         );
@@ -57,7 +57,7 @@ class MaintenanceScreen extends StatelessWidget {
               child: Row(children: [
                 Ico(icon),
                 const SizedBox(width: 14),
-                Expanded(child: Text(label, style: ts(15.5, w: w650, c: c.ink, ls: 0))),
+                Expanded(child: Text(label, style: Txt.body(c.ink, w: w700))),
                 _Radio(on: on),
               ]),
             ),
@@ -68,18 +68,18 @@ class MaintenanceScreen extends StatelessWidget {
 
     return MainPage(id: 'maintenance', children: [
       BackBtn(onTap: () => s.show(s.origin)),
-      const PageHead('Maintenance', 'Dues and payment'),
+      const PageHead('Maintenance', 'Your dues and payment history'),
       row('October 2023', s.paid),
       const SizedBox(height: 12),
       row('September 2023', true),
       const SizedBox(height: 12),
       row('August 2023', true),
-      const H3('Pay with'),
-      method('Card', 'card', 'Credit / Debit card'),
-      method('Net banking', 'bank', 'Net banking'),
+      const H3('Payment method'),
+      method('card', 'card', 'Credit or debit card'),
+      method('net banking', 'bank', 'Net banking'),
       method('UPI', 'qr', 'UPI'),
       const SizedBox(height: 24),
-      PrimaryBtn(s.paid ? 'All paid' : 'Pay ₹4,250', disabled: s.paid, onTap: () => s.load(s.pay)),
+      PrimaryBtn(s.paid ? 'You’re up to date' : 'Pay ₹4,250 securely', disabled: s.paid, onTap: () => s.load(s.pay)),
     ]);
   }
 }

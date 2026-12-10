@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
+import '../core/colors.dart';
+import '../core/styles.dart';
 import '../widgets/bits.dart';
 import '../widgets/layouts.dart';
 
@@ -11,26 +13,33 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    final c = AppColors.of(context);
+    // Time on top, the unread dot under it (or room for it, so read and unread rows line up).
+    Widget when(String time, bool unread) => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(time, style: Txt.sub(c.sub)),
+          const SizedBox(height: 8),
+          unread ? const Dot() : const SizedBox(height: 10),
+        ]);
     return MainPage(id: 'notifications', children: [
-      const PageHead('Notifications', 'Stay on top of what’s happening'),
+      const PageHead('Notifications', 'Updates from your society'),
       const Eyebrow('Today', top: 0),
       ItemCard(
         leading: const Ico('tool'),
-        title: 'Maintenance reminder',
-        sub: '₹4,250 due 5 Aug',
-        trailing: s.dots.contains(0) ? const Dot() : null,
+        title: 'Maintenance due',
+        sub: '₹4,250 due on 5\u00A0Aug', // no-break spaces keep dates and times whole
+        trailing: when('10:42\u00A0AM', s.dots.contains(0)),
         onTap: () => s.readNotification(0),
       ),
       const SizedBox(height: 12),
       ItemCard(
         leading: const Ico('users'),
-        title: 'Visitor at gate',
+        title: 'Visitor at the gate',
         sub: 'Amit Sharma is waiting at Gate 2',
-        trailing: s.dots.contains(1) ? const Dot() : null,
+        trailing: when('9:15\u00A0AM', s.dots.contains(1)),
         onTap: () => s.readNotification(1),
       ),
       const Eyebrow('Earlier'),
-      const ItemCard(leading: Ico('cal'), title: 'Committee meeting', sub: 'AGM on 2 Aug, 6 PM', button: false),
+      ItemCard(leading: const Ico('cal'), title: 'AGM notice', sub: 'Annual meeting on 2\u00A0Aug at 6\u00A0PM', trailing: when('Yesterday', false), button: false),
     ]);
   }
 }
