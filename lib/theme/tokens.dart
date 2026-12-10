@@ -31,6 +31,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.btnBottom,
     required this.dueTop,
     required this.dueBottom,
+    required this.splashTop,
+    required this.splashBottom,
     required this.avatarTop,
     required this.avatarBottom,
     required this.avatarInk,
@@ -71,6 +73,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// Primary button gradient; maintenance due card gradient (white text on both).
   final Color btnTop, btnBottom, dueTop, dueBottom;
+
+  /// The in-app splash: primary to deep accent (white text on it).
+  final Color splashTop, splashBottom;
 
   /// Home avatar and the profile hero avatar: gradient and letter.
   final Color avatarTop, avatarBottom, avatarInk, heroTop, heroBottom, heroInk;
@@ -166,6 +171,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       btnBottom: l(btnBottom, o.btnBottom),
       dueTop: l(dueTop, o.dueTop),
       dueBottom: l(dueBottom, o.dueBottom),
+      splashTop: l(splashTop, o.splashTop),
+      splashBottom: l(splashBottom, o.splashBottom),
       avatarTop: l(avatarTop, o.avatarTop),
       avatarBottom: l(avatarBottom, o.avatarBottom),
       avatarInk: l(avatarInk, o.avatarInk),

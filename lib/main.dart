@@ -16,8 +16,8 @@ Future<void> main() async {
   // Home when signed in, Login with only a society, else Register.
   final brand = await BrandController.load();
   final clients = ClientStore(const DeviceStore());
-  final (client, session) = await clients.load();
+  final (client, session, settings) = await clients.load();
   brand.brand = client?.brand ?? infrasure;
-  runApp(CommunityApp(state: AppState(brand: brand, clients: clients, client: client, session: session)));
+  runApp(CommunityApp(state: AppState(brand: brand, clients: clients, client: client, session: session, settings: settings)));
   brand.ensure(brand.brand); // first launch: read the logo's colours, off the UI isolate
 }

@@ -4,7 +4,7 @@ import 'dart:ui';
 import '../theme/brand.dart';
 
 /// Registration numbers are digits only, this many long.
-const regMinLen = 4, regMaxLen = 10;
+const regMinLen = 4, regMaxLen = 5;
 
 /// Null when [v] is a well-formed registration number, else what to tell the user.
 String? regNoError(String v) {
@@ -15,8 +15,11 @@ String? regNoError(String v) {
   return null;
 }
 
-/// Hosts a society's server may live on: these domains and their subdomains. Nothing else is ever called.
-const allowedClientDomains = ['infrasure.in'];
+/// The central Infrasure server: society lookup and client settings.
+const centralBaseUrl = 'https://erp.infracore-tech.com';
+
+/// Hosts the app may call: these domains and their subdomains, over https. Nothing else is ever called.
+const allowedClientDomains = ['infracore-tech.com'];
 
 /// True only for an https URL on an allowed domain, with no user info or odd port.
 bool isAllowedBaseUrl(String url) {
@@ -27,7 +30,11 @@ bool isAllowedBaseUrl(String url) {
 
 enum AuthMethod { password, otp, google, microsoft }
 
-/// One society (client) on Infrasure: where its server is, how it looks and how its residents sign in.
+// TODO(architecture, parked): one server for every society, or one per society? baseUrl is kept per client
+// for now; if it becomes one central server, baseUrl can default to centralBaseUrl and nothing else changes.
+
+/// One society (client) on Infrasure: where its server is and how it looks. How residents sign in comes from
+/// its [ClientSettings].
 class ClientConfig {
   const ClientConfig({
     required this.clientId,
@@ -39,7 +46,6 @@ class ClientConfig {
     this.logoUrl,
     this.primary,
     this.accent,
-    this.authMethods = AuthMethod.values,
     this.isActive = true,
   });
 
@@ -53,10 +59,7 @@ class ClientConfig {
 
   /// Brand colours that override what the logo gives.
   final Color? primary, accent;
-  final List<AuthMethod> authMethods;
   final bool isActive;
-
-  bool allows(AuthMethod m) => authMethods.contains(m);
 
   // shortcut: a logoUrl-only client wears Infrasure's logo; download and cache logoUrl when the real backend sends one.
   BrandConfig get brand => BrandConfig(name: name, logoAsset: logoAsset ?? infrasure.logoAsset, primary: primary, accent: accent);
@@ -71,7 +74,6 @@ class ClientConfig {
         'logoUrl': logoUrl,
         'primary': primary?.toARGB32(),
         'accent': accent?.toARGB32(),
-        'authMethods': [for (final m in authMethods) m.name],
         'isActive': isActive,
       };
 
@@ -87,11 +89,6 @@ class ClientConfig {
       logoUrl: j['logoUrl'] as String?,
       primary: color(j['primary']),
       accent: color(j['accent']),
-      authMethods: [
-        for (final n in (j['authMethods'] as List?) ?? const [])
-          for (final m in AuthMethod.values)
-            if (m.name == n) m,
-      ],
       isActive: j['isActive'] != false,
     );
   }

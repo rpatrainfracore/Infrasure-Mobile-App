@@ -165,14 +165,14 @@ class H3 extends StatelessWidget {
   );
 }
 
-/// A brand's logo: two-tone in light mode, its dark-mode filter in dark mode, or all [white].
+/// A brand's logo: two-tone in light mode, its light version (dark-mode filter) in dark mode or when [onDark].
 /// [brand] defaults to the one the app wears.
 class BrandLogo extends StatelessWidget {
-  const BrandLogo({super.key, this.brand, required this.height, this.width, this.white = false, this.alignment = Alignment.center});
+  const BrandLogo({super.key, this.brand, required this.height, this.width, this.onDark = false, this.alignment = Alignment.center});
   final BrandConfig? brand;
   final double height;
   final double? width;
-  final bool white;
+  final bool onDark;
   final Alignment alignment;
 
   @override
@@ -181,8 +181,7 @@ class BrandLogo extends StatelessWidget {
     final b = brand ?? ctl.brand;
     ctl.ensure(b); // reads this logo's colours once (async), for its dark-mode filter
     final img = Image.asset(b.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name);
-    if (white) return ColorFiltered(colorFilter: ColorFilter.mode(context.tokens.shine, BlendMode.srcIn), child: img);
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    final dark = onDark || MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return dark ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
   }
 }
