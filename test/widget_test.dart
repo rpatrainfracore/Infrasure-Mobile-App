@@ -2,6 +2,8 @@ import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
+import 'package:community_app/payments/upi.dart';
+import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/settings.dart';
@@ -15,12 +17,21 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String? check(String id, String v) => allFields.firstWhere((f) => f.id == id).chk!(v);
 
 void main() {
+  setUpAll(() async {
+    // The real font: the test font's square glyphs would measure every text wrong.
+    final font = FontLoader('Plus Jakarta Sans');
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+      font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
+    }
+    await font.load();
+  });
+
   test('mask() matches the HTML', () {
     expect(maskContact('abhi@mail.com'), 'ab***@mail.com');
     expect(maskContact('a@x.io'), 'a***@x.io');
@@ -259,15 +270,6 @@ void main() {
   });
 
   group('layout', () {
-    setUpAll(() async {
-      // The real font: the test font's square glyphs would measure every text wrong.
-      final font = FontLoader('Plus Jakarta Sans');
-      for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
-        font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
-      }
-      await font.load();
-    });
-
     testWidgets('every screen fits a 360dp phone at 1.3x text, light and dark', (tester) async {
       tester.view.physicalSize = const Size(1080, 2340);
       tester.view.devicePixelRatio = 3;
@@ -294,4 +296,112 @@ void main() {
       }
     });
   });
+
+  group('UPI', () {
+    test('UPI ID validation, with a hint for a bare phone number', () {
+      for (final ok in ['society@okaxis', 'name.surname-1_2@ybl', '9876543210@ybl', 'ab@paytm']) {
+        expect(vpaError(ok), isNull, reason: ok);
+      }
+      expect(vpaError(''), 'Enter the UPI ID to pay to');
+      expect(vpaError('9876543210'), 'Enter the UPI ID linked to this number, e.g. 9876543210@ybl');
+      for (final bad in ['a@ybl', 'abc@1bl', 'abc@yb', 'abc', 'ab c@ybl', 'abc@@ybl', 'abc@ybl.com']) {
+        expect(vpaError(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('payment link: every value encoded, two decimals, INR, a fresh ref each time', () {
+      final a = newTxnRef(), b = newTxnRef();
+      expect(a == b, isFalse);
+      expect(RegExp(r'^[A-Z0-9]{10,35}$').hasMatch(a), isTrue, reason: a);
+      final uri = upiUri(pa: ' society@okaxis ', pn: 'Green & Co', amount: 4250, tn: 'Maintenance – October', tr: a);
+      expect(uri, startsWith('upi://pay?pa=society%40okaxis&pn=Green%20%26%20Co&am=4250.00&cu=INR&tn=Maintenance%20%E2%80%93%20October&tr=$a'));
+      final q = Uri.parse(uri).queryParameters;
+      expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Green & Co', '4250.00', 'INR', 'Maintenance – October'));
+    });
+
+    test('responses: any key case, success / pending / failure, cancel and junk', () {
+      final ok = parseUpiResponse('txnId=AXI123&responseCode=00&Status=SUCCESS&txnRef=INF1&ApprovalRefNo=998877');
+      expect((ok.status, ok.txnId, ok.responseCode, ok.approvalRef, ok.txnRef), (UpiStatus.success, 'AXI123', '00', '998877', 'INF1'));
+      expect(parseUpiResponse('TXNID=X&STATUS=success&approvalRefNo=1').approvalRef, '1');
+      expect(parseUpiResponse('status=Success').status, UpiStatus.success);
+      expect(parseUpiResponse('Status=SUBMITTED').status, UpiStatus.pending);
+      expect(parseUpiResponse('Status=PENDING').status, UpiStatus.pending);
+      expect(parseUpiResponse('Status=FAILURE&responseCode=ZD').status, UpiStatus.failed);
+      for (final none in [null, '', 'garbage', 'Status=', 'Status=%E0%A4%A&txnId=%']) {
+        expect(parseUpiResponse(none).status, UpiStatus.failed, reason: '$none');
+      }
+    });
+
+    test('a result marks October paid or pending; a failure changes nothing', () {
+      final s = AppState();
+      s.upiResult('PhonePe', 'INF1', parseUpiResponse('Status=FAILURE'));
+      expect((s.paid, s.payPending, s.payRef), (false, false, null));
+      s.upiResult('PhonePe', 'INF2', parseUpiResponse('Status=SUBMITTED'));
+      expect((s.paid, s.payPending, s.payRef), (false, true, 'INF2'));
+      s.upiResult('Google Pay', 'INF3', parseUpiResponse('Status=SUCCESS&ApprovalRefNo=55'));
+      expect((s.paid, s.payPending, s.payRef, s.payApp, s.payBankRef), (true, false, 'INF3', 'Google Pay', '55'));
+      s.dispose();
+    });
+
+    testWidgets('sheet: checks the UPI ID, lists apps, a cancel shows "not completed", a retry that succeeds pays', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400); // a phone, so the whole sheet is on screen
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final fake = _FakeUpi(['', 'Status=SUCCESS&txnId=T1&ApprovalRefNo=777']);
+      final s = AppState();
+      final pal = BrandPalette(defaultPrimary, defaultAccent);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(fontFamily: 'Plus Jakarta Sans', extensions: [pal.light]),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(context: ctx, isScrollControlled: true, builder: (_) => UpiSheet(state: s, channel: fake)),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '9876543210');
+      await tester.tap(find.text('Choose UPI app'));
+      await tester.pump();
+      expect(find.text('Enter the UPI ID linked to this number, e.g. 9876543210@ybl'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '9876543210@ybl');
+      await tester.pumpAndSettle(); // the error line leaves and the sheet resizes
+      await tester.tap(find.text('Choose UPI app'));
+      await tester.pumpAndSettle();
+      expect(find.text('PhonePe'), findsOneWidget);
+      await tester.tap(find.text('PhonePe'));
+      await tester.tap(find.text('PhonePe'), warnIfMissed: false); // a double tap starts one payment
+      await tester.pumpAndSettle();
+      expect(fake.uris.length, 1);
+      expect(Uri.parse(fake.uris.single).queryParameters['pa'], '9876543210@ybl');
+      expect(find.textContaining('Payment not'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(fake.uris.length, 2);
+      expect(fake.uris[0].split('tr=').last == fake.uris[1].split('tr=').last, isFalse); // a new ref per attempt
+      expect((s.paid, s.payApp, s.payBankRef), (true, 'PhonePe', '777'));
+      expect(find.byType(UpiSheet), findsNothing);
+      await tester.pump(const Duration(seconds: 2)); // the toast timer
+      s.dispose();
+    });
+  });
+}
+
+/// Two UPI apps; each payment answers with the next canned response.
+class _FakeUpi extends UpiChannel {
+  _FakeUpi(this.responses);
+  final List<String> responses;
+  final uris = <String>[];
+  @override
+  Future<List<UpiApp>> apps() async => const [UpiApp('com.phonepe.app', 'PhonePe', null), UpiApp('com.google.android.apps.nbu.paisa.user', 'Google Pay', null)];
+  @override
+  Future<String?> pay(UpiApp app, String uri) async {
+    uris.add(uri);
+    final r = responses[uris.length - 1];
+    await Future<void>.delayed(const Duration(milliseconds: 300)); // the UPI app is open meanwhile
+    return r;
+  }
 }

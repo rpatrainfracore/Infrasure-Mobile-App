@@ -10,8 +10,9 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import 'upi_sheet.dart';
 
-/// `#maintenance` — dues list, payment method, demo pay.
+/// `#maintenance` — dues list, payment method; UPI opens the resident's UPI app, card and net banking are a demo.
 class MaintenanceScreen extends StatelessWidget {
   const MaintenanceScreen({super.key});
 
@@ -20,7 +21,7 @@ class MaintenanceScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final c = context.tokens;
 
-    Widget row(String month, bool paid) => Glass(
+    Widget row(String month, bool paid, {bool pending = false}) => Glass(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
           child: Row(children: [
             Expanded(
@@ -35,7 +36,7 @@ class MaintenanceScreen extends StatelessWidget {
               color: paid ? c.okSoft : c.accentSoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               insets: [sh(0, 1, 0, 0, c.pillInset)],
-              child: Text(paid ? 'Paid' : 'Due', style: Txt.sub(paid ? c.ok : c.accentInk, w: w700)),
+              child: Text(paid ? 'Paid' : (pending ? 'Pending' : 'Due'), style: Txt.sub(paid ? c.ok : c.accentInk, w: w700)),
             ),
           ]),
         );
@@ -69,7 +70,16 @@ class MaintenanceScreen extends StatelessWidget {
     return MainPage(id: 'maintenance', children: [
       BackBtn(onTap: () => s.show(s.origin)),
       const PageHead('Maintenance', 'Your dues and payment history'),
-      row('October 2023', s.paid),
+      row('October 2023', s.paid, pending: s.payPending),
+      if (s.payRef != null) ...[
+        const SizedBox(height: 12),
+        ItemCard(
+          button: false,
+          leading: Ico(s.paid ? 'receipt' : 'wait'),
+          title: s.paid ? 'Paid via ${s.payApp}' : 'Pending in ${s.payApp}',
+          sub: 'Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
+        ),
+      ],
       const SizedBox(height: 12),
       row('September 2023', true),
       const SizedBox(height: 12),
@@ -79,7 +89,11 @@ class MaintenanceScreen extends StatelessWidget {
       method('net banking', 'bank', 'Net banking'),
       method('UPI', 'qr', 'UPI'),
       const SizedBox(height: 24),
-      PrimaryBtn(s.paid ? 'You’re up to date' : 'Pay ₹4,250 securely', disabled: s.paid, onTap: () => s.load(s.pay)),
+      PrimaryBtn(
+        s.paid ? 'You’re up to date' : (s.payPending ? 'Payment pending' : 'Pay ₹4,250 securely'),
+        disabled: s.paid || s.payPending, // a pending payment must not be paid twice
+        onTap: () => s.method == 'UPI' ? showUpiSheet(context, s) : s.load(s.pay),
+      ),
     ]);
   }
 }

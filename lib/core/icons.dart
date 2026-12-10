@@ -26,6 +26,9 @@ const appIcons = <String, IconData>{
   'bld': IconData(0xe102, fontFamily: _reg, fontPackage: _pkg), // buildings
   'lock': IconData(0xe2fa, fontFamily: _reg, fontPackage: _pkg), // lock
   'hash': IconData(0xe2a2, fontFamily: _reg, fontPackage: _pkg), // hash
+  'receipt': IconData(0xe3ec, fontFamily: _reg, fontPackage: _pkg), // receipt
+  'receiptx': IconData(0xed40, fontFamily: _reg, fontPackage: _pkg), // receipt-x
+  'wait': IconData(0xe2b8, fontFamily: _reg, fontPackage: _pkg), // hourglass-medium
   'ok': IconData(0xe182, fontFamily: 'PhosphorBold', fontPackage: _pkg), // check
 };
 
