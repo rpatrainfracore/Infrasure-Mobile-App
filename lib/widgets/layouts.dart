@@ -47,19 +47,18 @@ class MainPage extends StatelessWidget {
       );
 }
 
-/// `.auth h1` (+`.sm`) and `.auth p`.
+/// `.auth h1` and `.auth p`.
 class AuthHead extends StatelessWidget {
-  const AuthHead(this.title, this.text, {super.key, this.small = false});
+  const AuthHead(this.title, this.text, {super.key});
   final String title, text;
-  final bool small;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: ts(small ? 28 : 34, w: w700, c: c.ink, ls: -.035)),
+      Text(noOrphan(title), style: Txt.display(c.ink)),
       const SizedBox(height: 8),
-      Text(text, style: ts(16, c: c.muted, h: 1.5)),
+      Text(noOrphan(text), style: Txt.body(c.sub)),
       const SizedBox(height: 30),
     ]);
   }
@@ -79,7 +78,7 @@ class OrDivider extends StatelessWidget {
       child: Row(children: [
         line,
         const SizedBox(width: 12),
-        Text(text, style: ts(13, w: w600, c: c.muted)),
+        Text(text, style: Txt.sub(c.sub, w: w600)),
         const SizedBox(width: 12),
         line,
       ]),
@@ -106,6 +105,6 @@ class Sec extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(4, top, 4, 14),
-        child: Text(text.toUpperCase(), style: ts(12, w: w700, c: AppColors.of(context).accentInk, ls: .14)),
+        child: Text(text.toUpperCase(), style: Txt.eyebrow(AppColors.of(context).accentInk)),
       );
 }

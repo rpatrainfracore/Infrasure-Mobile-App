@@ -264,7 +264,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                   opacity: a.fade.at(_now).clamp(0.0, 1.0),
                   child: Transform.translate(
                     offset: Offset(-6 * (1 - a.slide.at(_now)), 0),
-                    child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: ts(13, w: w650, c: col, ls: 0)),
+                    child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: Txt.sub(col, w: w700)),
                   ),
                 ),
               ),

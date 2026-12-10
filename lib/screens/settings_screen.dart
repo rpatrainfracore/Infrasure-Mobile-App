@@ -8,7 +8,7 @@ import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
 
-/// `#settings` — grouped rows, sync, log out.
+/// `#settings` — grouped rows, sync, sign out.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -16,7 +16,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = AppColors.of(context);
-    void soon() => s.toast('Coming soon');
+    void soon() => s.toast('Coming soon — we’re working on it');
 
     Widget item(String icon, String title, {String? sub, bool chev = false, bool last = false, Color? text, required VoidCallback onTap}) => Pressable(
           onTap: onTap,
@@ -39,14 +39,14 @@ class SettingsScreen extends StatelessWidget {
         });
 
     return MainPage(id: 'settings', children: [
-      const PageHead('Settings', 'Manage your account'),
+      const PageHead('Settings', 'Account, data and security'),
       group([
-        item('users', 'Manage accounts', sub: 'Multi-login', chev: true, onTap: soon),
-        item('sync', 'Sync data', sub: s.synced, onTap: sync),
-        item('cal', 'Financial year', sub: 'FY 2025–26', last: true, onTap: soon),
+        item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: soon),
+        item('sync', 'Sync now', sub: s.synced, onTap: sync),
+        item('cal', 'Financial year', sub: '2025–26', last: true, onTap: soon),
       ]),
       group([item('key', 'Change password', chev: true, last: true, onTap: soon)]),
-      group([item('out', 'Log out', text: AppColors.danger, last: true, onTap: () => s.load(() => s.go('login')))]),
+      group([item('out', 'Sign out', text: AppColors.danger, last: true, onTap: () => s.load(() => s.go('login')))]),
     ]);
   }
 }

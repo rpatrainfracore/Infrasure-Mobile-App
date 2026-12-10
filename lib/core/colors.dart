@@ -7,6 +7,7 @@ class AppColors {
     required this.base,
     required this.ink,
     required this.muted,
+    required this.sub,
     required this.line,
     required this.g1,
     required this.g2,
@@ -25,6 +26,9 @@ class AppColors {
 
   final bool dark;
   final Color base, ink, muted, line, g1, g2, gb, hi, sh;
+
+  /// Secondary text. Darker than [muted] (icons, dividers) in light mode, for ~AA contrast on the glass.
+  final Color sub;
   final Color primary, accent, accentSoft, accentInk;
   final Color b1, b2, b3, b4;
 
@@ -36,6 +40,7 @@ class AppColors {
     base: Color(0xFFF7F3EE),
     ink: Color(0xFF16181A),
     muted: Color(0xFF7F858A),
+    sub: Color(0xFF5F656B),
     line: Color(0x80FFFFFF),
     g1: Color(0xB0FFFFFF),
     g2: Color(0x4DFFFFFF),
@@ -57,6 +62,7 @@ class AppColors {
     base: Color(0xFF0D0F11),
     ink: Color(0xFFF3F1EE),
     muted: Color(0xFF9A9FA4),
+    sub: Color(0xFF9A9FA4),
     line: Color(0x1FFFFFFF),
     g1: Color(0x1FFFFFFF),
     g2: Color(0x08FFFFFF),

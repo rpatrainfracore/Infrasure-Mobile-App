@@ -17,9 +17,9 @@ class AppState extends ChangeNotifier {
   bool splash = true, busy = false;
 
   bool paid = false;
-  String method = 'UPI';
+  String method = 'UPI'; // shown in the toast: 'card', 'net banking' or 'UPI'
   final dots = <int>{0, 1};
-  String synced = 'Last synced 8:14 AM';
+  String synced = 'Last synced at 8:14 AM';
 
   String toastMsg = '';
   bool toastOn = false;
@@ -123,7 +123,7 @@ class AppState extends ChangeNotifier {
   void pay() {
     paid = true;
     notifyListeners();
-    toast('Demo payment via $method successful');
+    toast('₹4,250 paid via $method');
   }
 
   void readNotification(int i) {
@@ -131,9 +131,9 @@ class AppState extends ChangeNotifier {
   }
 
   void sync(String time) {
-    synced = 'Last synced $time';
+    synced = 'Last synced at $time';
     notifyListeners();
-    toast('Data synced');
+    toast('All synced');
   }
 
   void setRegErr(bool v) {

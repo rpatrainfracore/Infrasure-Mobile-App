@@ -7,7 +7,7 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 
-/// `#profile` — hero, contact & ownership, family members.
+/// `#profile` — hero, contact details, household.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -18,8 +18,8 @@ class ProfileScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 15),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.line, width: borderPx(context)))),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(k, style: ts(15, c: c.muted)),
-            Text(v, style: ts(15, w: w650, c: c.ink)),
+            Text(k, style: Txt.body(c.sub)),
+            Text(v, style: Txt.body(c.ink, w: w700)),
           ]),
         );
 
@@ -43,26 +43,26 @@ class ProfileScreen extends StatelessWidget {
               child: Center(child: Text('A', style: ts(34, w: w700, c: const Color(0xFF7A4705)))),
             ),
             const SizedBox(height: 14),
-            Text('Aditi Rao', style: ts(24, w: w700, c: c.ink, ls: -.03)),
+            Text('Aditi Rao', style: Txt.display(c.ink)),
             const SizedBox(height: 8),
             CssBox(
               radius: 20,
               color: c.accentSoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               insets: [sh(0, 1, 0, 0, const Color(0x99FFFFFF))],
-              child: Text('Owner', style: ts(13, w: w650, c: c.accentInk)),
+              child: Text('Owner · B-1204', style: Txt.sub(c.accentInk, w: w700)),
             ),
-            const SizedBox(height: 14),
-            Text('Block B, 12th Floor · B-1204', textAlign: TextAlign.center, style: ts(14, c: c.muted)),
+            const SizedBox(height: 10),
+            Text('Block B, 12th floor', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
           ]),
         ),
       ),
-      const H3('Contact & ownership'),
+      const H3('Contact details'),
       Glass(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
         child: Column(children: [kv('Phone', '+91 98200 11234'), kv('Owner ID', 'OWN-10482', last: true)]),
       ),
-      const H3('Family members'),
+      const H3('Household'),
       ItemCard(
         button: false,
         title: 'Rohan Rao',

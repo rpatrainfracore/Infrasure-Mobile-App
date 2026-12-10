@@ -36,9 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return AuthPage(id: 'login', children: [
       const Brand(),
-      const AuthHead('Welcome back', 'Sign in to your community account.'),
-      const FieldLabel('Username or registered email'),
-      GlassField(controller: _id, icon: 'user', hint: 'Username or registered email', autofill: const ['username']),
+      const AuthHead('Welcome back', 'Sign in to manage your home, visitors and dues.'),
+      const FieldLabel('Username or email'),
+      GlassField(controller: _id, icon: 'user', hint: 'Enter username or email', autofill: const ['username']),
       const FieldLabel('Password'),
       GlassField(controller: _pw, icon: 'lock', hint: 'Enter your password', obscure: true, mb: 10, autofill: const ['password'], onSubmit: signIn),
       Padding(
@@ -47,14 +47,14 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       PrimaryBtn('Sign in', onTap: signIn),
       const SizedBox(height: 12),
-      SsoBtn(icon: const AppIcon('key', size: 20), label: 'Login with OTP', onTap: () => s.go('otplogin')),
+      SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () => s.go('otplogin')),
       const OrDivider('or continue with'),
       Row(children: [
         Expanded(child: SsoBtn(icon: const RawSvg(googleSvg), label: 'Google', onTap: () => sso('Google'))),
         const SizedBox(width: 12),
         Expanded(child: SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Microsoft', onTap: () => sso('Microsoft'))),
       ]),
-      LinkBtn(plain: 'Not your society? ', bold: 'Change registration number', onTap: () => s.go('register')),
+      LinkBtn(plain: 'Not your society? ', bold: 'Switch society', onTap: () => s.go('register')),
     ]);
   }
 }
