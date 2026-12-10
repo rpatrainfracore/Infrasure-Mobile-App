@@ -19,9 +19,13 @@ import '../theme/brand.dart';
 import '../widgets/box.dart';
 import '../widgets/mesh_background.dart';
 import '../widgets/overlays.dart';
+import '../widgets/splash.dart';
 import '../widgets/tab_bar.dart';
 import '../widgets/view_slot.dart';
 import 'app_state.dart';
+
+/// The splash shows while startup runs: at least long enough for its animation, never longer than this.
+const minSplash = Duration(milliseconds: 900), maxSplash = Duration(seconds: 3);
 
 class CommunityApp extends StatefulWidget {
   const CommunityApp({super.key, this.state});
@@ -39,9 +43,11 @@ class _CommunityAppState extends State<CommunityApp> {
   @override
   void initState() {
     super.initState();
+    final work = _state.startup(); // starts now, behind the native splash
     // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
-    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-      if (mounted) _state.later(1800, _state.endSplash);
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
+      await Future.any([Future.wait([work, Future<void>.delayed(minSplash)]), Future<void>.delayed(maxSplash)]);
+      if (mounted) _state.endSplash();
     });
   }
 

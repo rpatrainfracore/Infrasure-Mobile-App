@@ -16,7 +16,8 @@ class LoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final client = s.client;
-    bool has(AuthMethod m) => client?.allows(m) ?? true;
+    // The society's settings decide; until they are known, password only.
+    bool has(AuthMethod m) => s.settings?.allows(m) ?? m == AuthMethod.password;
 
     Future<void> sso(AuthMethod p, String name) async {
       s.toast('Signing in with $name…');

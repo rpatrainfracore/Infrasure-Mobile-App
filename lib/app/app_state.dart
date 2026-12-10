@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../core/css.dart';
 import '../tenant/auth.dart';
 import '../tenant/client.dart';
+import '../tenant/settings.dart';
 import '../tenant/store.dart';
 import '../tenant/tenants.dart';
 import '../theme/brand.dart';
@@ -18,14 +19,16 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, AuthRepository? auth, ClientStore? clients, BrandController? brand, this.client, this.session})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, this.client, this.session, this.settings})
       : tenants = tenants ?? MockTenantRepository(),
+        settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
         brand = brand ?? BrandController(),
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
+  final ClientSettingsRepository settingsRepo;
   final AuthRepository auth;
   final ClientStore clients;
   final BrandController brand;
@@ -33,6 +36,9 @@ class AppState extends ChangeNotifier {
   /// The connected society and the signed-in session with it.
   ClientConfig? client;
   Session? session;
+
+  /// The connected society's settings (sign-in methods and more), cached and refreshed at startup.
+  ClientSettings? settings;
 
   String current, origin = 'home';
   int squish = 0;
@@ -154,18 +160,39 @@ class AppState extends ChangeNotifier {
     setRegErr(regNoError(v));
     if (regErr != null) return;
     final ClientConfig c;
+    final ClientSettings st;
     try {
-      c = await busyWhile(() => connectClient(tenants, v));
+      (c, st) = await busyWhile(() async {
+        final c = await connectClient(tenants, v);
+        return (c, await settingsRepo.fetch(c.clientId));
+      });
     } on TenantException catch (e) {
       return setRegErr(e.error.message);
     } catch (e) {
       return setRegErr(TenantError.network.message); // timeouts, no connection
     }
     client = c;
+    settings = st;
     await _keep(clients.saveClient(c));
+    await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
     toast('Connected to ${c.name}');
     go('login');
+  }
+
+  /// Startup work behind the splash: refresh the saved society's settings (the cached ones stay if this fails).
+  Future<void> startup() async {
+    final c = client;
+    if (c == null) return;
+    try {
+      final st = await settingsRepo.fetch(c.clientId);
+      if (client != c) return; // left meanwhile
+      settings = st;
+      await _keep(clients.saveSettings(c, st));
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Client settings not refreshed: $e');
+    }
   }
 
   /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.
@@ -197,6 +224,7 @@ class AppState extends ChangeNotifier {
     final c = client, s = session;
     client = null;
     session = null;
+    settings = null;
     paid = false;
     reg.clear();
     regErr = null;

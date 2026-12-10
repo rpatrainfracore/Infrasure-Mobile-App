@@ -29,9 +29,13 @@ abstract class TenantRepository {
   Future<List<ClientConfig>> search(String query);
 }
 
+// TODO(backend): the real paths on centralBaseUrl are not known yet; these are placeholders.
+const tenantLookupPath = '/api/TODO/tenants/{regNo}';
+const tenantSearchPath = '/api/TODO/tenants?q={query}';
+
 /// The one URL the app asks about a registration number; the society's own server comes from its answer.
-const tenantLookupUrl = 'https://api.infrasure.in/v1/tenants/{regNo}';
-const tenantSearchUrl = 'https://api.infrasure.in/v1/tenants?q={query}';
+const tenantLookupUrl = '$centralBaseUrl$tenantLookupPath';
+const tenantSearchUrl = '$centralBaseUrl$tenantSearchPath';
 
 /// Looks up [regNo] and checks the answer before the app uses it: found, active, and served from an allowed https host.
 Future<ClientConfig> connectClient(TenantRepository repo, String regNo) async {
@@ -50,30 +54,28 @@ class MockTenantRepository implements TenantRepository {
   final List<ClientConfig> clients;
 
   static const demoClients = [
-    ClientConfig(clientId: 'skyline', regNo: '48210', name: 'Skyline Heights', baseUrl: 'https://skyline.infrasure.in', area: 'Satellite, Ahmedabad', logoAsset: 'assets/branding/logo_twotone.png'),
+    ClientConfig(clientId: 'skyline', regNo: '48210', name: 'Skyline Heights', baseUrl: 'https://skyline.infracore-tech.com', area: 'Satellite, Ahmedabad', logoAsset: 'assets/branding/logo_twotone.png'),
     ClientConfig(
       clientId: 'greenmeadows',
       regNo: '51375',
       name: 'Green Meadows Society',
-      baseUrl: 'https://greenmeadows.infrasure.in',
+      baseUrl: 'https://greenmeadows.infracore-tech.com',
       area: 'Bopal, Ahmedabad',
       logoAsset: 'assets/branding/demo/green_meadows.png',
-      authMethods: [AuthMethod.password, AuthMethod.otp],
     ),
     ClientConfig(
       clientId: 'lakeview',
       regNo: '60482',
       name: 'Lakeview Residency',
-      baseUrl: 'https://lakeview.infrasure.in',
+      baseUrl: 'https://lakeview.infracore-tech.com',
       area: 'Vastrapur, Ahmedabad',
       logoAsset: 'assets/branding/demo/lakeview.png',
-      authMethods: [AuthMethod.password, AuthMethod.google],
     ),
     ClientConfig(
       clientId: 'sunrise',
       regNo: '39127',
       name: 'Sunrise Apartments',
-      baseUrl: 'https://sunrise.infrasure.in',
+      baseUrl: 'https://sunrise.infracore-tech.com',
       area: 'Prahlad Nagar, Ahmedabad',
       primary: Color(0xFF6B3FA0),
       accent: Color(0xFFE0A100),
@@ -105,7 +107,7 @@ class MockTenantRepository implements TenantRepository {
 // TODO(backend): GET tenantLookupUrl (regNo already checked by regNoError, so only digits go in the URL):
 //   200 -> ClientConfig.fromJson(body); 404 -> null; timeout / SocketException -> TenantException(TenantError.network).
 //   GET tenantSearchUrl with Uri.encodeQueryComponent(query) -> list of ClientConfig.fromJson.
-//   Pin api.infrasure.in's certificate, and keep connectClient's allowed-host check on every answer.
+//   Pin erp.infracore-tech.com's certificate, and keep connectClient's allowed-host check on every answer.
 class HttpTenantRepository implements TenantRepository {
   @override
   Future<ClientConfig?> lookup(String regNo) => throw UnimplementedError('GET ${tenantLookupUrl.replaceFirst('{regNo}', regNo)}');

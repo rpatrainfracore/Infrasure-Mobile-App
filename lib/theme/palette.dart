@@ -111,6 +111,9 @@ class BrandPalette {
       btnBottom: btnBottom,
       dueTop: dueTop,
       dueBottom: dueBottom,
+      // Deeper in dark mode, so the splash does not glare.
+      splashTop: readable(dark ? _hsl(p, l: HSLColor.fromColor(p).lightness * .7) : p, _white, 7),
+      splashBottom: readable(dark ? _lighter(dueBottom, -.08) : dueBottom, _white, 4.6),
       avatarTop: _tint(a, .1),
       avatarBottom: avatarBottom,
       avatarInk: readable(a, avatarBottom, 4.5),

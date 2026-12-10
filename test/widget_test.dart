@@ -4,6 +4,7 @@ import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
+import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/theme/brand.dart';
@@ -144,16 +145,25 @@ void main() {
   group('registration number', () {
     test('digits only, $regMinLen to $regMaxLen long', () {
       expect(regNoError(''), 'Enter your registration number');
-      expect(regNoError('123'), 'Registration number must be 4–10 digits');
-      expect(regNoError('12345678901'), 'Registration number must be 4–10 digits');
+      expect(regNoError('123'), 'Registration number must be 4–5 digits');
+      expect(regNoError('123456'), 'Registration number must be 4–5 digits');
       expect(regNoError('48a10'), isNotNull);
       expect(regNoError('4821'), isNull);
-      expect(regNoError('4821012345'), isNull);
+      expect(regNoError('48210'), isNull);
     });
   });
 
+  test('client settings: sign-in methods per society, password only for an unknown one', () async {
+    final r = MockClientSettingsRepository(delay: Duration.zero);
+    expect((await r.fetch('lakeview')).authMethods, [AuthMethod.password, AuthMethod.google]);
+    expect((await r.fetch('nobody')).authMethods, [AuthMethod.password]);
+    final back = ClientSettings.tryParse((await r.fetch('greenmeadows')).encode())!;
+    expect(back.authMethods, [AuthMethod.password, AuthMethod.otp]);
+    expect(back.params['otpLength'], 6);
+  });
+
   group('society lookup', () {
-    const ok = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://x.infrasure.in');
+    const ok = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://x.infracore-tech.com');
     TenantRepository repo(List<ClientConfig> cs) => MockTenantRepository(delay: Duration.zero, clients: cs);
     Future<TenantError?> err(TenantRepository r, String n) async {
       try {
@@ -172,12 +182,14 @@ void main() {
     });
 
     test('a server off the allowed https domains is refused', () async {
-      for (final url in ['http://x.infrasure.in', 'https://infrasure.in.evil.com', 'https://evilinfrasure.in', 'https://user@x.infrasure.in', 'https://x.infrasure.in:8443', 'x.infrasure.in']) {
+      for (final url in ['http://x.infracore-tech.com', 'https://infracore-tech.com.evil.com', 'https://evilinfracore-tech.com', 'https://user@x.infracore-tech.com', 'https://x.infracore-tech.com:8443', 'x.infracore-tech.com', 'https://x.infrasure.in']) {
         final bad = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: url);
         expect(await err(repo([bad]), '1111'), TenantError.unsafe, reason: url);
       }
       expect((await connectClient(repo([ok]), '1111')).name, 'X');
-      expect(isAllowedBaseUrl('https://infrasure.in/v1'), isTrue);
+      expect(isAllowedBaseUrl('https://infracore-tech.com/v1'), isTrue);
+      expect(isAllowedBaseUrl(centralBaseUrl), isTrue);
+      expect(tenantLookupUrl, startsWith('$centralBaseUrl/'));
     });
 
     test('saved society that no longer passes the check is dropped', () {
@@ -193,36 +205,40 @@ void main() {
     test('usernames belong to their own society and calls go to its server', () async {
       final a = MockAuthRepository(delay: Duration.zero);
       expect((await a.login(skyline, 'demo', 'demo123')).accessToken, contains('skyline'));
-      expect(a.lastUrl, 'https://skyline.infrasure.in/auth/login');
+      expect(a.lastUrl, 'https://skyline.infracore-tech.com/auth/login');
       await expectLater(a.login(green, 'demo', 'demo123'), throwsA(isA<AuthException>().having((e) => e.error.message, 'message', 'Incorrect username or password')));
       expect((await a.login(green, 'demo', 'green123')).accessToken, contains('greenmeadows'));
-      expect(a.lastUrl, 'https://greenmeadows.infrasure.in/auth/login');
+      expect(a.lastUrl, 'https://greenmeadows.infracore-tech.com/auth/login');
     });
 
     test('connect, sign in, then change society forgets the tokens and goes back to Infrasure', () async {
       final mem = MemoryStore();
       final s = AppState(
         tenants: MockTenantRepository(delay: Duration.zero),
+        settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
         auth: MockAuthRepository(delay: Duration.zero),
         clients: ClientStore(mem),
       );
       expect(s.current, 'register');
       s.reg.text = '123';
       await s.connect();
-      expect(s.regErr, 'Registration number must be 4–10 digits');
+      expect(s.regErr, 'Registration number must be 4–5 digits');
       s.reg.text = '99999';
       await s.connect();
       expect(s.regErr, 'We couldn’t find a society with this number');
       s.reg.text = '51375';
       await s.connect();
       expect((s.current, s.client?.name, s.brand.brand.name), ('login', 'Green Meadows Society', 'Green Meadows Society'));
+      // Green Meadows' settings: password and OTP, no SSO.
+      expect([for (final m in AuthMethod.values) s.settings!.allows(m)], [true, true, false, false]);
       expect(await s.signIn((c) => s.auth.login(c, 'demo', 'wrong')), AuthError.invalid);
       expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123')), isNull);
       expect(s.current, 'home');
-      expect(mem.values.keys, containsAll(['client', 'session.greenmeadows']));
+      expect(mem.values.keys, containsAll(['client', 'session.greenmeadows', 'settings.greenmeadows']));
 
       // A restart with this storage opens Home; with only the society, Login.
-      final (client, session) = await ClientStore(mem).load();
+      final (client, session, settings) = await ClientStore(mem).load();
+      expect(settings!.allows(AuthMethod.google), isFalse);
       expect(AppState(client: client, session: session).current, 'home');
       expect(AppState(client: client).current, 'login');
 
@@ -237,7 +253,7 @@ void main() {
       final store = ClientStore(mem);
       await store.saveClient(green);
       await store.saveSession(green, Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime.now().subtract(const Duration(minutes: 1))));
-      final (c, s) = await store.load();
+      final (c, s, _) = await store.load();
       expect((c?.clientId, s), ('greenmeadows', null));
     });
   });
@@ -264,6 +280,7 @@ void main() {
         final s = AppState(
           client: skyline,
           session: Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100)),
+          settings: MockClientSettingsRepository.demo['skyline'], // every sign-in button, the most to fit
         );
         await tester.pumpWidget(CommunityApp(state: s));
         s.endSplash();
