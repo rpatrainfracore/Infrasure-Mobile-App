@@ -259,7 +259,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               ic,
               const SizedBox(width: 7),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: math.max(0, 70 * a.label.at(_now))),
+                constraints: BoxConstraints(maxWidth: math.max(0, MediaQuery.textScalerOf(context).scale(70) * a.label.at(_now))),
                 child: Opacity(
                   opacity: a.fade.at(_now).clamp(0.0, 1.0),
                   child: Transform.translate(

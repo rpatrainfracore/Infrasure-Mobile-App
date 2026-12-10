@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 import 'app/app.dart';
+import 'app/app_state.dart';
+import 'tenant/store.dart';
 import 'theme/brand.dart';
 
 Future<void> main() async {
@@ -10,8 +12,12 @@ Future<void> main() async {
   // The native splash stays up until SplashOverlay's image is ready to paint.
   FlutterNativeSplash.preserve(widgetsBinding: binding);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  // The saved brand and its cached colours, so the first frame already wears them.
+  // The saved society, its session and its brand's cached colours, so the first frame is already right:
+  // Home when signed in, Login with only a society, else Register.
   final brand = await BrandController.load();
-  runApp(CommunityApp(brand: brand));
-  brand.warm(); // first launch: read the logos' colours, off the UI isolate
+  final clients = ClientStore(const DeviceStore());
+  final (client, session) = await clients.load();
+  brand.brand = client?.brand ?? infrasure;
+  runApp(CommunityApp(state: AppState(brand: brand, clients: clients, client: client, session: session)));
+  brand.ensure(brand.brand); // first launch: read the logo's colours, off the UI isolate
 }

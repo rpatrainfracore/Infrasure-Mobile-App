@@ -3,19 +3,11 @@ import 'package:flutter/widgets.dart';
 import '../app/app_state.dart';
 import '../theme/tokens.dart';
 import '../core/styles.dart';
-import '../theme/brand.dart';
+import '../tenant/client.dart';
+import '../tenant/tenants.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
-
-/// Name, area, registration number, brand. Two demo societies wear their own brand; the rest wear Infrasure's.
-final communities = [
-  ('Skyline Heights', 'Satellite, Ahmedabad', 'REG-48210', infrasure),
-  ('Green Meadows Society', 'Bopal, Ahmedabad', 'REG-51375', brandNamed('Green Meadows')),
-  ('Lakeview Residency', 'Vastrapur, Ahmedabad', 'REG-60482', brandNamed('Lakeview')),
-  ('Sunrise Apartments', 'Prahlad Nagar, Ahmedabad', 'REG-39127', infrasure),
-  ('Palm Grove Enclave', 'Gota, Ahmedabad', 'REG-72915', infrasure),
-];
 
 /// `#noreg` — find your society by name.
 class FindCommunityScreen extends StatefulWidget {
@@ -27,7 +19,7 @@ class FindCommunityScreen extends StatefulWidget {
 class _FindCommunityScreenState extends State<FindCommunityScreen> {
   final _q = TextEditingController();
   bool _err = false;
-  List<(String, String, String, BrandConfig)>? _found; // null = list cleared
+  List<ClientConfig>? _found; // null = list cleared
 
   @override
   void dispose() {
@@ -35,17 +27,20 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
     super.dispose();
   }
 
-  void _search(AppState s) {
-    final q = _q.text.trim().toLowerCase();
+  Future<void> _search(AppState s) async {
+    final q = _q.text.trim();
     final bad = q.length < 2;
     setState(() {
       _err = bad;
       if (bad) _found = null;
     });
     if (bad) return;
-    s.load(() {
-      if (mounted) setState(() => _found = communities.where((c) => '${c.$1} ${c.$2}'.toLowerCase().contains(q)).toList());
-    }, ms: 700);
+    try {
+      final found = await s.busyWhile(() => s.tenants.search(q));
+      if (mounted) setState(() => _found = found);
+    } catch (e) {
+      s.toast(TenantError.network.message);
+    }
   }
 
   @override
@@ -53,7 +48,6 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
     final s = AppScope.of(context);
     final c = context.tokens;
     final found = _found;
-    final brand = BrandScope.of(context);
     return AuthPage(id: 'noreg', children: [
       BackBtn(onTap: () => s.go('register')),
       const Brand(),
@@ -76,16 +70,15 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: m == found.last ? 0 : 12),
             child: ItemCard(
-              leading: Orb(child: BrandLogo(brand: m.$4, height: 26, width: 26)),
-              title: m.$1,
-              sub: m.$2,
+              leading: Orb(child: BrandLogo(brand: m.brand, height: 26, width: 26)),
+              title: m.name,
+              sub: m.area,
               chev: true,
               onTap: () {
-                s.reg.text = m.$3;
-                s.setRegErr(false);
+                s.reg.text = m.regNo;
+                s.setRegErr(null);
                 s.go('register');
                 s.toast('Registration number added');
-                brand.select(m.$4); // the app takes on the society's brand
               },
             ),
           ),

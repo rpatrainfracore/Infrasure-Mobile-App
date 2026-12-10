@@ -46,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
         item('cal', 'Financial year', sub: '2025–26', last: true, onTap: soon),
       ]),
       group([item('key', 'Change password', chev: true, last: true, onTap: soon)]),
-      group([item('out', 'Sign out', text: c.danger, last: true, onTap: () => s.load(() => s.go('login')))]),
+      group([item('out', 'Sign out', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
     ]);
   }
 }

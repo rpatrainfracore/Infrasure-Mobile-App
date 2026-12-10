@@ -15,16 +15,8 @@ class BrandConfig {
   final Color? primary, accent;
 }
 
+/// The default brand, worn until a society is connected.
 const infrasure = BrandConfig(name: 'Infrasure', logoAsset: 'assets/branding/logo_twotone.png');
-
-/// Every brand the app knows. Add one here (and its logo under assets/branding/) to use it.
-const brands = [
-  infrasure,
-  BrandConfig(name: 'Green Meadows', logoAsset: 'assets/branding/demo/green_meadows.png'),
-  BrandConfig(name: 'Lakeview', logoAsset: 'assets/branding/demo/lakeview.png'),
-];
-
-BrandConfig brandNamed(String? name) => brands.firstWhere((b) => b.name == name, orElse: () => infrasure);
 
 /// Infrasure's navy and orange: used until a logo is read, or when reading it fails.
 const defaultPrimary = Color(0xFF22344B), defaultAccent = Color(0xFFD35400);
@@ -83,66 +75,59 @@ Future<List<int>> readLogoSeeds(String asset) async {
   return compute(logoSeeds, px!.buffer.asUint8List());
 }
 
-/// The brand the app wears now, and each brand's palette. Logo colours are read once and kept in
-/// shared preferences; the chosen brand is kept there too.
+/// The brand the app wears now (the connected society's), and palettes for any brand.
+/// A logo's colours are read once, off the UI isolate, and kept in shared preferences.
 class BrandController extends ChangeNotifier {
   BrandController([this._prefs]);
   final SharedPreferences? _prefs;
-  final _palettes = <String, BrandPalette>{};
   BrandConfig brand = infrasure;
 
-  static const _brandKey = 'brand', _seedKey = 'brand.seeds.';
+  static const _seedKey = 'brand.seeds.';
+  final _seeds = <String, List<int>>{}; // logo asset -> its seed colours
+  final _reading = <String, Future<void>>{};
+  final _palettes = <(String, int?, int?), BrandPalette>{}; // one instance per look, so widgets can compare them
 
-  /// The saved brand and every cached palette, before the first frame.
+  /// Every cached logo colour, before the first frame.
   static Future<BrandController> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final c = BrandController(prefs)..brand = brandNamed(prefs.getString(_brandKey));
-    for (final b in brands) {
-      final s = prefs.getString('$_seedKey${b.logoAsset}')?.split(',').map(int.parse).toList();
-      if (s != null) c._palettes[b.name] = _paletteFrom(b, s);
+    final c = BrandController(prefs);
+    for (final k in prefs.getKeys()) {
+      if (k.startsWith(_seedKey)) c._seeds[k.substring(_seedKey.length)] = prefs.getString(k)!.split(',').map(int.parse).toList();
     }
     return c;
   }
 
-  static BrandPalette _paletteFrom(BrandConfig b, List<int> seeds) => BrandPalette(
-        b.primary ?? (seeds.isNotEmpty ? Color(seeds[0]) : defaultPrimary),
-        b.accent ?? (seeds.length > 1 ? Color(seeds[1]) : defaultAccent),
-      );
-
-  /// [b]'s palette; the defaults until its logo has been read.
-  BrandPalette paletteFor(BrandConfig b) => _palettes[b.name] ?? _paletteFrom(b, const []);
+  /// [b]'s palette: its overrides, else its logo's colours, else Infrasure's until the logo is read.
+  BrandPalette paletteFor(BrandConfig b) => _palettes.putIfAbsent((b.logoAsset, b.primary?.toARGB32(), b.accent?.toARGB32()), () {
+        final s = _seeds[b.logoAsset] ?? const [];
+        return BrandPalette(b.primary ?? (s.isNotEmpty ? Color(s[0]) : defaultPrimary), b.accent ?? (s.length > 1 ? Color(s[1]) : defaultAccent));
+      });
   BrandPalette get palette => paletteFor(brand);
   AppTokens tokens(Brightness b) => b == Brightness.dark ? palette.dark : palette.light;
 
-  /// Reads the logos not read yet (first launch), then repaints if the current brand changed colour.
-  Future<void> warm() async {
-    var changed = false;
-    for (final b in brands) {
-      if (_palettes.containsKey(b.name)) continue;
-      changed |= await _read(b) && b == brand;
-    }
-    if (changed) notifyListeners();
-  }
+  /// Reads [b]'s logo colours if not known yet, then repaints whatever shows that logo.
+  Future<void> ensure(BrandConfig b) => _seeds.containsKey(b.logoAsset) ? Future.value() : _reading.putIfAbsent(b.logoAsset, () => _read(b.logoAsset));
 
-  Future<bool> _read(BrandConfig b) async {
+  Future<void> _read(String asset) async {
     try {
-      final s = await readLogoSeeds(b.logoAsset);
-      _palettes[b.name] = _paletteFrom(b, s);
-      await _prefs?.setString('$_seedKey${b.logoAsset}', s.join(','));
-      return true;
+      final s = await readLogoSeeds(asset);
+      _seeds[asset] = s;
+      _palettes.removeWhere((k, _) => k.$1 == asset);
+      await _prefs?.setString('$_seedKey$asset', s.join(','));
+      notifyListeners();
     } catch (e) {
-      debugPrint('Brand colours: could not read ${b.logoAsset}: $e'); // the defaults stay
-      return false;
+      debugPrint('Brand colours: could not read $asset: $e'); // the defaults stay
+    } finally {
+      _reading.remove(asset);
     }
   }
 
-  /// Wear [b]: read its logo if needed, then switch (the theme animates) and remember it.
+  /// Wear [b]: read its logo first if needed, then switch (the theme animates).
   Future<void> select(BrandConfig b) async {
-    if (!_palettes.containsKey(b.name)) await _read(b);
-    if (brand == b) return;
+    await ensure(b);
+    if (brand.name == b.name && brand.logoAsset == b.logoAsset) return;
     brand = b;
     notifyListeners();
-    await _prefs?.setString(_brandKey, b.name);
   }
 }
 

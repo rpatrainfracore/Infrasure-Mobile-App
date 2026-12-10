@@ -3,6 +3,11 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/css.dart';
+import '../tenant/auth.dart';
+import '../tenant/client.dart';
+import '../tenant/store.dart';
+import '../tenant/tenants.dart';
+import '../theme/brand.dart';
 import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
@@ -12,7 +17,24 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
-  String current = 'register', origin = 'home';
+  /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
+  AppState({TenantRepository? tenants, AuthRepository? auth, ClientStore? clients, BrandController? brand, this.client, this.session})
+      : tenants = tenants ?? MockTenantRepository(),
+        auth = auth ?? MockAuthRepository(),
+        clients = clients ?? ClientStore(MemoryStore()),
+        brand = brand ?? BrandController(),
+        current = client == null ? 'register' : (session == null ? 'login' : 'home');
+
+  final TenantRepository tenants;
+  final AuthRepository auth;
+  final ClientStore clients;
+  final BrandController brand;
+
+  /// The connected society and the signed-in session with it.
+  ClientConfig? client;
+  Session? session;
+
+  String current, origin = 'home';
   int squish = 0;
   bool splash = true, busy = false;
 
@@ -26,7 +48,13 @@ class AppState extends ChangeNotifier {
   Timer? _toastTimer;
 
   final reg = TextEditingController();
-  bool regErr = false;
+  String? regErr; // shown under the registration number
+
+  /// Login fields live here so leaving a society wipes them (no password lingers for the next one).
+  final loginId = TextEditingController(), loginPw = TextEditingController();
+  String? loginErr;
+
+  final _timers = <Timer>{};
 
   final ol = OtpFlow(), rs = OtpFlow();
   final scrolls = {for (final v in viewIds) v: ScrollController()};
@@ -47,7 +75,7 @@ class AppState extends ChangeNotifier {
   /// Bumped instead of notifying the app when only the tab changed: then just the tab bar has anything to show.
   final tabBar = ValueNotifier(0);
 
-  bool get auth => authIds.contains(current);
+  bool get onAuth => authIds.contains(current);
   String get activeTab => current == 'maintenance' ? origin : current;
 
   void show(String id) {
@@ -100,15 +128,115 @@ class AppState extends ChangeNotifier {
   void load(VoidCallback next, {int ms = 900}) {
     busy = true;
     notifyListeners();
-    Timer(Duration(milliseconds: ms), () {
+    later(ms, () {
       busy = false;
       notifyListeners();
       next();
     });
   }
 
-  /// `setTimeout`
-  void later(int ms, VoidCallback f) => Timer(Duration(milliseconds: ms), f);
+  /// Shows the loader while [f] runs.
+  Future<T> busyWhile<T>(Future<T> Function() f) async {
+    busy = true;
+    notifyListeners();
+    try {
+      return await f();
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Register's Continue: find the society, keep it, wear its brand, then go to its sign-in.
+  Future<void> connect() async {
+    if (busy) return; // a second tap while the first lookup runs
+    final v = reg.text.trim();
+    setRegErr(regNoError(v));
+    if (regErr != null) return;
+    final ClientConfig c;
+    try {
+      c = await busyWhile(() => connectClient(tenants, v));
+    } on TenantException catch (e) {
+      return setRegErr(e.error.message);
+    } catch (e) {
+      return setRegErr(TenantError.network.message); // timeouts, no connection
+    }
+    client = c;
+    await _keep(clients.saveClient(c));
+    await brand.select(c.brand);
+    toast('Connected to ${c.name}');
+    go('login');
+  }
+
+  /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.
+  /// Returns why it failed, or null.
+  Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f) async {
+    final c = client;
+    if (busy) return null;
+    if (c == null) {
+      go('register');
+      return null;
+    }
+    try {
+      final s = await busyWhile(() => f(c));
+      session = s;
+      loginPw.clear();
+      loginErr = null;
+      await _keep(clients.saveSession(c, s));
+      go('home');
+      return null;
+    } on AuthException catch (e) {
+      return e.error;
+    } catch (e) {
+      return AuthError.network;
+    }
+  }
+
+  /// "Change society" and Sign out: forget this society's tokens and the society, back to Infrasure and Register.
+  Future<void> leave() async {
+    final c = client, s = session;
+    client = null;
+    session = null;
+    paid = false;
+    reg.clear();
+    regErr = null;
+    loginId.clear();
+    loginPw.clear();
+    loginErr = null;
+    ol.reset();
+    rs.reset();
+    if (c != null) {
+      if (s != null) auth.logout(c, s).ignore(); // best effort: the tokens go from this phone either way
+      await clients.forget(c);
+    }
+    await brand.select(infrasure);
+    go('register');
+  }
+
+  /// Saves to secure storage; if the keystore fails, the app carries on for this run (next launch asks again).
+  Future<void> _keep(Future<void> save) async {
+    try {
+      await save;
+    } catch (e) {
+      debugPrint('Secure storage write failed: $e');
+    }
+  }
+
+  void setLoginErr(String? v) {
+    if (loginErr == v) return;
+    loginErr = v;
+    notifyListeners();
+  }
+
+  /// `setTimeout`, cancelled if the app state goes away first.
+  void later(int ms, VoidCallback f) {
+    late final Timer t;
+    t = Timer(Duration(milliseconds: ms), () {
+      _timers.remove(t);
+      f();
+    });
+    _timers.add(t);
+  }
 
   void endSplash() {
     splash = false;
@@ -136,7 +264,7 @@ class AppState extends ChangeNotifier {
     toast('All synced');
   }
 
-  void setRegErr(bool v) {
+  void setRegErr(String? v) {
     if (regErr == v) return;
     regErr = v;
     notifyListeners();
@@ -145,7 +273,13 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _toastTimer?.cancel();
+    for (final t in _timers) {
+      t.cancel();
+    }
+    brand.dispose();
     reg.dispose();
+    loginId.dispose();
+    loginPw.dispose();
     pages.dispose();
     moving.dispose();
     swipeTab.dispose();

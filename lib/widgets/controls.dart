@@ -71,7 +71,7 @@ class LinkBtn extends StatelessWidget {
               child: Text.rich(
                 TextSpan(children: [
                   if (plain.isNotEmpty) TextSpan(text: plain),
-                  if (bold.isNotEmpty) TextSpan(text: bold, style: TextStyle(color: c.accentInk, fontWeight: w700)),
+                  if (bold.isNotEmpty) TextSpan(text: noOrphan(bold), style: TextStyle(color: c.accentInk, fontWeight: w700)),
                 ]),
                 textAlign: TextAlign.center,
                 style: Txt.sub(c.sub, w: w600),

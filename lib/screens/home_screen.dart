@@ -46,7 +46,8 @@ class HomeScreen extends StatelessWidget {
               builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Ico(icon),
                 const SizedBox(height: 14),
-                Text(title, style: Txt.body(c.ink, w: w700)),
+                // One word that must not break: it shrinks a little instead with large system text.
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(title, style: Txt.body(c.ink, w: w700))),
                 ConstrainedBox(
                   constraints: BoxConstraints(minHeight: subHeight(context, box.maxWidth)),
                   child: Text(sub, style: subStyle),
@@ -70,7 +71,7 @@ class HomeScreen extends StatelessWidget {
               Glass(
                 radius: 999,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Text('B-1204 · Skyline Heights', style: Txt.sub(c.sub, w: w600)),
+                child: Text('B-1204 · ${s.client?.name ?? 'Skyline Heights'}', style: Txt.sub(c.sub, w: w600)),
               ),
             ]),
           ),
@@ -148,7 +149,7 @@ class _DueCard extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink)),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink))),
                 const SizedBox(height: 4),
                 Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink, w: w600)),
               ]),
