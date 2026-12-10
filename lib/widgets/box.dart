@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 
 RRect _rr(Rect r, double radius) {
@@ -205,13 +205,13 @@ class _ShadowPainter extends CustomPainter {
 }
 
 /// `.glass,.card,.field,.seg` background.
-List<Gradient> glassLayers(AppColors c) => [
-      CssRadial(Offset.zero, [(c.hi, 0), (null, .52)], rx: 1.2, ry: 1),
-      CssLinear(150, [(c.g1, 0), (c.g2, 1)]),
+List<Gradient> glassLayers(AppTokens c) => [
+      CssRadial(Offset.zero, [(c.glassHi, 0), (null, .52)], rx: 1.2, ry: 1),
+      CssLinear(150, [(c.glassTop, 0), (c.glassBottom, 1)]),
     ];
 
-List<BoxShadow> glassInsets(AppColors c) => [sh(0, 1, 0, 0, c.hi), sh(0, -1, 0, 0, const Color(0x22FFFFFF))];
-List<BoxShadow> glassShadows(AppColors c) => [sh(0, 14, 30, -16, c.sh)];
+List<BoxShadow> glassInsets(AppTokens c) => [sh(0, 1, 0, 0, c.glassHi), sh(0, -1, 0, 0, c.glassLo)];
+List<BoxShadow> glassShadows(AppTokens c) => [sh(0, 14, 30, -16, c.glassShadow)];
 
 /// A `.card` (or any glass surface): liquid-glass blur, gradient, border, shadows.
 class Glass extends StatelessWidget {
@@ -238,11 +238,11 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return CssBox(
       radius: radius,
       layers: layers ?? glassLayers(c),
-      border: border ?? c.gb,
+      border: border ?? c.glassBorder,
       shadows: shadows ?? glassShadows(c),
       insets: insets ?? glassInsets(c),
       blur: 26,

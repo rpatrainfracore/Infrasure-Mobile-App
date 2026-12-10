@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/icons.dart';
+import '../theme/tokens.dart';
 
 /// A named Phosphor icon (see `appIcons`), coloured with the surrounding text colour by default.
 class AppIcon extends StatelessWidget {
@@ -13,7 +14,7 @@ class AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Icon(appIcons[name], size: size, color: color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xFF000000));
+      Icon(appIcons[name], size: size, color: color ?? DefaultTextStyle.of(context).style.color ?? context.tokens.ink);
 }
 
 /// A full-colour inline SVG (SSO brand marks).

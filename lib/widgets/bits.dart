@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
+import '../theme/brand.dart';
 import 'app_icon.dart';
 import 'box.dart';
 import 'pressable.dart';
@@ -15,7 +16,7 @@ class Ico extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Orb(size: size, child: AppIcon(icon, color: color ?? AppColors.of(context).ink));
+  Widget build(BuildContext context) => Orb(size: size, child: AppIcon(icon, color: color ?? context.tokens.ink));
 }
 
 /// Neutral glass circle behind icons and avatar letters: the cards' glass with no tint.
@@ -26,16 +27,16 @@ class Orb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return CssBox(
       radius: 999,
       width: size,
       height: size,
-      color: mix(c.ink, c.dark ? .06 : .04),
+      color: c.orbFill,
       layers: glassLayers(c),
-      border: c.gb,
-      insets: [sh(0, -5, 8, 0, Color(c.dark ? 0x33000000 : 0x10000000)), ...glassInsets(c)],
-      shadows: [sh(0, 6, 12, -6, c.sh)],
+      border: c.glassBorder,
+      insets: [sh(0, -5, 8, 0, c.orbShade), ...glassInsets(c)],
+      shadows: [sh(0, 6, 12, -6, c.glassShadow)],
       child: Center(child: child),
     );
   }
@@ -46,15 +47,15 @@ class Dot extends StatelessWidget {
   const Dot({super.key});
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return CssBox(
       radius: 999,
       width: 10,
       height: 10,
       layers: [
-        CssRadial(const Offset(.3, .3), [(const Color(0xFFFFD08A), 0), (c.accent, 1)]),
+        CssRadial(const Offset(.3, .3), [(c.accentLight, 0), (c.accent, 1)]),
       ],
-      shadows: [sh(0, 0, 10, 0, const Color(0x88F49A00))],
+      shadows: [sh(0, 0, 10, 0, c.dotGlow)],
     );
   }
 }
@@ -95,7 +96,7 @@ class ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Row(
       children: [
         leading,
@@ -126,7 +127,7 @@ class PageHead extends StatelessWidget {
   final String title, sub;
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 22),
       child: Column(
@@ -149,7 +150,7 @@ class Eyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(h, top, h, bottom),
-    child: Text(text.toUpperCase(), style: Txt.eyebrow(AppColors.of(context).sub)),
+    child: Text(text.toUpperCase(), style: Txt.eyebrow(context.tokens.primaryInk)),
   );
 }
 
@@ -160,39 +161,37 @@ class H3 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 28, 2, 14),
-    child: Text(text, style: Txt.title(AppColors.of(context).ink)),
+    child: Text(text, style: Txt.title(context.tokens.ink)),
   );
 }
 
-/// `.logo`: slate glossy circle with the building icon.
-/// Dark mode logo: navy #22344B turns white, orange #D35400 stays. The logo has only these two
-/// colours, and blue alone tells them apart (75 vs 0), so every channel is a line in blue.
-const logoOnDark = <double>[
-  0, 0, 44 / 75, 0, 211, //
-  0, 0, 171 / 75, 0, 84,
-  0, 0, 255 / 75, 0, 0,
-  0, 0, 0, 1, 0,
-];
+/// A brand's logo: two-tone in light mode, its dark-mode filter in dark mode, or all [white].
+/// [brand] defaults to the one the app wears.
+class BrandLogo extends StatelessWidget {
+  const BrandLogo({super.key, this.brand, required this.height, this.width, this.white = false, this.alignment = Alignment.center});
+  final BrandConfig? brand;
+  final double height;
+  final double? width;
+  final bool white;
+  final Alignment alignment;
 
-/// `.brand`: the Infrasure two-tone logo.
+  @override
+  Widget build(BuildContext context) {
+    final ctl = BrandScope.of(context);
+    final b = brand ?? ctl.brand;
+    final img = Image.asset(b.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name);
+    if (white) return ColorFiltered(colorFilter: ColorFilter.mode(context.tokens.shine, BlendMode.srcIn), child: img);
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    return dark ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
+  }
+}
+
+/// `.brand`: the current brand's logo on the auth screens.
 class Brand extends StatelessWidget {
   const Brand({super.key});
   @override
-  Widget build(BuildContext context) {
-    final logo = Image.asset(
-      'assets/branding/logo_twotone.png',
-      height: 56,
-      width: 210,
-      fit: BoxFit.contain,
-      alignment: Alignment.centerLeft,
-      semanticLabel: 'Infrasure',
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: AppColors.of(context).dark ? ColorFiltered(colorFilter: const ColorFilter.matrix(logoOnDark), child: logo) : logo,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.only(bottom: 24),
+        child: Align(alignment: Alignment.centerLeft, child: BrandLogo(height: 56, width: 210, alignment: Alignment.centerLeft)),
+      );
 }

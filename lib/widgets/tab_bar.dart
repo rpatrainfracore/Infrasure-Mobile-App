@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import 'app_icon.dart';
@@ -160,16 +160,16 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     if (!widget.visible) return const SizedBox.shrink();
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return CssBox(
       radius: 38,
       height: 70,
-      layers: [CssLinear(160, [(c.g1, 0), (c.g2, 1)])],
-      border: c.gb,
+      layers: [CssLinear(160, [(c.glassTop, 0), (c.glassBottom, 1)])],
+      border: c.glassBorder,
       blur: 30,
       sat: 2,
-      insets: [sh(0, 1, 0, 0, c.hi), sh(0, -8, 16, 0, const Color(0x14FFFFFF))],
-      shadows: [sh(0, 22, 40, -14, c.sh), sh(0, 2, 6, 0, const Color(0x12000000))],
+      insets: [sh(0, 1, 0, 0, c.glassHi), sh(0, -8, 16, 0, c.tabInsetLo)],
+      shadows: [sh(0, 22, 40, -14, c.glassShadow), sh(0, 2, 6, 0, c.tabShadow)],
       child: ListenableBuilder(listenable: widget.pages, builder: (context, _) => LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth - 14; // padding 7px
         final grows = [for (final t in _tabs) 1 + 1.3 * t.grow.at(_now)];
@@ -200,12 +200,12 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                   cache: false, // its width changes every frame while it moves
                   // Neutral frosted glass: white in light mode, faint light-on-dark in dark mode.
                   layers: [
-                    CssRadial(const Offset(.24, .18), [(c.hi, 0), (c.hi, .09), (null, .46)], rx: .6, ry: .55),
-                    CssLinear(170, [(Color(c.dark ? 0x2EFFFFFF : 0xF2FFFFFF), 0), (Color(c.dark ? 0x12FFFFFF : 0xBFFFFFFF), 1)]),
+                    CssRadial(const Offset(.24, .18), [(c.glassHi, 0), (c.glassHi, .09), (null, .46)], rx: .6, ry: .55),
+                    CssLinear(170, [(c.dropTop, 0), (c.dropBottom, 1)]),
                   ],
-                  border: Color(c.dark ? 0x3DFFFFFF : 0xE6FFFFFF),
-                  insets: [sh(0, 2, 3, 0, Color(c.dark ? 0x33FFFFFF : 0xE6FFFFFF)), sh(0, -7, 12, 0, Color(c.dark ? 0x33000000 : 0x0D000000))],
-                  shadows: [sh(0, 8, 18, -8, Color(c.dark ? 0x80000000 : 0x2E000000))],
+                  border: c.dropBorder,
+                  insets: [sh(0, 2, 3, 0, c.dropInsetHi), sh(0, -7, 12, 0, c.dropInsetLo)],
+                  shadows: [sh(0, 8, 18, -8, c.dropShadow)],
                 ),
               ),
             ),
@@ -215,10 +215,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     );
   }
 
-  Widget _tab(int i, AppColors c) {
+  Widget _tab(int i, AppTokens c) {
     final (id, icon, label) = tabItems[i];
     final a = _tabs[i];
-    final col = Color.lerp(c.muted, c.ink,a.color.at(_now).clamp(0.0, 1.0))!;
+    final col = Color.lerp(c.muted, c.primaryInk, a.color.at(_now).clamp(0.0, 1.0))!;
     Widget ic = AnimatedScale(
       scale: _pressed == id ? .88 : 1,
       duration: const Duration(milliseconds: 200),
@@ -236,8 +236,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
               radius: 999,
               width: 9,
               height: 9,
-              layers: [CssRadial(const Offset(.3, .3), [(const Color(0xFFFFD08A), 0), (c.accent, 1)])],
-              shadows: [sh(0, 0, 0, 2, const Color(0x99FFFFFF))],
+              layers: [CssRadial(const Offset(.3, .3), [(c.accentLight, 0), (c.accent, 1)])],
+              shadows: [sh(0, 0, 0, 2, c.badgeRing)],
             ),
           ),
       ]);

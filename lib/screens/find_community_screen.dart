@@ -1,18 +1,20 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/styles.dart';
+import '../theme/brand.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 
-const communities = [
-  ('Skyline Heights', 'Satellite, Ahmedabad', 'REG-48210'),
-  ('Green Meadows Society', 'Bopal, Ahmedabad', 'REG-51375'),
-  ('Lakeview Residency', 'Vastrapur, Ahmedabad', 'REG-60482'),
-  ('Sunrise Apartments', 'Prahlad Nagar, Ahmedabad', 'REG-39127'),
-  ('Palm Grove Enclave', 'Gota, Ahmedabad', 'REG-72915'),
+/// Name, area, registration number, brand. Two demo societies wear their own brand; the rest wear Infrasure's.
+final communities = [
+  ('Skyline Heights', 'Satellite, Ahmedabad', 'REG-48210', infrasure),
+  ('Green Meadows Society', 'Bopal, Ahmedabad', 'REG-51375', brandNamed('Green Meadows')),
+  ('Lakeview Residency', 'Vastrapur, Ahmedabad', 'REG-60482', brandNamed('Lakeview')),
+  ('Sunrise Apartments', 'Prahlad Nagar, Ahmedabad', 'REG-39127', infrasure),
+  ('Palm Grove Enclave', 'Gota, Ahmedabad', 'REG-72915', infrasure),
 ];
 
 /// `#noreg` — find your society by name.
@@ -25,7 +27,7 @@ class FindCommunityScreen extends StatefulWidget {
 class _FindCommunityScreenState extends State<FindCommunityScreen> {
   final _q = TextEditingController();
   bool _err = false;
-  List<(String, String, String)>? _found; // null = list cleared
+  List<(String, String, String, BrandConfig)>? _found; // null = list cleared
 
   @override
   void dispose() {
@@ -49,8 +51,9 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final found = _found;
+    final brand = BrandScope.of(context);
     return AuthPage(id: 'noreg', children: [
       BackBtn(onTap: () => s.go('register')),
       const Brand(),
@@ -73,7 +76,7 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
           Padding(
             padding: EdgeInsets.only(bottom: m == found.last ? 0 : 12),
             child: ItemCard(
-              leading: const Ico('bld'),
+              leading: Orb(child: BrandLogo(brand: m.$4, height: 26, width: 26)),
               title: m.$1,
               sub: m.$2,
               chev: true,
@@ -82,6 +85,7 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
                 s.setRegErr(false);
                 s.go('register');
                 s.toast('Registration number added');
+                brand.select(m.$4); // the app takes on the society's brand
               },
             ),
           ),

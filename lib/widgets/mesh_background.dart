@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../core/colors.dart';
+import '../theme/brand.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import 'box.dart';
 
@@ -30,7 +31,20 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
   late final _a = AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat(reverse: true);
   late final _b = AnimationController(vsync: this, duration: const Duration(seconds: 31))..repeat(reverse: true);
   ui.Image? _before, _after;
-  (Size, AppColors)? _baked;
+  (Size, AppTokens)? _baked;
+
+  /// A new brand or mode fades the old blobs out over the new ones.
+  late final _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 400), value: 1)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed && _oldBefore != null) setState(_dropOld);
+    });
+  ui.Image? _oldBefore, _oldAfter;
+
+  void _dropOld() {
+    _oldBefore?.dispose();
+    _oldAfter?.dispose();
+    _oldBefore = _oldAfter = null;
+  }
 
   @override
   void initState() {
@@ -98,6 +112,8 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
   void dispose() {
     widget.pause.removeListener(_hold);
     widget.frost.value?.image.dispose();
+    _dropOld();
+    _fade.dispose();
     _before?.dispose();
     _after?.dispose();
     _a.dispose();
@@ -125,23 +141,32 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    // The brand's settled tokens, not the theme's in-between ones: the blobs bake once per brand and mode.
+    final c = BrandScope.of(context).tokens(MediaQuery.platformBrightnessOf(context));
     return RepaintBoundary(
       child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth, h = box.maxHeight, art = Size(w * 1.5, h * 1.5);
         if (_baked != (art, c)) {
-          _before?.dispose();
-          _after?.dispose();
+          final restyle = _baked != null && _baked!.$1 == art;
+          _dropOld();
+          if (restyle) {
+            _oldBefore = _before;
+            _oldAfter = _after;
+          } else {
+            _before?.dispose();
+            _after?.dispose();
+          }
           _before = _bake([
-            CssRadial(const Offset(.82, .14), [(c.b1, 0), (null, .7)], rx: .34, ry: .22),
-            CssRadial(const Offset(.12, .50), [(c.b2, 0), (null, .7)], rx: .36, ry: .26),
-            CssRadial(const Offset(.85, .88), [(c.b3, 0), (null, .7)], rx: .34, ry: .24),
+            CssRadial(const Offset(.82, .14), [(c.blob1, 0), (null, .7)], rx: .34, ry: .22),
+            CssRadial(const Offset(.12, .50), [(c.blob2, 0), (null, .7)], rx: .36, ry: .26),
+            CssRadial(const Offset(.85, .88), [(c.blob3, 0), (null, .7)], rx: .34, ry: .24),
           ], art, 1);
           _after = _bake([
-            CssRadial(const Offset(.14, .08), [(c.b4, 0), (null, .7)], rx: .26, ry: .18),
-            CssRadial(const Offset(.60, .60), [(c.b1, 0), (null, .72)], rx: .22, ry: .16),
+            CssRadial(const Offset(.14, .08), [(c.blob4, 0), (null, .7)], rx: .26, ry: .18),
+            CssRadial(const Offset(.60, .60), [(c.blob1, 0), (null, .72)], rx: .22, ry: .16),
           ], art, .8);
           _baked = (art, c);
+          if (restyle) _fade.forward(from: 0);
         }
         Widget layer(AnimationController ctl, ui.Image img, {bool reversed = false}) => Positioned(
               left: -w * .25,
@@ -157,8 +182,14 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
 
         return ClipRect(
           child: Stack(children: [
-            layer(_a, _before!),
-            layer(_b, _after!, reversed: true),
+            Positioned.fill(child: FadeTransition(opacity: _fade, child: Stack(children: [layer(_a, _before!), layer(_b, _after!, reversed: true)]))),
+            if (_oldBefore != null)
+              Positioned.fill(
+                child: FadeTransition(
+                  opacity: ReverseAnimation(_fade),
+                  child: Stack(children: [layer(_a, _oldBefore!), layer(_b, _oldAfter!, reversed: true)]),
+                ),
+              ),
           ]),
         );
       }),

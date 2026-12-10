@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../screens/find_community_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
@@ -15,6 +15,7 @@ import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../theme/brand.dart';
 import '../widgets/box.dart';
 import '../widgets/mesh_background.dart';
 import '../widgets/overlays.dart';
@@ -23,13 +24,17 @@ import '../widgets/view_slot.dart';
 import 'app_state.dart';
 
 class CommunityApp extends StatefulWidget {
-  const CommunityApp({super.key});
+  const CommunityApp({super.key, this.brand});
+
+  /// The loaded brand (main); tests get Infrasure's defaults.
+  final BrandController? brand;
   @override
   State<CommunityApp> createState() => _CommunityAppState();
 }
 
 class _CommunityAppState extends State<CommunityApp> {
   final _state = AppState();
+  late final _brand = widget.brand ?? BrandController();
 
   @override
   void initState() {
@@ -43,13 +48,14 @@ class _CommunityAppState extends State<CommunityApp> {
   @override
   void dispose() {
     _state.dispose();
+    _brand.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness b) => ThemeData(
-      brightness: b,
+    ThemeData theme(AppTokens c) => ThemeData(
+      brightness: c.dark ? Brightness.dark : Brightness.light,
       useMaterial3: true,
       fontFamily: 'Plus Jakarta Sans',
       // 2018 styles carry no line height, so unset heights stay CSS `line-height: normal`
@@ -57,18 +63,25 @@ class _CommunityAppState extends State<CommunityApp> {
       typography: Typography.material2018(),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
-      scaffoldBackgroundColor: (b == Brightness.dark ? AppColors.darkTheme : AppColors.light).base,
-      textSelectionTheme: TextSelectionThemeData(
-        selectionColor: const Color(0x553B505A),
-        selectionHandleColor: (b == Brightness.dark ? AppColors.darkTheme : AppColors.light).primary,
-      ),
+      scaffoldBackgroundColor: c.base,
+      textSelectionTheme: TextSelectionThemeData(selectionColor: c.selection, selectionHandleColor: c.primary),
+      extensions: [c],
     );
-    return MaterialApp(
-      title: 'Infrasure',
-      debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: AppScope(state: _state, child: const Shell()),
+    // A new brand rebuilds the themes; MaterialApp's AnimatedTheme blends the tokens across.
+    return BrandScope(
+      controller: _brand,
+      child: ListenableBuilder(
+        listenable: _brand,
+        builder: (context, _) => MaterialApp(
+          title: 'Infrasure',
+          debugShowCheckedModeBanner: false,
+          theme: theme(_brand.palette.light),
+          darkTheme: theme(_brand.palette.dark),
+          themeAnimationDuration: const Duration(milliseconds: 400),
+          themeAnimationCurve: Curves.easeInOut,
+          home: AppScope(state: _state, child: const Shell()),
+        ),
+      ),
     );
   }
 }
@@ -112,7 +125,7 @@ class Shell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final mq = MediaQuery.of(context);
     final kb = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom);
 
@@ -179,7 +192,7 @@ class Shell extends StatelessWidget {
                     if (box.maxWidth < 600) return phone;
                     // @media(min-width:600px): framed 390px phone on a tinted page.
                     return ColoredBox(
-                      color: Color.lerp(const Color(0xFF8A8F93), c.base, .7)!,
+                      color: c.frameBg,
                       child: Center(
                         child: Container(
                           width: 390,
@@ -187,9 +200,9 @@ class Shell extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: c.base,
                             borderRadius: BorderRadius.circular(46),
-                            boxShadow: const [
-                              BoxShadow(color: Color(0xFF111111), spreadRadius: 10),
-                              BoxShadow(color: Color(0x66000000), offset: Offset(0, 40), blurRadius: 80, spreadRadius: -20),
+                            boxShadow: [
+                              BoxShadow(color: c.bezel, spreadRadius: 10),
+                              BoxShadow(color: c.frameShadow, offset: const Offset(0, 40), blurRadius: 80, spreadRadius: -20),
                             ],
                           ),
                           clipBehavior: Clip.antiAlias,

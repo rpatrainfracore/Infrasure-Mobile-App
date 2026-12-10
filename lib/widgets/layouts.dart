@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/styles.dart';
 
 /// `.auth`: flex column, vertically centred, min-height 100%, padding 28 24.
@@ -54,7 +54,7 @@ class AuthHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(noOrphan(title), style: Txt.display(c.ink)),
       const SizedBox(height: 8),
@@ -71,8 +71,8 @@ class OrDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final line = Expanded(child: Container(height: 1, color: mix(c.muted, .35)));
+    final c = context.tokens;
+    final line = Expanded(child: Container(height: 1, color: c.divider));
     return Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 18),
       child: Row(children: [
@@ -93,7 +93,7 @@ class DivLine extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(top: 22),
         height: 1,
-        color: mix(AppColors.of(context).muted, .3),
+        color: context.tokens.divider,
       );
 }
 
@@ -105,6 +105,6 @@ class Sec extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.fromLTRB(4, top, 4, 14),
-        child: Text(text.toUpperCase(), style: Txt.eyebrow(AppColors.of(context).accentInk)),
+        child: Text(text.toUpperCase(), style: Txt.eyebrow(context.tokens.primaryInk)),
       );
 }

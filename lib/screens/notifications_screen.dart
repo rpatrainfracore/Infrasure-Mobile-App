@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/styles.dart';
 import '../widgets/bits.dart';
 import '../widgets/layouts.dart';
@@ -13,7 +13,7 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     // Time on top, the unread dot under it (or room for it, so read and unread rows line up).
     Widget when(String time, bool unread) => Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(time, style: Txt.sub(c.sub)),

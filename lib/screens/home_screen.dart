@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../widgets/bits.dart';
@@ -21,7 +21,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = AppColors.of(context);
+    final c = context.tokens;
     final h = DateTime.now().hour;
     void soon() => s.toast('Coming soon — we’re working on it');
     final subStyle = Txt.sub(c.sub);
@@ -83,13 +83,13 @@ class HomeScreen extends StatelessWidget {
               width: 50,
               height: 50,
               layers: [
-                CssRadial(const Offset(.3, .22), [(Colors.white, 0), (Colors.white, .09), (null, .36)]),
-                CssLinear(160, [(const Color(0xFFFFF3DC), 0), (const Color(0xFFFFD9A0), 1)]),
+                CssRadial(const Offset(.3, .22), [(c.shine, 0), (c.shine, .09), (null, .36)]),
+                CssLinear(160, [(c.avatarTop, 0), (c.avatarBottom, 1)]),
               ],
-              border: const Color(0x99FFFFFF),
-              insets: [sh(0, -5, 8, 0, const Color(0x30E8921F))],
-              shadows: [sh(0, 8, 18, -8, const Color(0x88E8921F))],
-              child: Center(child: Text('A', style: ts(18, w: w700, c: c.accentInk, ls: 0))),
+              border: c.avatarBorder,
+              insets: [sh(0, -5, 8, 0, c.avatarInset)],
+              shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
+              child: Center(child: Text('A', style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
             ),
           ),
         ]),
@@ -117,20 +117,21 @@ class _DueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF3D2506);
+    final c = context.tokens;
+    final ink = c.dueInk;
     return CssBox(
       radius: 32,
       clip: true,
       padding: const EdgeInsets.all(24),
       layers: [
-        CssRadial(const Offset(.18, 0), [(const Color(0x88FFFFFF), 0), (null, .6)], rx: .7, ry: .6),
-        CssRadial(const Offset(.95, 1.1), [(const Color(0x55FFFFFF), 0), (null, .7)], rx: .5, ry: .5),
-        CssLinear(135, [(const Color(0xD9F2B457), 0), (const Color(0xE6DC8420), 1)]),
+        // Faint gloss only: white text sits on this card, so it must stay deep enough for AA.
+        CssRadial(const Offset(.18, 0), [(c.dueGloss, 0), (null, .6)], rx: .7, ry: .6),
+        CssLinear(135, [(c.dueTop, 0), (c.dueBottom, 1)]),
       ],
-      border: const Color(0x90FFFFFF),
+      border: c.dueBorder,
       blur: 20,
-      insets: [sh(0, 2, 2, 0, const Color(0xCCFFFFFF)), sh(0, -14, 24, 0, const Color(0x40B8650F))],
-      shadows: [sh(0, 24, 40, -18, const Color(0xFFDC8420))],
+      insets: [sh(0, 2, 2, 0, c.dueInsetHi), sh(0, -14, 24, 0, c.dueInsetLo)],
+      shadows: [sh(0, 24, 40, -18, c.dueTop)],
       child: Stack(clipBehavior: Clip.none, children: [
         // .due:after highlight bubble (right -30px, top -50px of the padding box)
         Positioned(
@@ -138,18 +139,18 @@ class _DueCard extends StatelessWidget {
           top: -74,
           width: 120,
           height: 120,
-          child: CssBox(radius: 999, layers: [CssRadial(const Offset(.35, .35), [(const Color(0x77FFFFFF), 0), (null, .65)])]),
+          child: CssBox(radius: 999, layers: [CssRadial(const Offset(.35, .35), [(c.dueGloss, 0), (null, .65)])]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
-          Text((paid ? 'All clear' : 'October maintenance').toUpperCase(), style: Txt.eyebrow(ink.withValues(alpha: .75))),
+          Text((paid ? 'All clear' : 'October maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink)),
                 const SizedBox(height: 4),
-                Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink.withValues(alpha: .75), w: w600)),
+                Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink, w: w600)),
               ]),
             ),
             Pressable(
@@ -159,11 +160,11 @@ class _DueCard extends StatelessWidget {
               child: CssBox(
                 radius: 24,
                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                color: const Color(0xFF15171A),
-                layers: [CssRadial(const Offset(.3, 0), [(const Color(0x44FFFFFF), 0), (null, .6)], rx: .8, ry: .6)],
-                insets: [sh(0, 1, 0, 0, const Color(0x55FFFFFF))],
-                shadows: [sh(0, 10, 18, -8, const Color(0x88000000))],
-                child: Text(paid ? 'View' : 'Pay now', style: Txt.button(Colors.white)),
+                color: c.duePill,
+                layers: [CssRadial(const Offset(.3, 0), [(c.duePillShine, 0), (null, .6)], rx: .8, ry: .6)],
+                insets: [sh(0, 1, 0, 0, c.duePillInset)],
+                shadows: [sh(0, 10, 18, -8, c.duePillShadow)],
+                child: Text(paid ? 'View' : 'Pay now', style: Txt.button(c.shine)),
               ),
             ),
           ]),

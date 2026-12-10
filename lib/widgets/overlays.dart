@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/colors.dart';
+import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
+import 'bits.dart';
 import 'box.dart';
 
 /// `.toast` / `.toast.show`: glass pill, .35s cubic-bezier(.3,1.4,.5,1),
@@ -17,7 +18,7 @@ class ToastView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     const d = Duration(milliseconds: 350);
     return AnimatedPositioned(
       duration: d,
@@ -46,11 +47,11 @@ class ToastView extends StatelessWidget {
                   radius: 26,
                   padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
                   layers: [
-                    CssLinear(150, [(c.g1, 0), (c.g2, 1)]),
+                    CssLinear(150, [(c.glassTop, 0), (c.glassBottom, 1)]),
                   ],
-                  border: c.gb,
-                  insets: [sh(0, 1, 0, 0, c.hi)],
-                  shadows: [sh(0, 18, 34, -12, c.sh)],
+                  border: c.glassBorder,
+                  insets: [sh(0, 1, 0, 0, c.glassHi)],
+                  shadows: [sh(0, 18, 34, -12, c.glassShadow)],
                   blur: 26,
                   sat: 1.8,
                   child: Text(
@@ -90,14 +91,14 @@ class _RingState extends State<Ring> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return Semantics(
       label: 'Loading',
       child: RotationTransition(
         turns: _c,
         child: CustomPaint(
           size: Size.square(widget.size),
-          painter: _RingPainter(widget.color ?? c.accent, widget.color ?? const Color(0xFFFFD08A), widget.color ?? c.muted, widget.stroke),
+          painter: _RingPainter(widget.color ?? c.accent, widget.color ?? c.accentLight, widget.color ?? c.muted, widget.stroke),
         ),
       ),
     );
@@ -139,6 +140,22 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.accent != accent || old.track != track;
 }
 
+/// The brand's logo inside the spinning ring (all [white] on the splash).
+class BrandLoader extends StatelessWidget {
+  const BrandLoader({super.key, required this.size, this.stroke = 3, this.white = false});
+  final double size, stroke;
+  final bool white;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+        dimension: size,
+        child: Stack(alignment: Alignment.center, children: [
+          Ring(size: size, stroke: stroke, color: white ? context.tokens.shine : null),
+          BrandLogo(height: size * .46, white: white),
+        ]),
+      );
+}
+
 /// Small glass loading card over a tap-blocking scrim.
 class LoaderOverlay extends StatelessWidget {
   const LoaderOverlay({super.key, required this.on});
@@ -146,7 +163,7 @@ class LoaderOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
+    final c = context.tokens;
     return IgnorePointer(
       ignoring: !on,
       child: TweenAnimationBuilder<double>(
@@ -158,7 +175,7 @@ class LoaderOverlay extends StatelessWidget {
             : Opacity(
                 opacity: t.clamp(0.0, 1.0),
                 child: ColoredBox(
-                  color: c.base.withValues(alpha: .28),
+                  color: c.loaderScrim,
                   child: Center(
                     child: Transform.scale(scale: .9 + .1 * t, child: child),
                   ),
@@ -169,12 +186,12 @@ class LoaderOverlay extends StatelessWidget {
           width: 96,
           height: 96,
           layers: glassLayers(c),
-          border: c.gb,
+          border: c.glassBorder,
           insets: glassInsets(c),
-          shadows: [sh(0, 18, 34, -12, c.sh)],
+          shadows: [sh(0, 18, 34, -12, c.glassShadow)],
           blur: 26,
           sat: 1.8,
-          child: const Center(child: Ring()),
+          child: const Center(child: BrandLoader(size: 52)),
         ),
       ),
     );
@@ -216,7 +233,7 @@ class _SplashOverlayState extends State<SplashOverlay> {
         curve: Ease.css,
         builder: (context, t, child) => t <= 0.001 ? const SizedBox.shrink() : Opacity(opacity: t, child: child),
         child: ColoredBox(
-          color: const Color(0xFF5E3F30), // the native splash colour, so the hand-over never flashes
+          color: context.tokens.splashBg,
           child: AnimatedOpacity(
             opacity: _ready ? 1 : 0,
             duration: const Duration(milliseconds: 300),
@@ -231,8 +248,8 @@ class _SplashOverlayState extends State<SplashOverlay> {
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: box.maxHeight / 2 + (1357 - 960) * k + 22,
-                      child: const Center(child: Ring(size: 26, stroke: 2.5, color: Colors.white)),
+                      top: box.maxHeight / 2 + (1357 - 960) * k + 18,
+                      child: const Center(child: BrandLoader(size: 40, stroke: 2.5, white: true)),
                     ),
                   ],
                 );
