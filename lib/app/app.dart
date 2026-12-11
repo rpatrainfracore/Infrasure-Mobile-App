@@ -16,6 +16,7 @@ import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../tenant/launcher_icon.dart';
 import '../theme/brand.dart';
 import '../widgets/box.dart';
 import '../widgets/mesh_background.dart';
@@ -46,6 +47,8 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _state.addListener(_offer);
+    _brand.addListener(_recents);
+    _recents();
     final work = _state.startup(); // starts now, behind the native splash
     // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
@@ -56,6 +59,15 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState st) => _state.lifecycle(st);
+
+  /// Recents shows a card in the brand's colour (the same as the cover), never the app.
+  Color? _recentsSent;
+  void _recents() {
+    final c = _brand.palette.light.splashTop;
+    if (c == _recentsSent) return;
+    _recentsSent = c;
+    setRecentsColor(c);
+  }
 
   /// The first sign-in asks once about biometric unlock.
   void _offer() {
@@ -69,6 +81,7 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _state.removeListener(_offer);
+    _brand.removeListener(_recents);
     _state.dispose(); // and its brand controller
     super.dispose();
   }
@@ -252,7 +265,7 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The app with the lock screen and the splash over it. Locked, the app below can't be focused or read out.
+/// The app with the lock screen, the Recents cover and the splash over it. Locked, the app below can't be focused or read out.
 class _Cover extends StatelessWidget {
   const _Cover({required this.child});
   final Widget child;
@@ -263,6 +276,8 @@ class _Cover extends StatelessWidget {
     return Stack(fit: StackFit.expand, children: [
       ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
       s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
+      // Away from the app: the brand's colour hides dues and details in Recents (painted before Android's snapshot).
+      s.away ? ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
       // Over the status and navigation bars too, like the native splash it follows.
       SplashOverlay(on: s.splash),
     ]);

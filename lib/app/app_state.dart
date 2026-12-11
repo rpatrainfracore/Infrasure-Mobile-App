@@ -346,8 +346,15 @@ class AppState extends ChangeNotifier {
     go('login');
   }
 
+  /// Not in front (Recents, another app, a system prompt over it): the app is covered in its brand's colour.
+  bool away = false;
+
   /// App lifecycle: back from the background after [lockAfter], a signed-in app with biometrics locks again.
   void lifecycle(AppLifecycleState st) {
+    if (away != (st != AppLifecycleState.resumed)) {
+      away = !away;
+      notifyListeners();
+    }
     if (st == AppLifecycleState.hidden || st == AppLifecycleState.paused) {
       _bgAt ??= DateTime.now();
     } else if (st == AppLifecycleState.resumed) {

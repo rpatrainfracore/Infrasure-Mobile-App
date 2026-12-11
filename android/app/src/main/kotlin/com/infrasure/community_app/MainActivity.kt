@@ -1,5 +1,6 @@
 package com.infrasure.community_app
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -10,9 +11,11 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -64,7 +67,12 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/launcher").setMethodCallHandler { call, result ->
-            if (call.method == "setLauncherIcon") {
+            if (call.method == "setRecentsColor") {
+                val color = (call.argument<Number>("color") ?: 0).toInt() or 0xFF000000.toInt() // the card must be opaque
+                getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("recents", color).apply()
+                applyRecentsColor()
+                result.success(null)
+            } else if (call.method == "setLauncherIcon") {
                 val brand = call.argument<String>("brand").takeIf { it in LAUNCHER_BRANDS } ?: LAUNCHER_BRANDS[0]
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("brand", brand).apply()
                 result.success(null)
@@ -120,6 +128,37 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // Switching launcher components while in front can restart the app on some phones; in the background it cannot be seen.
+    // --- Recents: never the app's content (dues, names), a card in the society's colour instead ---
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        applyRecentsColor()
+    }
+
+    private fun applyRecentsColor() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
+        if (!prefs.contains("recents")) return // the theme's colour until the app sends the brand's
+        val c = prefs.getInt("recents", 0)
+        setTaskDescription(
+            ActivityManager.TaskDescription.Builder()
+                .setBackgroundColor(c).setStatusBarColor(c).setNavigationBarColor(c).setPrimaryColor(c)
+                .build(),
+        )
+    }
+
+    // Before Android 13 the screenshot can't be turned off: while the app isn't in front it is secure, so Recents
+    // shows a blank card (screenshots inside the app still work).
+    override fun onPause() {
+        super.onPause()
+        if (Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Build.VERSION.SDK_INT < 33) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
     // True from Home / Recents until the app is back: only then may the launcher icon change.
     private var leaving = false
 

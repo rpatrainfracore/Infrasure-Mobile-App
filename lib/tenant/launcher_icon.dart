@@ -12,6 +12,15 @@ String launcherIconFor(ClientConfig? c) => switch (c?.clientId) {
       _ => 'Infrasure',
     };
 
+/// The colour of the app's card in Recents (Android 13+), in place of its content.
+Future<void> setRecentsColor(Color c) async {
+  try {
+    await const MethodChannel('infrasure/launcher').invokeMethod<void>('setRecentsColor', {'color': c.toARGB32()});
+  } catch (e) {
+    // Not Android, or a test.
+  }
+}
+
 /// Asks Android to show [c]'s launcher icon; it switches when the app next goes to the background.
 Future<void> setLauncherIcon(ClientConfig? c) async {
   try {
