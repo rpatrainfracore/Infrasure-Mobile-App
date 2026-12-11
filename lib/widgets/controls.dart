@@ -44,6 +44,38 @@ class PrimaryBtn extends StatelessWidget {
   }
 }
 
+/// An on / off switch on glass (the row around it handles taps and says it is a toggle).
+class GlassSwitch extends StatelessWidget {
+  const GlassSwitch({super.key, required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200);
+    return ExcludeSemantics(
+      child: AnimatedContainer(
+        duration: d,
+        curve: Ease.css,
+        width: 50,
+        height: 30,
+        padding: const EdgeInsets.all(3),
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          color: on ? c.primary : c.muted.withValues(alpha: .3),
+          border: Border.all(color: c.glassBorder),
+        ),
+        child: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: c.shine, boxShadow: [BoxShadow(color: c.glassShadow, blurRadius: 4, offset: const Offset(0, 1))]),
+        ),
+      ),
+    );
+  }
+}
+
 /// `.link` — muted text with an optional bold accent part (`<b>`).
 class LinkBtn extends StatelessWidget {
   const LinkBtn({super.key, this.plain = '', this.bold = '', this.onTap, this.top = 22, this.disabled = false, this.align = Alignment.center});

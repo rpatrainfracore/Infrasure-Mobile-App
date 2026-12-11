@@ -18,6 +18,12 @@ Future<void> main() async {
   final clients = ClientStore(const DeviceStore());
   final (client, session, settings) = await clients.load();
   brand.brand = client?.brand ?? infrasure;
-  runApp(CommunityApp(state: AppState(brand: brand, clients: clients, client: client, session: session, settings: settings)));
+  var bioOn = false; // biometric unlock: with a session, the app opens behind the lock screen
+  if (client != null) {
+    try {
+      bioOn = await clients.bio(client) == 'on';
+    } catch (_) {}
+  }
+  runApp(CommunityApp(state: AppState(brand: brand, clients: clients, client: client, session: session, settings: settings, bioOn: bioOn)));
   brand.ensure(brand.brand); // first launch: read the logo's colours, off the UI isolate
 }

@@ -32,6 +32,8 @@ const appIcons = <String, IconData>{
   'eye': IconData(0xe220, fontFamily: _reg, fontPackage: _pkg), // eye
   'eyeoff': IconData(0xe224, fontFamily: _reg, fontPackage: _pkg), // eye-slash
   'shield': IconData(0xe40c, fontFamily: _reg, fontPackage: _pkg), // shield-check
+  'finger': IconData(0xe23e, fontFamily: _reg, fontPackage: _pkg), // fingerprint
+  'face': IconData(0xebb4, fontFamily: _reg, fontPackage: _pkg), // scan-smiley
   'ok': IconData(0xe182, fontFamily: 'PhosphorBold', fontPackage: _pkg), // check
 };
 

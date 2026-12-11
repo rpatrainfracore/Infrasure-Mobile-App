@@ -6,6 +6,7 @@ import '../core/css.dart';
 import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
+import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/settings.dart';
@@ -22,8 +23,12 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, this.client, this.session, this.settings})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
       : tenants = tenants ?? MockTenantRepository(),
+        lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
+        bio = bio ?? DeviceBiometrics(),
+        // A saved session with biometric unlock on opens behind the lock screen.
+        locked = bioOn && client != null && session != null,
         gateway = gateway ?? MockPaymentGateway(),
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         auth = auth ?? MockAuthRepository(),
@@ -38,6 +43,28 @@ class AppState extends ChangeNotifier {
   final ClientSettingsRepository settingsRepo;
   final AuthRepository auth;
   final ClientStore clients;
+  final BiometricService bio;
+
+  /// Biometric unlock is on for the connected society; the phone can do it at all.
+  bool bioOn, bioAvailable = false;
+
+  /// The lock screen is up: the session is kept, the app hidden until a fingerprint / face (or the password).
+  bool locked;
+
+  /// After a failed or cancelled check: [lockMsg] says why, if there is more to say than "try again".
+  bool lockTried = false;
+  String? lockMsg;
+
+  /// Set after a first sign-in when the phone can do biometrics and the resident was never asked; the app shows the offer.
+  bool bioOffer = false;
+
+  /// Lets the app open sheets from here (the biometric offer).
+  final navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Back after this long in the background, the app locks again (5 minutes; shorter for testing with --dart-define).
+  final Duration lockAfter;
+  DateTime? _bgAt;
+  bool _unlocking = false;
   final BrandController brand;
 
   /// The connected society and the signed-in session with it.
@@ -195,6 +222,7 @@ class AppState extends ChangeNotifier {
 
   /// Startup work behind the splash: refresh the saved society's settings (the cached ones stay if this fails).
   Future<void> startup() async {
+    bioAvailable = await bio.available();
     final c = client;
     if (c == null) return;
     try {
@@ -210,7 +238,7 @@ class AppState extends ChangeNotifier {
 
   /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.
   /// Returns why it failed, or null.
-  Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f) async {
+  Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f, {String? username}) async {
     final c = client;
     if (busy) return null;
     if (c == null) {
@@ -223,7 +251,9 @@ class AppState extends ChangeNotifier {
       loginPw.clear();
       loginErr = null;
       await _keep(clients.saveSession(c, s));
+      if (username != null && username.isNotEmpty) await _keep(clients.saveUser(c, username));
       go('home');
+      _offerBiometric(c).ignore();
       return null;
     } on AuthException catch (e) {
       return e.error;
@@ -232,11 +262,116 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// "Change society" and Sign out: forget this society's tokens and the society, back to Infrasure and Register.
+  /// After the first sign-in: offer biometric unlock once, if the phone can do it.
+  Future<void> _offerBiometric(ClientConfig c) async {
+    bioAvailable = await bio.available();
+    if (bioOn || !bioAvailable) return;
+    String? asked;
+    try {
+      asked = await clients.bio(c);
+    } catch (_) {}
+    if (asked != null || client != c) return; // asked before: Settings has the switch
+    bioOffer = true;
+    notifyListeners();
+  }
+
+  /// Turns biometric unlock on after one successful check. False if the check did not pass.
+  Future<bool> enableBio() async {
+    final c = client;
+    if (c == null) return false;
+    if (await bio.authenticate('Confirm it’s you to turn on biometric unlock') != BioOutcome.success) return false;
+    bioOn = true;
+    await _keep(clients.saveBio(c, true));
+    await bio.createKey(c.clientId);
+    notifyListeners();
+    return true;
+  }
+
+  /// "Not now", or the Settings switch turned off.
+  Future<void> disableBio() async {
+    final c = client;
+    bioOn = false;
+    notifyListeners();
+    if (c == null) return;
+    await _keep(clients.saveBio(c, false));
+    await bio.deleteKey(c.clientId);
+  }
+
+  /// The lock screen's check. A changed set of fingerprints / faces turns the feature off and asks for the password.
+  Future<void> unlock() async {
+    final c = client;
+    if (!locked || _unlocking || c == null) return;
+    _unlocking = true;
+    try {
+      if (await bio.changed(c.clientId)) {
+        await disableBio();
+        await usePassword(message: 'Fingerprints or face changed on this phone. Sign in with your password, then turn biometric unlock on again in Settings.');
+        return;
+      }
+      final r = await bio.authenticate('Unlock Infrasure');
+      lockTried = true;
+      lockMsg = switch (r) {
+        BioOutcome.success || BioOutcome.cancelled => null,
+        BioOutcome.lockedOut => 'Too many tries. Wait a moment, or use your password.',
+        BioOutcome.lockedOutLong => 'Biometrics are locked. Unlock your phone with its PIN once, or use your password.',
+        BioOutcome.unavailable => 'Biometric unlock isn’t available on this phone right now. Use your password.',
+      };
+      if (r == BioOutcome.success) {
+        locked = false;
+        lockTried = false;
+      }
+      notifyListeners();
+    } finally {
+      _unlocking = false;
+    }
+  }
+
+  /// "Use password instead": end this session; the login screen has the username filled in.
+  Future<void> usePassword({String? message}) async {
+    final c = client, s = session;
+    locked = false;
+    lockTried = false;
+    lockMsg = null;
+    session = null;
+    if (c != null) {
+      if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
+      await _keep(clients.dropSession(c));
+      String? u;
+      try {
+        u = await clients.user(c);
+      } catch (_) {}
+      loginId.text = u ?? '';
+    }
+    loginErr = message;
+    go('login');
+  }
+
+  /// App lifecycle: back from the background after [lockAfter], a signed-in app with biometrics locks again.
+  void lifecycle(AppLifecycleState st) {
+    if (st == AppLifecycleState.hidden || st == AppLifecycleState.paused) {
+      _bgAt ??= DateTime.now();
+    } else if (st == AppLifecycleState.resumed) {
+      final at = _bgAt;
+      _bgAt = null;
+      if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
+        locked = true;
+        lockTried = false;
+        lockMsg = null;
+        notifyListeners();
+        later(300, unlock);
+      }
+    }
+  }
+
+  /// "Change society" and Sign out: forget this society's tokens, biometric setting and the society; back to Infrasure and Register.
   Future<void> leave() async {
     final c = client, s = session;
     client = null;
     session = null;
+    bioOn = false;
+    locked = false;
+    lockTried = false;
+    lockMsg = null;
     settings = null;
     paid = false;
     payPending = false;
@@ -251,6 +386,7 @@ class AppState extends ChangeNotifier {
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort: the tokens go from this phone either way
       await clients.forget(c);
+      await bio.deleteKey(c.clientId);
     }
     await brand.select(infrasure);
     setLauncherIcon(null).ignore();
@@ -285,6 +421,7 @@ class AppState extends ChangeNotifier {
   void endSplash() {
     splash = false;
     notifyListeners();
+    if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
   }
 
   void setMethod(String m) {

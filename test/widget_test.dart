@@ -10,6 +10,7 @@ import 'package:community_app/tenant/launcher_icon.dart';
 import 'package:community_app/widgets/controls.dart';
 import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
+import 'package:community_app/tenant/biometrics.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
@@ -451,6 +452,185 @@ void main() {
     });
   });
 
+  group('biometric unlock', () {
+    final green = MockTenantRepository.demoClients[1];
+    AppState app(MemoryStore mem, _FakeBio bio, {ClientConfig? client, Session? session, bool bioOn = false, Duration? lockAfter}) => AppState(
+          tenants: MockTenantRepository(delay: Duration.zero),
+          settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
+          auth: MockAuthRepository(delay: Duration.zero),
+          clients: ClientStore(mem),
+          bio: bio,
+          lockAfter: lockAfter,
+          client: client,
+          session: session,
+          bioOn: bioOn,
+        );
+
+    test('offered once after the first sign-in; on only after a check; a restart opens locked', () async {
+      final mem = MemoryStore(), bio = _FakeBio();
+      final s = app(mem, bio);
+      s.reg.text = '51375';
+      await s.connect();
+      expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123'), username: 'demo'), isNull);
+      await pumpEventQueue();
+      expect((s.bioOffer, mem.values['user.greenmeadows']), (true, 'demo'));
+      s.bioOffer = false;
+
+      bio.next.add(BioOutcome.cancelled);
+      expect(await s.enableBio(), isFalse);
+      expect((s.bioOn, mem.values['bio.greenmeadows'], bio.keys.length), (false, null, 0));
+      expect(await s.enableBio(), isTrue);
+      expect((s.bioOn, mem.values['bio.greenmeadows'], bio.keys.join()), (true, 'on', 'greenmeadows'));
+
+      // Asked before: a later sign-in does not ask again.
+      final again = app(mem, bio, client: s.client);
+      await again.signIn((c) => again.auth.login(c, 'demo', 'green123'));
+      await pumpEventQueue();
+      expect(again.bioOffer, isFalse);
+
+      final (c, session, _) = await ClientStore(mem).load();
+      final r = app(mem, bio, client: c, session: session, bioOn: await ClientStore(mem).bio(c!) == 'on');
+      expect((r.locked, r.current), (true, 'home'));
+      for (final (o, msg) in [(BioOutcome.cancelled, null), (BioOutcome.lockedOut, 'Too many tries'), (BioOutcome.lockedOutLong, 'PIN')]) {
+        bio.next.add(o);
+        await r.unlock();
+        expect((r.locked, r.lockTried), (true, true));
+        msg == null ? expect(r.lockMsg, isNull) : expect(r.lockMsg, contains(msg));
+      }
+      await r.unlock();
+      expect((r.locked, r.current, r.session != null, r.lockMsg), (false, 'home', true, null));
+
+      await r.leave();
+      expect((mem.values.length, bio.keys.length, r.bioOn, r.locked), (0, 0, false, false));
+      for (final x in [s, again, r]) {
+        x.dispose();
+      }
+    });
+
+    test('no offer on a phone without biometrics', () async {
+      final s = app(MemoryStore(), _FakeBio(has: false), client: green);
+      await s.signIn((c) => s.auth.login(c, 'demo', 'green123'));
+      await pumpEventQueue();
+      expect((s.bioOffer, s.bioAvailable), (false, false));
+      s.dispose();
+    });
+
+    test('use password: session ends, username filled in, the setting stays', () async {
+      final mem = MemoryStore(), bio = _FakeBio();
+      final store = ClientStore(mem);
+      final session = Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100));
+      await store.saveClient(green);
+      await store.saveSession(green, session);
+      await store.saveUser(green, 'demo');
+      await store.saveBio(green, true);
+      final s = app(mem, bio, client: green, session: session, bioOn: true);
+      expect(s.locked, isTrue);
+      await s.usePassword();
+      expect((s.locked, s.current, s.session, s.loginId.text, s.bioOn), (false, 'login', null, 'demo', true));
+      expect((mem.values.containsKey('session.greenmeadows'), mem.values['bio.greenmeadows']), (false, 'on'));
+      s.dispose();
+    });
+
+    test('a new fingerprint / face on the phone turns it off and asks for the password', () async {
+      final mem = MemoryStore(), bio = _FakeBio()..keys.add('greenmeadows');
+      final s = app(mem, bio, client: green, session: Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100)), bioOn: true);
+      bio.isChanged = true;
+      await s.unlock();
+      expect((s.locked, s.current, s.bioOn, mem.values['bio.greenmeadows'], bio.keys.length, bio.asked), (false, 'login', false, 'off', 0, 0));
+      expect(s.loginErr, contains('changed'));
+      s.dispose();
+    });
+
+    test('locks again only after long enough in the background', () {
+      final session = Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100));
+      final slow = app(MemoryStore(), _FakeBio(), client: green, session: session, bioOn: true, lockAfter: const Duration(hours: 1))..locked = false;
+      final now = app(MemoryStore(), _FakeBio(), client: green, session: session, bioOn: true, lockAfter: Duration.zero)..locked = false;
+      final off = app(MemoryStore(), _FakeBio(), client: green, session: session, lockAfter: Duration.zero);
+      for (final x in [slow, now, off]) {
+        for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          x.lifecycle(st);
+        }
+      }
+      expect([slow.locked, now.locked, off.locked], [false, true, false]);
+      // Only a trip through the background counts (a prompt or the shade over the app is just "inactive").
+      now.locked = false;
+      now.lifecycle(AppLifecycleState.inactive);
+      now.lifecycle(AppLifecycleState.resumed);
+      expect(now.locked, isFalse);
+      for (final x in [slow, now, off]) {
+        x.dispose();
+      }
+    });
+
+    testWidgets('lock screen: prompts after the splash, Try again, then Settings switches it off and on', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      for (final dark in [false, true]) {
+        tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
+        final bio = _FakeBio()..next.addAll([BioOutcome.lockedOutLong]);
+        final s = app(MemoryStore(), bio, client: green, session: Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100)), bioOn: true);
+        await tester.pumpWidget(CommunityApp(state: s));
+        expect(bio.asked, 0); // not under the splash
+        s.endSplash();
+        await _frames(tester);
+        await _frames(tester);
+        expect(bio.asked, 1);
+        expect(find.text('Unlock Infrasure'), findsOneWidget);
+        expect(find.textContaining('PIN once'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'lock ${dark ? 'dark' : 'light'}');
+        await tester.tap(find.text('Try again'));
+        await _frames(tester);
+        expect(s.locked, isFalse);
+        expect(find.text('Unlock Infrasure'), findsNothing);
+
+        s.show('settings');
+        await _frames(tester);
+        await tester.tap(find.text('Biometric unlock'));
+        await _frames(tester);
+        expect((s.bioOn, bio.keys.length), (false, 0));
+        await tester.tap(find.text('Biometric unlock'));
+        await _frames(tester);
+        expect((s.bioOn, bio.keys.join(), bio.asked), (true, 'greenmeadows', 3));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 3));
+      }
+    });
+
+    testWidgets('offer sheet after sign-in: Enable checks first; Not now saves no', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      for (final enable in [true, false]) {
+        final mem = MemoryStore(), bio = _FakeBio();
+        final s = app(mem, bio, client: green);
+        await tester.pumpWidget(CommunityApp(state: s));
+        s.endSplash();
+        await _frames(tester);
+        final signedIn = s.signIn((c) => s.auth.login(c, 'demo', 'green123'), username: 'demo'); // in the test's own clock
+        await _frames(tester);
+        expect(await signedIn, isNull);
+        expect(find.textContaining('Unlock faster'), findsOneWidget);
+        if (enable) {
+          bio.next.add(BioOutcome.cancelled);
+          await tester.tap(find.text('Enable'));
+          await _frames(tester);
+          expect(find.textContaining('Couldn’t confirm'), findsOneWidget);
+          await tester.tap(find.text('Enable'));
+        } else {
+          await tester.tap(find.textContaining(RegExp(r'^Not.now$'))); // the link glues its last two words
+        }
+        await _frames(tester);
+        expect(find.textContaining('Unlock faster'), findsNothing);
+        expect((s.bioOn, mem.values['bio.greenmeadows']), (enable, enable ? 'on' : 'off'));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 3));
+      }
+    });
+  });
+
   test('launcher icon per society, Infrasure for any other', () {
     expect(launcherIconFor(MockTenantRepository.demoClients[1]), 'GreenMeadows');
     expect(launcherIconFor(MockTenantRepository.demoClients[2]), 'Lakeview');
@@ -577,5 +757,37 @@ class _FakeUpi extends UpiChannel {
     final r = responses[uris.length - 1];
     await Future<void>.delayed(const Duration(milliseconds: 300)); // the UPI app is open meanwhile
     return r;
+  }
+}
+
+/// The phone's fingerprint / face, scripted: answers from [next], else success.
+class _FakeBio implements BiometricService {
+  _FakeBio({this.has = true});
+  final bool has;
+  final next = <BioOutcome>[];
+  final keys = <String>{};
+  bool isChanged = false;
+  int asked = 0;
+
+  @override
+  Future<bool> available() async => has;
+  @override
+  Future<BioOutcome> authenticate(String reason) async {
+    asked++;
+    return next.isEmpty ? BioOutcome.success : next.removeAt(0);
+  }
+
+  @override
+  Future<void> createKey(String id) async => keys.add(id);
+  @override
+  Future<bool> changed(String id) async => isChanged;
+  @override
+  Future<void> deleteKey(String id) async => keys.remove(id);
+}
+
+/// A second of frames: a single long pump would only start the animations.
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
   }
 }

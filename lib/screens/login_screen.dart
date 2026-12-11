@@ -29,7 +29,7 @@ class LoginScreen extends StatelessWidget {
       final u = s.loginId.text.trim(), p = s.loginPw.text;
       if (u.isEmpty || p.isEmpty) return s.setLoginErr('Enter your username and password');
       s.setLoginErr(null);
-      final e = await s.signIn((c) => s.auth.login(c, u, p));
+      final e = await s.signIn((c) => s.auth.login(c, u, p), username: u);
       if (e != null) s.setLoginErr(e.message);
     }
 

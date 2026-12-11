@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme/tokens.dart';
 import '../screens/find_community_screen.dart';
 import '../screens/home_screen.dart';
+import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/maintenance_screen.dart';
 import '../screens/notifications_screen.dart';
@@ -36,13 +37,15 @@ class CommunityApp extends StatefulWidget {
   State<CommunityApp> createState() => _CommunityAppState();
 }
 
-class _CommunityAppState extends State<CommunityApp> {
+class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver {
   late final _state = widget.state ?? AppState();
   late final _brand = _state.brand;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _state.addListener(_offer);
     final work = _state.startup(); // starts now, behind the native splash
     // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
@@ -52,7 +55,20 @@ class _CommunityAppState extends State<CommunityApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState st) => _state.lifecycle(st);
+
+  /// The first sign-in asks once about biometric unlock.
+  void _offer() {
+    if (!_state.bioOffer) return;
+    _state.bioOffer = false;
+    final ctx = _state.navigatorKey.currentContext;
+    if (ctx != null) showBioOffer(ctx, _state);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _state.removeListener(_offer);
     _state.dispose(); // and its brand controller
     super.dispose();
   }
@@ -84,7 +100,10 @@ class _CommunityAppState extends State<CommunityApp> {
           darkTheme: theme(_brand.palette.dark),
           themeAnimationDuration: const Duration(milliseconds: 400),
           themeAnimationCurve: Curves.easeInOut,
-          home: AppScope(state: _state, child: const Shell()),
+          navigatorKey: _state.navigatorKey,
+          // Above every route (sheets too): the lock screen, then the splash over everything.
+          builder: (context, child) => AppScope(state: _state, child: _Cover(child: child!)),
+          home: const Shell(),
         ),
       ),
     );
@@ -108,6 +127,10 @@ Widget _screen(String id) => switch (id) {
 
 /// Where Android's back gesture goes: the screen's own Back button, if any.
 void _back(AppState s) {
+  if (s.locked) {
+    SystemNavigator.pop(); // the lock has no back: leave the app
+    return;
+  }
   if (s.busy) return;
   switch (s.current) {
     case 'otplogin' || 'reset':
@@ -222,12 +245,27 @@ class Shell extends StatelessWidget {
                 ),
               ),
             ),
-            // Over the status and navigation bars too, like the native splash it follows.
-            SplashOverlay(on: s.splash),
           ],
         ),
       ),
     );
+  }
+}
+
+/// The app with the lock screen and the splash over it. Locked, the app below can't be focused or read out.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Stack(fit: StackFit.expand, children: [
+      ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
+      s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
+      // Over the status and navigation bars too, like the native splash it follows.
+      SplashOverlay(on: s.splash),
+    ]);
   }
 }
 

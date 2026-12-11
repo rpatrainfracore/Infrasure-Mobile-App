@@ -10,17 +10,33 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
-import io.flutter.embedding.android.FlutterActivity
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import androidx.activity.result.contract.ActivityResultContracts
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks.
  * Launcher icon per society: one activity-alias per brand, switched when the app goes to the background.
+ * Biometric unlock (local_auth) needs a FragmentActivity; a keystore key per society notices new fingerprints / faces.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var pending: MethodChannel.Result? = null
+
+    // The UPI app's answer comes back here (registered before the activity starts, as the Activity Result API needs).
+    private val upiLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val r = pending ?: return@registerForActivityResult
+        pending = null
+        r.success(responseOf(res.data))
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -28,6 +44,22 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "listUpiApps" -> result.success(listUpiApps())
                 "startPayment" -> startPayment(call.argument<String>("package"), call.argument<String>("uri"), result)
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/biokey").setMethodCallHandler { call, result ->
+            val id = call.argument<String>("id")
+            if (id == null) {
+                result.error("bad_request", "No society id", null)
+                return@setMethodCallHandler
+            }
+            when (call.method) {
+                "create" -> result.success(createBioKey(id))
+                "state" -> result.success(bioKeyState(id))
+                "delete" -> {
+                    deleteBioKey(id)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -42,10 +74,73 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // --- biometric key: valid until the phone's fingerprints / faces change ---
+    private fun keyAlias(id: String) = "infrasure_bio_$id"
+
+    private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    private fun createBioKey(id: String): Boolean = try {
+        val spec = KeyGenParameterSpec.Builder(keyAlias(id), KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(true)
+            .setInvalidatedByBiometricEnrollment(true)
+            .build()
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(spec)
+            generateKey()
+        }
+        true
+    } catch (e: Exception) {
+        false // no biometric enrolled, or no keystore: changes simply go unnoticed
+    }
+
+    /** "ok", "changed" (a fingerprint or face was added or removed since the key was made) or "missing". */
+    private fun bioKeyState(id: String): String = try {
+        val key = keyStore().getKey(keyAlias(id), null) as? SecretKey
+        if (key == null) "missing" else {
+            try {
+                Cipher.getInstance("AES/GCM/NoPadding").init(Cipher.ENCRYPT_MODE, key)
+                "ok"
+            } catch (e: KeyPermanentlyInvalidatedException) {
+                "changed"
+            } catch (e: android.security.keystore.UserNotAuthenticatedException) {
+                "ok" // usable once the user authenticates: the key is intact
+            }
+        }
+    } catch (e: Exception) {
+        "missing"
+    }
+
+    private fun deleteBioKey(id: String) {
+        try {
+            keyStore().deleteEntry(keyAlias(id))
+        } catch (e: Exception) {
+        }
+    }
+
     // Switching launcher components while in front can restart the app on some phones; in the background it cannot be seen.
+    // True from Home / Recents until the app is back: only then may the launcher icon change.
+    private var leaving = false
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        leaving = true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        leaving = false
+    }
+
     override fun onStop() {
         super.onStop()
-        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null) ?: return
+        // Switching the icon ends this task, and with it any app opened from here: so only when the resident
+        // leaves the app (Home, Recents, Back out), never while a UPI app is open to answer a payment.
+        if ((!leaving && !isFinishing) || pending != null) return
+        leaving = false
+        // Nothing saved (new install, or storage cleared): the Infrasure icon.
+        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null) ?: LAUNCHER_BRANDS[0]
         val pkg = MainActivity::class.java.name.substringBeforeLast('.')
         // The wanted entry first, so there is never a moment without a launcher icon.
         for (b in LAUNCHER_BRANDS.sortedBy { it != want }) {
@@ -101,21 +196,11 @@ class MainActivity : FlutterActivity() {
         pending?.success(null) // an earlier payment that never reported back counts as not completed
         pending = result
         try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg), UPI_REQUEST)
+            upiLauncher.launch(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage(pkg))
         } catch (e: ActivityNotFoundException) {
             pending = null
             result.error("no_app", e.message, null)
         }
-    }
-
-    @Deprecated("Activity result API is not available on FlutterActivity")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != UPI_REQUEST) return
-        val r = pending ?: return
-        pending = null
-        r.success(responseOf(data))
     }
 
     /** The app's "response" extra; some apps send the fields as separate extras instead, so those are joined the same way. */
@@ -131,8 +216,6 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val UPI_REQUEST = 4251
-
         /** Activity-alias suffixes in the manifest; the first is the default. */
         private val LAUNCHER_BRANDS = listOf("Infrasure", "GreenMeadows", "Lakeview")
     }
