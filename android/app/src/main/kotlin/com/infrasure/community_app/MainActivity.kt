@@ -1,6 +1,9 @@
 package com.infrasure.community_app
 
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -17,6 +20,7 @@ import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -66,7 +70,8 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/launcher").setMethodCallHandler { call, result ->
+        launcher = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/launcher")
+        launcher!!.setMethodCallHandler { call, result ->
             if (call.method == "setRecentsColor") {
                 val color = (call.argument<Number>("color") ?: 0).toInt() or 0xFF000000.toInt() // the card must be opaque
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("recents", color).apply()
@@ -133,6 +138,28 @@ class MainActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         applyRecentsColor()
+        // Sent only by the system (protected broadcast).
+        ContextCompat.registerReceiver(this, systemDialogs, IntentFilter("android.intent.action.CLOSE_SYSTEM_DIALOGS"), ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(systemDialogs)
+        super.onDestroy()
+    }
+
+    // In Recents the app stays resumed and shows live (only its focus goes, as with the notification shade), so
+    // Recents opening, by button or gesture, is told apart by the system's "recentapps" broadcast.
+    private val systemDialogs = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val reason = intent.getStringExtra("reason")
+            if (reason == "recentapps" || reason == "homekey") launcher?.invokeMethod("away", true)
+        }
+    }
+
+    // Back from Recents without leaving: the focus returns, not onResume.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) launcher?.invokeMethod("away", false)
     }
 
     private fun applyRecentsColor() {
@@ -147,15 +174,20 @@ class MainActivity : FlutterFragmentActivity() {
         )
     }
 
-    // Before Android 13 the screenshot can't be turned off: while the app isn't in front it is secure, so Recents
-    // shows a blank card (screenshots inside the app still work).
+    private var launcher: MethodChannel? = null
+
+    // Paused (another app, Home; not the notification shade): the app covers itself in the brand's colour.
+    // Before Android 13 the screenshot can't be turned off, so meanwhile the window is secure: Recents shows a blank
+    // card (screenshots inside the app still work).
     override fun onPause() {
         super.onPause()
+        launcher?.invokeMethod("away", true)
         if (Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun onResume() {
         super.onResume()
+        launcher?.invokeMethod("away", false)
         if (Build.VERSION.SDK_INT < 33) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 

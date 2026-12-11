@@ -12,6 +12,11 @@ String launcherIconFor(ClientConfig? c) => switch (c?.clientId) {
       _ => 'Infrasure',
     };
 
+/// Android says when the app goes to Recents, another app or Home, and when it is back; not for the notification shade.
+void onAway(void Function(bool away) f) => const MethodChannel('infrasure/launcher').setMethodCallHandler((call) async {
+      if (call.method == 'away') f(call.arguments == true);
+    });
+
 /// The colour of the app's card in Recents (Android 13+), in place of its content.
 Future<void> setRecentsColor(Color c) async {
   try {

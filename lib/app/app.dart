@@ -49,6 +49,7 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
     _state.addListener(_offer);
     _brand.addListener(_recents);
     _recents();
+    onAway(_state.setAway);
     final work = _state.startup(); // starts now, behind the native splash
     // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
@@ -276,7 +277,7 @@ class _Cover extends StatelessWidget {
     return Stack(fit: StackFit.expand, children: [
       ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
       s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
-      // Away from the app: the brand's colour hides dues and details in Recents (painted before Android's snapshot).
+      // Paused: the brand's colour hides dues and details in Recents' live card.
       s.away ? ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
       // Over the status and navigation bars too, like the native splash it follows.
       SplashOverlay(on: s.splash),

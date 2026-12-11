@@ -552,11 +552,6 @@ void main() {
         }
       }
       expect([slow.locked, now.locked, off.locked], [false, true, false]);
-      // Covered for Recents only while away.
-      off.lifecycle(AppLifecycleState.hidden);
-      expect(off.away, isTrue);
-      off.lifecycle(AppLifecycleState.resumed);
-      expect(off.away, isFalse);
       // Only a trip through the background counts (a prompt or the shade over the app is just "inactive").
       now.locked = false;
       now.lifecycle(AppLifecycleState.inactive);
