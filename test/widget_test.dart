@@ -19,6 +19,7 @@ import 'package:community_app/theme/brand.dart';
 import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -458,6 +459,7 @@ void main() {
     tearDown(() {
       MockAuthRepository.deactivated.clear();
       MockAuthRepository.roles.clear();
+      MockAuthRepository.store = null;
     });
     AppState app(MemoryStore mem, _FakeBio bio, {ClientConfig? client, Session? session, bool bioOn = false, Duration? lockAfter}) => AppState(
           tenants: MockTenantRepository(delay: Duration.zero),
@@ -503,6 +505,7 @@ void main() {
       final before = r.session!.refreshToken;
       expect((r.locked, r.current), (true, 'home'));
       await r.unlock();
+      await pumpEventQueue(); // renewed in the background
       expect((r.locked, r.current, r.session!.refreshToken != before, mem.values['session.greenmeadows'] == r.session!.encode()), (false, 'home', true, true));
       expect(mem.values.values.any((v) => v.contains('green123')), isFalse); // the password is never kept
 
@@ -516,16 +519,31 @@ void main() {
       }
     });
 
-    test('a check not passed (after the prompt\'s own PIN / pattern) goes to the normal sign-in', () async {
+    test('a check not passed keeps the session behind the lock screen: try again or the phone PIN, never the password', () async {
       for (final (o, msg) in [(BioOutcome.cancelled, 'Not unlocked'), (BioOutcome.lockedOut, 'Too many tries'), (BioOutcome.lockedOutLong, 'locked'), (BioOutcome.unavailable, 'isn’t available')]) {
         final mem = MemoryStore(), bio = _FakeBio()..next.add(o);
-        await ClientStore(mem).saveUser(green, 'demo');
-        final s = app(mem, bio, client: green, session: demo(), bioOn: true);
+        final session = demo();
+        await ClientStore(mem).saveSession(green, session);
+        final s = app(mem, bio, client: green, session: session, bioOn: true);
         await s.unlock();
-        expect((s.locked, s.current, s.session, s.loginId.text, s.bioOn), (false, 'login', null, 'demo', true));
-        expect(s.loginErr, contains(msg));
+        expect((s.locked, s.current, s.session, s.bioOn, mem.values.containsKey('session.greenmeadows')), (true, 'home', session, true, true));
+        expect(s.lockMsg, contains(msg));
+        // The phone's PIN screen: a cancel there too keeps the lock screen; a confirmed PIN opens Home.
+        bio.next.add(BioOutcome.cancelled);
+        await s.unlock(pin: true);
+        expect((s.locked, bio.pins), (true, 1));
+        await s.unlock(pin: true);
+        await pumpEventQueue();
+        expect((s.locked, s.current, s.lockMsg, bio.pins, bio.asked), (false, 'home', null, 2, 1));
         s.dispose();
       }
+      // "Try again" with the fingerprint works the same.
+      final bio = _FakeBio()..next.add(BioOutcome.cancelled);
+      final s = app(MemoryStore(), bio, client: green, session: demo(), bioOn: true);
+      await s.unlock();
+      await s.unlock();
+      expect((s.locked, s.current, bio.asked), (false, 'home', 2));
+      s.dispose();
     });
 
     test('deactivated or role changed on the server: the fingerprint no longer signs in', () async {
@@ -534,6 +552,7 @@ void main() {
         final s = app(mem, bio, client: green, session: demo(), bioOn: true);
         change();
         await s.unlock();
+        await pumpEventQueue(); // the server's answer comes in the background
         expect((s.locked, s.current, s.session, bio.asked), (false, 'login', null, 1));
         expect(s.loginErr, contains('session has ended'));
         expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123')), MockAuthRepository.deactivated.isEmpty ? isNull : AuthError.invalid);
@@ -554,6 +573,51 @@ void main() {
       expect(await off.checkSession(), isTrue);
       expect(off.current, 'home');
       off.dispose();
+    });
+
+    test('offline, a timeout or a server error: the fingerprint opens Home with the saved session, checked again later', () async {
+      for (final error in [const AuthException(AuthError.network), TimeoutException('refresh'), StateError('500')]) {
+        final mem = MemoryStore(), auth = _OfflineAuth(error);
+        final session = demo();
+        await ClientStore(mem).saveSession(green, session);
+        final s = AppState(auth: auth, bio: _FakeBio(), client: green, session: session, bioOn: true, clients: ClientStore(mem), settingsRepo: MockClientSettingsRepository(delay: Duration.zero));
+        await s.unlock();
+        await pumpEventQueue();
+        expect((s.locked, s.current, s.session, mem.values['session.greenmeadows'], auth.tries), (false, 'home', session, session.encode(), 1));
+        s.dispose();
+      }
+    });
+
+    testWidgets('back online, the background retry renews the session', (tester) async {
+      final auth = _OfflineAuth();
+      final s = AppState(auth: auth, bio: _FakeBio(), client: green, session: demo(), clients: ClientStore(MemoryStore()), settingsRepo: MockClientSettingsRepository(delay: Duration.zero));
+      final before = s.session;
+      await s.checkSession();
+      auth.error = null;
+      await tester.pump(AppState.retryAfter);
+      await tester.pump();
+      expect((auth.tries, s.session != before, s.current), (2, true, 'home'));
+      s.dispose();
+    });
+
+    test('the demo server keeps its records over an app restart: a live session renews, a signed-out or deactivated one does not', () async {
+      final disk = MemoryStore();
+      await MockAuthRepository.restore(disk);
+      final server = MockAuthRepository(delay: Duration.zero);
+      final live = await server.login(green, 'demo', 'green123'), out = await server.login(green, 'demo', 'green123');
+      await server.logout(green, out);
+      Future<void> restart() async {
+        await MockAuthRepository.restore(MemoryStore()); // the app's memory is gone
+        await MockAuthRepository.restore(disk);
+      }
+
+      await restart();
+      final renewed = await MockAuthRepository(delay: Duration.zero).refresh(green, live);
+      await expectLater(MockAuthRepository(delay: Duration.zero).refresh(green, out), throwsA(isA<AuthException>()));
+      MockAuthRepository.deactivated.add('demo');
+      await MockAuthRepository.save();
+      await restart();
+      await expectLater(MockAuthRepository(delay: Duration.zero).refresh(green, renewed), throwsA(isA<AuthException>()));
     });
 
     test('no offer on a phone without biometrics', () async {
@@ -619,7 +683,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       for (final dark in [false, true]) {
         tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
-        final bio = _FakeBio();
+        final bio = _FakeBio()..next.add(BioOutcome.cancelled);
         final s = app(MemoryStore(), bio, client: green, session: demo(), bioOn: true);
         await tester.pumpWidget(CommunityApp(state: s));
         expect(bio.asked, 0); // not under the splash
@@ -628,6 +692,13 @@ void main() {
         await _frames(tester);
         expect(bio.asked, 1);
         expect(tester.takeException(), isNull, reason: 'lock ${dark ? 'dark' : 'light'}');
+        // Cancelled: still locked, with Try again and the phone PIN; the password only on its own link.
+        expect((s.locked, s.current), (true, 'home'));
+        expect(find.text('Try again'), findsOneWidget);
+        expect(find.textContaining(RegExp(r'^Use phone.PIN$')), findsOneWidget);
+        await tester.tap(find.text('Try again'));
+        await _frames(tester);
+        expect(bio.asked, 2);
         expect(s.locked, isFalse);
         expect(find.text('Unlock Infrasure'), findsNothing);
 
@@ -638,7 +709,7 @@ void main() {
         expect((s.bioOn, bio.keys.length), (false, 0));
         await tester.tap(find.text('Biometric login'));
         await _frames(tester);
-        expect((s.bioOn, bio.keys.join(), bio.asked), (true, 'greenmeadows', 2));
+        expect((s.bioOn, bio.keys.join(), bio.asked), (true, 'greenmeadows', 3));
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 3));
       }
@@ -822,6 +893,13 @@ class _FakeBio implements BiometricService {
     return next.isEmpty ? BioOutcome.success : next.removeAt(0);
   }
 
+  int pins = 0;
+  @override
+  Future<BioOutcome> devicePin(String reason) async {
+    pins++;
+    return next.isEmpty ? BioOutcome.success : next.removeAt(0);
+  }
+
   @override
   Future<void> createKey(String id) async => keys.add(id);
   @override
@@ -830,11 +908,18 @@ class _FakeBio implements BiometricService {
   Future<void> deleteKey(String id) async => keys.remove(id);
 }
 
-/// A server that cannot be reached.
+/// A server that cannot be reached (or fails with [error]); null [error]: back online.
 class _OfflineAuth extends MockAuthRepository {
-  _OfflineAuth() : super(delay: Duration.zero);
+  _OfflineAuth([this.error = const AuthException(AuthError.network)]) : super(delay: Duration.zero);
+  Object? error;
+  int tries = 0;
   @override
-  Future<Session> refresh(ClientConfig c, Session s) async => throw const AuthException(AuthError.network);
+  Future<Session> refresh(ClientConfig c, Session s) async {
+    tries++;
+    final e = error;
+    if (e != null) throw e;
+    return MockAuthRepository.sessionFor(c, 'demo');
+  }
 }
 
 /// A second of frames: a single long pump would only start the animations.

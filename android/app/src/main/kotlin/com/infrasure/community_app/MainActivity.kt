@@ -1,6 +1,7 @@
 package com.infrasure.community_app
 
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -45,6 +46,29 @@ class MainActivity : FlutterFragmentActivity() {
         r.success(responseOf(res.data))
     }
 
+    // "Use phone PIN": the system's own screen-lock check answers here.
+    private var pinPending: MethodChannel.Result? = null
+    private val pinLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val r = pinPending ?: return@registerForActivityResult
+        pinPending = null
+        r.success(res.resultCode == RESULT_OK)
+    }
+
+    /** True when the PIN / pattern / password was confirmed, false if not, null when the phone has no screen lock. */
+    @Suppress("DEPRECATION") // BiometricPrompt has no PIN-only mode before Android 11; this works on every version
+    private fun confirmPin(reason: String?, result: MethodChannel.Result) {
+        val i = getSystemService(KeyguardManager::class.java)?.createConfirmDeviceCredentialIntent(reason, null)
+        if (i == null) return result.success(null)
+        pinPending?.success(false)
+        pinPending = result
+        try {
+            pinLauncher.launch(i)
+        } catch (e: ActivityNotFoundException) {
+            pinPending = null
+            result.success(null)
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/upi").setMethodCallHandler { call, result ->
@@ -55,6 +79,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "infrasure/biokey").setMethodCallHandler { call, result ->
+            if (call.method == "pin") return@setMethodCallHandler confirmPin(call.argument<String>("reason"), result)
             val id = call.argument<String>("id")
             if (id == null) {
                 result.error("bad_request", "No society id", null)

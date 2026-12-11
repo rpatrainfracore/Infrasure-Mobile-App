@@ -26,6 +26,9 @@ abstract class BiometricService {
   /// Asks for a fingerprint or face (the phone's PIN / pattern is allowed as a fallback).
   Future<BioOutcome> authenticate(String reason);
 
+  /// The phone's own PIN / pattern / password screen, without the fingerprint. [BioOutcome.unavailable]: no screen lock.
+  Future<BioOutcome> devicePin(String reason);
+
   /// Remembers the phone's current fingerprints / faces for [id] (a society), to notice changes later.
   Future<void> createKey(String id);
 
@@ -67,6 +70,16 @@ class DeviceBiometrics implements BiometricService {
           BioOutcome.unavailable,
         _ => BioOutcome.cancelled,
       };
+    } catch (_) {
+      return BioOutcome.cancelled;
+    }
+  }
+
+  @override
+  Future<BioOutcome> devicePin(String reason) async {
+    try {
+      final ok = await _key.invokeMethod<bool>('pin', {'reason': reason});
+      return ok == null ? BioOutcome.unavailable : (ok ? BioOutcome.success : BioOutcome.cancelled);
     } catch (_) {
       return BioOutcome.cancelled;
     }

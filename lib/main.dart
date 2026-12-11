@@ -4,6 +4,7 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 
 import 'app/app.dart';
 import 'app/app_state.dart';
+import 'tenant/auth.dart';
 import 'tenant/store.dart';
 import 'theme/brand.dart';
 
@@ -16,6 +17,7 @@ Future<void> main() async {
   // Home when signed in, Login with only a society, else Register.
   final brand = await BrandController.load();
   final clients = ClientStore(const DeviceStore());
+  await MockAuthRepository.restore(const DeviceStore()); // the demo server's records survive a restart
   final (client, session, settings) = await clients.load();
   brand.brand = client?.brand ?? infrasure;
   var bioOn = false; // biometric unlock: with a session, the app opens behind the lock screen

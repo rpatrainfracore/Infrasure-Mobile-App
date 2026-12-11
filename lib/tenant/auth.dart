@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'client.dart';
+import 'store.dart';
 
 /// Tokens from a society's server. The session lasts while the refresh token does.
 class Session {
@@ -74,6 +77,36 @@ class MockAuthRepository implements AuthRepository {
   static final deactivated = <String>{}, _revoked = <String>{};
   static final roles = <String, String>{};
 
+  /// Where the demo server keeps those records (signed-out tokens, switched-off accounts, roles), so they outlive an
+  /// app restart as a real server's would. Null: memory only (tests that do not restart).
+  static SecureStore? store;
+  static const _storeKey = 'mockserver';
+
+  /// Loads the server's records from [s] and keeps saving them there.
+  static Future<void> restore(SecureStore s) async {
+    store = s;
+    _revoked.clear();
+    deactivated.clear();
+    roles.clear();
+    try {
+      final j = jsonDecode(await s.read(_storeKey) ?? '{}') as Map<String, Object?>;
+      _revoked.addAll([...?(j['revoked'] as List?)?.cast<String>()]);
+      deactivated.addAll([...?(j['deactivated'] as List?)?.cast<String>()]);
+      roles.addAll({...?(j['roles'] as Map?)?.cast<String, String>()});
+    } catch (e) {
+      debugPrint('Demo server records unreadable, starting empty: $e');
+    }
+  }
+
+  /// Saves the records; call after changing [deactivated] or [roles].
+  static Future<void> save() async {
+    try {
+      await store?.write(_storeKey, jsonEncode({'revoked': [..._revoked], 'deactivated': [...deactivated], 'roles': roles}));
+    } catch (e) {
+      debugPrint('Demo server records not saved: $e');
+    }
+  }
+
   /// The last server URL called, so tests can see each society goes to its own server.
   String? lastUrl;
 
@@ -85,9 +118,11 @@ class MockAuthRepository implements AuthRepository {
 
   /// What the demo server issues to [who]: the refresh token names the account and its role at sign-in.
   static Session sessionFor(ClientConfig c, String who) {
-    final t = DateTime.now().microsecondsSinceEpoch;
+    final t = '${DateTime.now().microsecondsSinceEpoch}${_issued++}'; // unique even within one clock tick
     return Session(accessToken: 'demo-access-${c.clientId}-$who-$t', refreshToken: 'demo-refresh-${c.clientId}-$who-${roles[who] ?? 'resident'}-$t', expiresAt: DateTime.now().add(const Duration(days: 30)));
   }
+
+  static var _issued = 0;
 
   Session _session(ClientConfig c, String who) => sessionFor(c, who);
 
@@ -136,6 +171,7 @@ class MockAuthRepository implements AuthRepository {
   @override
   Future<void> logout(ClientConfig c, Session s) async {
     _revoked.add(s.refreshToken);
+    await save();
     await _call(c, '/auth/logout');
   }
 }

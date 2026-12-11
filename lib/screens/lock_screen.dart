@@ -57,8 +57,14 @@ class LockScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   Semantics(
                     liveRegion: true,
-                    child: Text(noOrphan('Use your fingerprint, face or screen lock'), textAlign: TextAlign.center, style: Txt.sub(c.sub, w: w600)),
+                    child: Text(noOrphan(s.lockMsg ?? 'Use your fingerprint, face or screen lock'), textAlign: TextAlign.center, style: Txt.sub(s.lockMsg == null ? c.sub : c.danger, w: w600)),
                   ),
+                  // A cancel or a miss keeps the session: try again, or the phone's PIN; the password only if asked for.
+                  if (s.lockMsg != null) ...[
+                    const SizedBox(height: 22),
+                    PrimaryBtn('Try again', onTap: s.unlock),
+                    LinkBtn(bold: 'Use phone PIN', top: 16, onTap: () => s.unlock(pin: true)),
+                  ],
                   const Spacer(flex: 3),
                   LinkBtn(bold: 'Use password instead', onTap: () => s.usePassword()),
                   const SizedBox(height: 8),

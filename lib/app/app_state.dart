@@ -51,6 +51,13 @@ class AppState extends ChangeNotifier {
   /// The lock screen is up: the session is kept, the app hidden until a fingerprint / face (or the password).
   bool locked;
 
+  /// Why the last check on the lock screen did not unlock (it then offers "Try again" and "Use phone PIN"); null before one fails.
+  String? lockMsg;
+
+  /// Offline or no answer from the server: the session is checked again after this long.
+  static const retryAfter = Duration(minutes: 1);
+  Timer? _retry;
+
   /// Set after a first sign-in when the phone can do biometrics and the resident was never asked; the app shows the offer.
   bool bioOffer = false;
 
@@ -296,29 +303,37 @@ class AppState extends ChangeNotifier {
   }
 
   /// Asks the society's server whether the saved session still stands, and renews it, so a resident who opens the app
-  /// daily never meets an expired session. Deactivated, role changed or signed out on the server: sign in again.
-  /// Offline: carry on with what is saved. False when the session ended.
+  /// daily never meets an expired session. Only the server refusing it (deactivated, role changed, signed out, token
+  /// invalid) asks for the password again; offline, a timeout or a server error keeps the saved session and tries again
+  /// after [retryAfter]. False when the session ended.
   Future<bool> checkSession() async {
     final c = client, s = session;
     if (c == null || s == null) return true;
+    _retry?.cancel();
     try {
       final fresh = await auth.refresh(c, s);
       if (client != c || session != s) return true; // left or signed in again meanwhile
       session = fresh;
       await _keep(clients.saveSession(c, fresh));
       return true;
-    } on AuthException catch (e) {
-      if (e.error != AuthError.sessionEnded || client != c || session != s) return true;
-      await usePassword(message: e.error.message);
-      return false;
     } catch (e) {
-      return true; // no network: the session is checked next time
+      if (client != c || session != s) return true;
+      if (e is AuthException && e.error == AuthError.sessionEnded) {
+        await usePassword(message: e.error.message);
+        return false;
+      }
+      debugPrint('Session not checked, trying again later: $e');
+      _retry = Timer(retryAfter, () => checkSession().ignore());
+      return true;
     }
   }
 
-  /// The lock screen's check: fingerprint / face, or the phone's PIN / pattern in the same prompt. Not passed: the
-  /// normal sign-in. A changed set of fingerprints / faces turns the feature off and asks for the password.
-  Future<void> unlock() async {
+  /// The lock screen's check: fingerprint / face (the prompt also offers the phone's PIN / pattern), or with [pin] the
+  /// phone's PIN / pattern screen alone. Passed: Home at once, the session checked with the server in the background.
+  /// Not passed: the lock screen stays, with "Try again" and "Use phone PIN"; only "Use password instead" signs out.
+  /// A changed set of fingerprints / faces turns the feature off and asks for the password (someone else's finger
+  /// may have been added).
+  Future<void> unlock({bool pin = false}) async {
     final c = client;
     if (!locked || _unlocking || c == null) return;
     _unlocking = true;
@@ -328,18 +343,23 @@ class AppState extends ChangeNotifier {
         await usePassword(message: 'Fingerprints or face changed on this phone. Sign in with your password, then turn biometric unlock on again in Settings.');
         return;
       }
-      final r = await bio.authenticate('Sign in to Infrasure');
+      final r = pin ? await bio.devicePin('Sign in to Infrasure') : await bio.authenticate('Sign in to Infrasure');
+      if (!locked || client != c) return; // "Use password instead" meanwhile
       if (r != BioOutcome.success) {
-        return await usePassword(message: switch (r) {
-          BioOutcome.lockedOut => 'Too many tries. Sign in with your password.',
-          BioOutcome.lockedOutLong => 'Biometrics are locked. Sign in with your password.',
-          BioOutcome.unavailable => 'Biometric login isn’t available on this phone right now. Sign in with your password.',
-          _ => 'Not unlocked. Sign in with your password.',
-        });
+        lockMsg = switch (r) {
+          BioOutcome.lockedOut => 'Too many tries. Use your phone PIN, or wait a moment and try again.',
+          BioOutcome.lockedOutLong => 'Fingerprint and face are locked for now. Use your phone PIN.',
+          BioOutcome.unavailable when pin => 'This phone has no screen lock. Try your fingerprint or face again.',
+          BioOutcome.unavailable => 'Fingerprint or face isn’t available right now. Use your phone PIN.',
+          _ => 'Not unlocked. Try again, or use your phone PIN.',
+        };
+        notifyListeners();
+        return;
       }
-      if (!await checkSession()) return; // ended on the server: the login screen is up
       locked = false;
+      lockMsg = null;
       notifyListeners();
+      checkSession().ignore(); // a slow or offline server never holds up Home
     } finally {
       _unlocking = false;
     }
@@ -349,6 +369,7 @@ class AppState extends ChangeNotifier {
   Future<void> usePassword({String? message}) async {
     final c = client, s = session;
     locked = false;
+    lockMsg = null;
     session = null;
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
@@ -380,6 +401,7 @@ class AppState extends ChangeNotifier {
       _bgAt = null;
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
+        lockMsg = null;
         notifyListeners();
         later(300, unlock);
       }
@@ -393,6 +415,7 @@ class AppState extends ChangeNotifier {
     session = null;
     bioOn = false;
     locked = false;
+    lockMsg = null;
     settings = null;
     paid = false;
     payPending = false;
@@ -486,6 +509,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _retry?.cancel();
     for (final t in _timers) {
       t.cancel();
     }
