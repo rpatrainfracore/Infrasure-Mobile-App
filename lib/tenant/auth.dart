@@ -27,6 +27,9 @@ class Session {
 enum AuthError {
   invalid('Incorrect username or password'),
   invalidOtp('Incorrect username or OTP'),
+
+  /// The server no longer accepts the saved session: signed out, deactivated or role changed.
+  sessionEnded('Your session has ended. Sign in again.'),
   network('Check your internet and try again');
 
   const AuthError(this.message);
@@ -47,6 +50,10 @@ abstract class AuthRepository {
   Future<Session> verifyOtp(ClientConfig c, String username, String code);
   Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword);
   Future<Session> sso(ClientConfig c, AuthMethod provider);
+
+  /// A renewed session for [s] (a fresh lifetime each time), from its refresh token. Throws [AuthError.sessionEnded]
+  /// when the server refuses it.
+  Future<Session> refresh(ClientConfig c, Session s);
   Future<void> logout(ClientConfig c, Session s);
 }
 
@@ -62,6 +69,11 @@ class MockAuthRepository implements AuthRepository {
     'lakeview': {'demo': 'lake123'},
   };
 
+  /// Server-side changes that end sessions: accounts switched off, and each account's role (default 'resident').
+  /// Tests change these as an admin would.
+  static final deactivated = <String>{}, _revoked = <String>{};
+  static final roles = <String, String>{};
+
   /// The last server URL called, so tests can see each society goes to its own server.
   String? lastUrl;
 
@@ -71,17 +83,20 @@ class MockAuthRepository implements AuthRepository {
     await Future<void>.delayed(delay);
   }
 
-  Session _session(ClientConfig c, String who) {
+  /// What the demo server issues to [who]: the refresh token names the account and its role at sign-in.
+  static Session sessionFor(ClientConfig c, String who) {
     final t = DateTime.now().microsecondsSinceEpoch;
-    return Session(accessToken: 'demo-access-${c.clientId}-$who-$t', refreshToken: 'demo-refresh-${c.clientId}-$t', expiresAt: DateTime.now().add(const Duration(days: 30)));
+    return Session(accessToken: 'demo-access-${c.clientId}-$who-$t', refreshToken: 'demo-refresh-${c.clientId}-$who-${roles[who] ?? 'resident'}-$t', expiresAt: DateTime.now().add(const Duration(days: 30)));
   }
 
-  bool _known(ClientConfig c, String u) => users[c.clientId]?.containsKey(u) ?? false;
+  Session _session(ClientConfig c, String who) => sessionFor(c, who);
+
+  bool _known(ClientConfig c, String u) => (users[c.clientId]?.containsKey(u) ?? false) && !deactivated.contains(u);
 
   @override
   Future<Session> login(ClientConfig c, String username, String password) async {
     await _call(c, '/auth/login');
-    if (users[c.clientId]?[username] != password) throw const AuthException(AuthError.invalid);
+    if (!_known(c, username) || users[c.clientId]?[username] != password) throw const AuthException(AuthError.invalid);
     return _session(c, username);
   }
 
@@ -110,5 +125,17 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> logout(ClientConfig c, Session s) => _call(c, '/auth/logout');
+  Future<Session> refresh(ClientConfig c, Session s) async {
+    await _call(c, '/auth/refresh');
+    final p = s.refreshToken.split('-'); // demo, refresh, client, who, role, time
+    final ok = p.length == 6 && p[2] == c.clientId && !_revoked.contains(s.refreshToken) && !deactivated.contains(p[3]) && p[4] == (roles[p[3]] ?? 'resident');
+    if (!ok) throw const AuthException(AuthError.sessionEnded);
+    return _session(c, p[3]);
+  }
+
+  @override
+  Future<void> logout(ClientConfig c, Session s) async {
+    _revoked.add(s.refreshToken);
+    await _call(c, '/auth/logout');
+  }
 }

@@ -24,7 +24,6 @@ class LockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = state, c = context.tokens;
-    final msg = s.lockMsg ?? (s.lockTried ? 'Didn’t unlock. Try again.' : 'Use your fingerprint or face');
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: Colors.transparent,
@@ -58,11 +57,10 @@ class LockScreen extends StatelessWidget {
                   const SizedBox(height: 18),
                   Semantics(
                     liveRegion: true,
-                    child: Text(noOrphan(msg), textAlign: TextAlign.center, style: Txt.sub(s.lockMsg != null ? c.danger : c.sub, w: w600)),
+                    child: Text(noOrphan('Use your fingerprint, face or screen lock'), textAlign: TextAlign.center, style: Txt.sub(c.sub, w: w600)),
                   ),
                   const Spacer(flex: 3),
-                  if (s.lockTried) PrimaryBtn('Try again', onTap: s.unlock),
-                  LinkBtn(bold: 'Use password instead', top: s.lockTried ? 18 : 0, onTap: () => s.usePassword()),
+                  LinkBtn(bold: 'Use password instead', onTap: () => s.usePassword()),
                   const SizedBox(height: 8),
                 ]),
               ),
@@ -74,7 +72,7 @@ class LockScreen extends StatelessWidget {
   }
 }
 
-/// After the first sign-in: "Unlock faster with fingerprint or face?". Closing it any way but Enable means no
+/// After the first sign-in: "Enable fingerprint / Face unlock?". Closing it any way but Enable means no
 /// (Settings can turn it on later).
 Future<void> showBioOffer(BuildContext context, AppState s) async {
   final c = s.client;
@@ -98,7 +96,7 @@ class _BioOfferSheetState extends State<BioOfferSheet> {
     final ok = await widget.state.enableBio();
     if (!mounted) return;
     if (ok) {
-      widget.state.toast('Biometric unlock is on');
+      widget.state.toast('Biometric login is on');
       return Navigator.pop(context);
     }
     setState(() {
@@ -115,7 +113,7 @@ class _BioOfferSheetState extends State<BioOfferSheet> {
         padding: EdgeInsets.only(bottom: 18),
         child: Row(children: [Ico('finger', size: 52), SizedBox(width: 10), Ico('face', size: 52)]),
       ),
-      const SheetHead('Unlock faster with fingerprint or face?', 'Open the app without typing your password. You can change this in Settings.'),
+      const SheetHead('Enable fingerprint / Face unlock?', 'Next time, sign in with your fingerprint, face or screen lock instead of a password or OTP. You can change this in Settings.'),
       if (_failed)
         Padding(
           padding: const EdgeInsets.only(bottom: 14),

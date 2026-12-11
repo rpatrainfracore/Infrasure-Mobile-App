@@ -43,9 +43,9 @@ class SettingsScreen extends StatelessWidget {
     Future<void> bio() async {
       if (s.bioOn) {
         await s.disableBio();
-        return s.toast('Biometric unlock is off');
+        return s.toast('Biometric login is off');
       }
-      s.toast(await s.enableBio() ? 'Biometric unlock is on' : 'Biometric unlock not turned on');
+      s.toast(await s.enableBio() ? 'Biometric login is on' : 'Biometric login not turned on');
     }
 
     return MainPage(id: 'settings', children: [
@@ -62,11 +62,11 @@ class SettingsScreen extends StatelessWidget {
         if (s.bioAvailable || s.bioOn)
           Semantics(
             toggled: s.bioOn,
-            child: item('finger', 'Biometric unlock', sub: 'Fingerprint or face', trailing: GlassSwitch(on: s.bioOn), onTap: bio),
+            child: item('finger', 'Biometric login', sub: 'Fingerprint, face or screen lock', trailing: GlassSwitch(on: s.bioOn), onTap: bio),
           ),
         item('key', 'Change password', chev: true, last: true, onTap: soon),
       ]),
-      group([item('out', 'Sign out', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
+      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
     ]);
   }
 }
