@@ -26,7 +26,7 @@ bool _phone(String v) => RegExp(r'^\d{10}$').hasMatch(v.replaceAll(RegExp(r'[\s-
 /// Items: String = `.sec`, Fld = field, (Fld, Fld) = `.row2`, #chips = needs chips.
 final List<Object> form = [
   'Society details',
-  const Fld('cName', 'Society name', ic: 'bld', ph: 'e.g. Skyline Heights', req: true),
+  const Fld('cName', 'Society name', ic: 'bld', ph: 'As registered', req: true),
   const Fld('cType', 'Society type', t: 'select', ic: 'bld', req: true, o: ['Apartments', 'Gated villas', 'Row houses', 'Township', 'Commercial complex', 'Mixed use']),
   const Fld('cSoc', 'Registration number', opt: true, ic: 'hash', ph: 'If already registered'),
   Fld('cUnits', 'Number of flats or units', t: 'number', ic: 'users', ph: 'e.g. 120', req: true, chk: (v) => (double.tryParse(v) ?? 0) > 0 ? null : 'Enter how many flats or units there are.'),

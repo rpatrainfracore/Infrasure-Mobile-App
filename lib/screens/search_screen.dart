@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -10,12 +11,12 @@ import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 
 /// `ITEMS`: name, type, icon, favourite, go.
-const searchItems = [
+final searchItems = [
   ('Maintenance', 'Bills & receipts', 'tool', true, 'maintenance'),
   ('Visitors', 'Pre-approve guests', 'users', true, null),
   ('Meetings', 'AGM & notices', 'cal', false, null),
   ('Helpdesk', 'Raise a request', 'chat', false, null),
-  ('Rohan Rao', 'Household · Spouse', 'user', false, null),
+  for (final (name, relation) in DemoResidentData.household) (name, 'Household · $relation', 'user', false, null),
 ];
 
 /// `#search` — segmented filter + live search.

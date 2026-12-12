@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
 import '../payments/upi.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
@@ -12,7 +13,7 @@ import '../widgets/controls.dart';
 import '../widgets/overlays.dart';
 import '../widgets/sheet.dart';
 
-const _amount = 4250.0, _note = 'Maintenance – October';
+const _amount = DemoResidentData.dueAmount, _note = DemoResidentData.payNote;
 
 /// Opens the UPI sheet for October's dues.
 Future<void> showUpiSheet(BuildContext context, AppState s) => showGlassSheet(context, (_) => UpiSheet(state: s));
@@ -37,7 +38,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
   int _attempt = 0; // an older attempt's late answer is ignored
   Timer? _giveUp;
 
-  String get _society => widget.state.client?.name ?? 'Society';
+  String get _society => widget.state.clientName; // the UPI receiver name unless the resident types one
 
   @override
   void initState() {
@@ -120,7 +121,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
   }
 
   List<Widget> _details(AppTokens c) => [
-        const SheetHead('Pay with UPI', 'Your UPI app will ask for your PIN.'),
+        SheetHead('Pay with UPI', 'Paying $_society. Your UPI app will ask for your PIN.'),
         const FieldLabel('Pay to (UPI ID)'),
         GlassField(
           controller: _pa,
@@ -137,7 +138,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
         ErrMsg(_paErr ?? '', show: _paErr != null),
         const FieldLabel('Receiver name', optional: true),
         GlassField(controller: _pn, icon: 'user', hint: _society, onSubmit: _next),
-        const SheetFact('Amount', '₹4,250'),
+        const SheetFact('Amount', DemoResidentData.due),
         const SheetFact('Note', _note),
         const SizedBox(height: 6),
         PrimaryBtn('Choose UPI app', onTap: _next),
@@ -146,7 +147,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
   List<Widget> _chooser(AppTokens c) {
     final apps = _apps;
     return [
-      SheetHead('Choose UPI app', 'Pay ₹4,250 to ${_pa.text.trim()}'),
+      SheetHead('Choose UPI app', 'Pay ${DemoResidentData.due} to ${_pa.text.trim()}'),
       if (apps == null)
         const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Ring(size: 34)))
       else if (apps.isEmpty)

@@ -8,6 +8,7 @@ import '../core/icons.dart';
 import '../core/styles.dart';
 import '../payments/card.dart';
 import '../payments/gateway.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
@@ -17,7 +18,7 @@ import '../widgets/overlays.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 
-const _amount = 4250.0, _note = 'Maintenance – October';
+const _amount = DemoResidentData.dueAmount, _note = DemoResidentData.payNote;
 
 Future<void> showCardSheet(BuildContext context, AppState s) => showGlassSheet(context, (_) => CardSheet(state: s));
 Future<void> showBankSheet(BuildContext context, AppState s) => showGlassSheet(context, (_) => BankSheet(state: s));
@@ -157,7 +158,7 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
   List<Widget> _form() {
     final err = _expErr;
     return [
-      SheetHead('Pay by card', 'Visa, Mastercard, RuPay or Amex.', tag: app.gateway.testMode ? const TestModeTag() : null),
+      SheetHead('Pay by card', 'Paying ${app.clientName}. Visa, Mastercard, RuPay or Amex.', tag: app.gateway.testMode ? const TestModeTag() : null),
       const FieldLabel('Card number'),
       GlassField(
         controller: _num,
@@ -220,15 +221,15 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
         ),
       ]),
       ErrMsg(err ?? '', show: err != null),
-      const SheetFact('Amount', '₹4,250'),
+      const SheetFact('Amount', DemoResidentData.due),
       if (app.gateway.testMode) const _Hint('Test cards: 4111 1111 1111 1111 succeeds, 4000 0000 0000 0002 is declined. Any future expiry and CVV.'),
-      PrimaryBtn('Pay ₹4,250', onTap: _pay),
+      PrimaryBtn('Pay ${DemoResidentData.due}', onTap: _pay),
     ];
   }
 
   /// The bank's 3-D Secure page, simulated in test mode.
   List<Widget> _otpPage() => [
-        SheetHead('Verifying with your bank', '$_via · ₹4,250', tag: app.gateway.testMode ? const TestModeTag() : null),
+        SheetHead('Verifying with your bank', '$_via · ${DemoResidentData.due}', tag: app.gateway.testMode ? const TestModeTag() : null),
         SheetMessage('shield', 'Enter the OTP your bank sent to your phone.', sub: app.gateway.testMode ? 'Test mode: any 6 digits work.' : null),
         const FieldLabel('One-time password'),
         GlassField(
@@ -340,7 +341,7 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
           ),
         );
     return [
-      SheetHead('Pay by net banking', 'Choose your bank.', tag: app.gateway.testMode ? const TestModeTag() : null),
+      SheetHead('Pay by net banking', 'Paying ${app.clientName}. Choose your bank.', tag: app.gateway.testMode ? const TestModeTag() : null),
       GlassField(controller: _q, icon: 'search', hint: 'Search banks', mb: 16, onChanged: (_) => setState(() {})),
       if (q.isEmpty)
         for (var row = 0; row < popular.length; row += 4)
@@ -367,8 +368,8 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
   /// The bank's page, simulated in test mode: approve or fail on purpose.
   List<Widget> _page() => [
         SheetHead(_bank?.name ?? 'Your bank', app.gateway.testMode ? 'Simulated bank page: no real money moves.' : 'Approve the payment.', tag: app.gateway.testMode ? const TestModeTag() : null),
-        SheetFact('Pay to', app.client?.name ?? 'Your society'),
-        const SheetFact('Amount', '₹4,250'),
+        SheetFact('Pay to', app.clientName),
+        const SheetFact('Amount', DemoResidentData.due),
         const SheetFact('Note', _note),
         const SizedBox(height: 6),
         PrimaryBtn('Success', onTap: () => _answer(true)),

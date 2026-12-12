@@ -10,6 +10,7 @@ import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/core/network/erp_api_client.dart';
 import 'package:community_app/tenant/launcher_icon.dart';
 import 'package:community_app/tenant/logo_cache.dart';
+import 'package:community_app/widgets/bits.dart';
 import 'package:community_app/widgets/controls.dart';
 import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
@@ -22,6 +23,8 @@ import 'package:community_app/theme/brand.dart';
 import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 
+import 'demo_societies.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -31,11 +34,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 String? check(String id, String v) => allFields.firstWhere((f) => f.id == id).chk!(v);
 
 void main() {
   setUpAll(() async {
+    installDemoServers();
     // The real font: the test font's square glyphs would measure every text wrong.
     final font = FontLoader('Plus Jakarta Sans');
     for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -250,7 +255,7 @@ void main() {
     }
 
     test('found, not found, inactive', () async {
-      final r = MockTenantRepository(delay: Duration.zero);
+      final r = MockTenantRepository(delay: Duration.zero, clients: demoClients);
       expect((await connectClient(r, '51375')).name, 'Green Meadows Society');
       expect(await err(r, '99999'), TenantError.notFound);
       expect(await err(r, '39127'), TenantError.inactive);
@@ -447,7 +452,7 @@ void main() {
   });
 
   group('client-wise sign in', () {
-    final skyline = MockTenantRepository.demoClients[0], green = MockTenantRepository.demoClients[1];
+    final skyline = demoClients[0], green = demoClients[1];
 
     test('usernames belong to their own society and calls go to its server', () async {
       final a = MockAuthRepository(delay: Duration.zero);
@@ -461,7 +466,7 @@ void main() {
     test('connect, sign in, then change society forgets the tokens and goes back to Infrasure', () async {
       final mem = MemoryStore();
       final s = AppState(
-        tenants: MockTenantRepository(delay: Duration.zero),
+        tenants: MockTenantRepository(delay: Duration.zero, clients: demoClients),
         settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
         auth: MockAuthRepository(delay: Duration.zero),
         clients: ClientStore(mem),
@@ -512,7 +517,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 1.3;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearAllTestValues);
-      final skyline = MockTenantRepository.demoClients[0];
+      final skyline = demoClients[0];
       for (final dark in [false, true]) {
         tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
         final s = AppState(
@@ -683,7 +688,7 @@ void main() {
   });
 
   group('biometric unlock', () {
-    final green = MockTenantRepository.demoClients[1];
+    final green = demoClients[1];
     Session demo() => MockAuthRepository.sessionFor(green, 'demo');
     tearDown(() {
       MockAuthRepository.deactivated.clear();
@@ -691,7 +696,7 @@ void main() {
       MockAuthRepository.store = null;
     });
     AppState app(MemoryStore mem, _FakeBio bio, {ClientConfig? client, Session? session, bool bioOn = false, Duration? lockAfter}) => AppState(
-          tenants: MockTenantRepository(delay: Duration.zero),
+          tenants: MockTenantRepository(delay: Duration.zero, clients: demoClients),
           settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
           auth: MockAuthRepository(delay: Duration.zero),
           clients: ClientStore(mem),
@@ -1063,6 +1068,68 @@ void main() {
       expect(s.brand.brand.logoKey, infrasure.logoAsset);
       s.dispose();
     });
+  });
+
+  test('no society is named in lib/: names come only from the ERP; resident demo data only in DemoResidentData', () {
+    final files = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'));
+    for (final f in files) {
+      final src = f.readAsStringSync();
+      for (final society in ['Skyline', 'Green Meadows', 'Lakeview', 'Sunrise', 'Dhruvi', 'Infracore Technologies', '48210', '51375', '60482', '39127']) {
+        expect(src.contains(society), isFalse, reason: '${f.path} names "$society"');
+      }
+      if (f.path.replaceAll('\\', '/').endsWith('tenant/demo_resident.dart')) continue;
+      for (final demo in ['Aditi', 'B-1204', 'Rohan', 'Amit Sharma', '4,250', '4250']) {
+        expect(src.contains(demo), isFalse, reason: '${f.path} has resident demo data "$demo" outside DemoResidentData');
+      }
+    }
+  });
+
+  testWidgets('every screen wears the ERP society\'s name and logo; leaving turns it all back to Infrasure', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    const erp = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com');
+    // Infrasure's logo colours already read, as on a phone: a test's clock never finishes reading an image.
+    SharedPreferences.setMockInitialValues({'brand.seeds2.${infrasure.logoAsset}': '${defaultPrimary.toARGB32()},${defaultAccent.toARGB32()}', 'brand.solid2.${infrasure.logoAsset}': false});
+    final brand = await BrandController.load();
+    final s = AppState(
+      tenants: MockTenantRepository(delay: Duration.zero, clients: const [erp]),
+      settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
+      bio: _FakeBio(has: false),
+      logos: LogoCache(dir: () async => throw const FileSystemException('no files in this test'), download: (_) async => Uint8List(0)),
+      brand: brand..brand = erp.brand, // as main loads a saved society
+      client: erp,
+    );
+    await tester.pumpWidget(CommunityApp(state: s));
+    s
+      ..endSplash()
+      ..show('home');
+    await _frames(tester);
+    String shown() => tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText() ?? '').join('\n').replaceAll('\u00A0', ' ');
+
+    for (final id in ['home', 'search', 'notifications', 'profile', 'settings', 'maintenance']) {
+      s.show(id);
+      await _frames(tester);
+      for (final other in ['Infrasure', 'Skyline', 'Green Meadows', 'Lakeview', 'Sunrise']) {
+        expect(shown().contains(other), isFalse, reason: '$id shows "$other"');
+      }
+      if (id != 'search' && id != 'maintenance') {
+        expect(shown(), contains('Zephyr Court Residents'), reason: id);
+      }
+      if (['home', 'profile', 'settings'].contains(id)) expect(find.byType(BrandLogo), findsWidgets, reason: id);
+    }
+    expect(s.brand.brand.name, 'Zephyr Court Residents'); // the theme and logo follow this society
+
+    s.recordPayment(via: 'UPI', ref: 'INF1');
+    await _frames(tester);
+    expect(find.text('Paid to Zephyr Court Residents'), findsOneWidget); // the receipt
+
+    await s.leave();
+    await _frames(tester);
+    await tester.pump(const Duration(seconds: 2)); // the toast's timer
+    expect((s.current, s.clientName, s.brand.brand.name), ('register', 'Infrasure', 'Infrasure'));
+    expect(s.toastOn, isFalse); // the faded toast keeps its last text, unseen
+    expect(shown().split('\n').where((l) => l.contains('Zephyr') && l != s.toastMsg), isEmpty);
   });
 
   Future<void> sheetHarness(WidgetTester tester, Widget sheet) async {

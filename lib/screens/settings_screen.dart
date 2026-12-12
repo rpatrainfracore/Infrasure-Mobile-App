@@ -50,7 +50,15 @@ class SettingsScreen extends StatelessWidget {
 
     return MainPage(id: 'settings', children: [
       const PageHead('Settings', 'Account, data and security'),
-      const Eyebrow('Account and data', top: 0),
+      // The society this app is signed in to: its own logo and name, from the ERP.
+      const Eyebrow('Society', top: 0),
+      group([
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: ItemRow(leading: const Orb(size: 40, child: BrandLogo(height: 24, width: 24)), title: ClientScope.nameOf(context), sub: 'Your society'),
+        ),
+      ]),
+      const Eyebrow('Account and data', top: 12),
       group([
         item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: soon),
         item('sync', 'Sync now', sub: s.synced, onTap: sync),

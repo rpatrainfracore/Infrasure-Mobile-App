@@ -8,6 +8,7 @@ import '../payments/upi.dart';
 import '../tenant/auth.dart';
 import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
+import '../tenant/demo_resident.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
@@ -86,6 +87,9 @@ class AppState extends ChangeNotifier {
   /// The connected society and the signed-in session with it.
   ClientConfig? client;
   Session? session;
+
+  /// The connected society's name from the ERP, wherever the app says who it is; Infrasure's with none.
+  String get clientName => client?.name ?? infrasure.name;
 
   /// The connected society's settings (sign-in methods and more), cached and refreshed at startup.
   ClientSettings? settings;
@@ -407,7 +411,7 @@ class AppState extends ChangeNotifier {
         await usePassword(message: 'Fingerprints or face changed on this phone. Sign in with your password, then turn biometric unlock on again in Settings.');
         return;
       }
-      final r = pin ? await bio.devicePin('Sign in to Infrasure') : await bio.authenticate('Sign in to Infrasure');
+      final r = pin ? await bio.devicePin('Sign in to ${c.name}') : await bio.authenticate('Sign in to ${c.name}');
       if (!locked || client != c) return; // "Use password instead" meanwhile
       if (r != BioOutcome.success) {
         lockMsg = switch (r) {
@@ -555,7 +559,7 @@ class AppState extends ChangeNotifier {
     payPending = pending;
     paid = !pending;
     notifyListeners();
-    toast(paid ? '₹4,250 paid via $via' : 'Payment pending — we’ll update once confirmed');
+    toast(paid ? '${DemoResidentData.due} paid to $clientName via $via' : 'Payment pending — we’ll update once confirmed');
   }
 
   void readNotification(int i) {
@@ -660,6 +664,14 @@ class OtpFlow extends ChangeNotifier {
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+/// The connected society for every screen, all from the ERP's ClientConfig: its name here; its logo ([BrandLogo]) and
+/// colours (`context.tokens`) through [BrandScope], from the same config. With none, Infrasure's. Screens never name a
+/// society themselves.
+abstract final class ClientScope {
+  static ClientConfig? of(BuildContext context) => AppScope.of(context).client;
+  static String nameOf(BuildContext context) => AppScope.of(context).clientName;
 }
 
 /// `mask()` from the HTML: "ab***@mail.com" or a generic phrase.

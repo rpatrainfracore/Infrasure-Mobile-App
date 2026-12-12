@@ -41,7 +41,8 @@ import javax.crypto.SecretKey
 
 /**
  * UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks.
- * Launcher: always Infrasure; old per-society activity-aliases are switched off (see resetLauncher).
+ * Launcher: always Infrasure; old per-society activity-aliases are switched off (see resetLauncher). A client's own
+ * launcher icon comes only from a white-label build (its own app ID and icon), never by switching icons in this APK.
  * Biometric unlock (local_auth) needs a FragmentActivity; a keystore key per society notices new fingerprints / faces.
  */
 class MainActivity : FlutterFragmentActivity() {

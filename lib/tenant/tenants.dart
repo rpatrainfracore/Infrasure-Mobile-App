@@ -50,38 +50,12 @@ Future<ClientConfig> connectClient(TenantRepository repo, String regNo) async {
   return c;
 }
 
-/// Demo directory with a real network's delay, for tests (the app uses [HttpTenantRepository]). No logos: a society's
-/// look comes only from its ERP logo.
+/// A directory in memory with a real network's delay, for tests (the app uses [HttpTenantRepository]). It holds no
+/// societies of its own: tests pass theirs.
 class MockTenantRepository implements TenantRepository {
-  MockTenantRepository({this.delay = const Duration(milliseconds: 800), List<ClientConfig>? clients}) : clients = clients ?? demoClients;
+  MockTenantRepository({this.delay = const Duration(milliseconds: 800), this.clients = const []});
   final Duration delay;
   final List<ClientConfig> clients;
-
-  static const demoClients = [
-    ClientConfig(clientId: 'skyline', regNo: '48210', name: 'Skyline Heights', baseUrl: 'https://skyline.infracore-tech.com', area: 'Satellite, Ahmedabad'),
-    ClientConfig(
-      clientId: 'greenmeadows',
-      regNo: '51375',
-      name: 'Green Meadows Society',
-      baseUrl: 'https://greenmeadows.infracore-tech.com',
-      area: 'Bopal, Ahmedabad',
-    ),
-    ClientConfig(
-      clientId: 'lakeview',
-      regNo: '60482',
-      name: 'Lakeview Residency',
-      baseUrl: 'https://lakeview.infracore-tech.com',
-      area: 'Vastrapur, Ahmedabad',
-    ),
-    ClientConfig(
-      clientId: 'sunrise',
-      regNo: '39127',
-      name: 'Sunrise Apartments',
-      baseUrl: 'https://sunrise.infracore-tech.com',
-      area: 'Prahlad Nagar, Ahmedabad',
-      isActive: false,
-    ),
-  ];
 
   @override
   Future<ClientConfig?> lookup(String regNo) async {

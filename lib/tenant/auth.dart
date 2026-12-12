@@ -68,12 +68,9 @@ class MockAuthRepository implements AuthRepository {
   MockAuthRepository({this.delay = const Duration(milliseconds: 700)});
   final Duration delay;
 
-  /// clientId -> username -> password.
-  static const users = {
-    'skyline': {'demo': 'demo123', 'aditi': 'aditi123'},
-    'greenmeadows': {'demo': 'green123'},
-    'lakeview': {'demo': 'lake123'},
-  };
+  /// clientId -> username -> password for societies with their own demo users (tests add them); every other society
+  /// has [anyOther].
+  static final users = <String, Map<String, String>>{};
 
   /// Societies from the live ERP, until their own servers sign residents in (see [HttpAuthRepository]).
   static const anyOther = {'demo': 'demo123'};

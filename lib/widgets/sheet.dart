@@ -93,7 +93,7 @@ class SheetHead extends StatelessWidget {
   }
 }
 
-/// "Amount ₹4,250"-style row.
+/// An "Amount ₹…"-style row.
 class SheetFact extends StatelessWidget {
   const SheetFact(this.label, this.value, {super.key});
   final String label, value;

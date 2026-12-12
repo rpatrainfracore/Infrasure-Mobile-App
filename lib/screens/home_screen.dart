@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -66,12 +67,18 @@ class HomeScreen extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub)),
-              Text('Aditi', style: Txt.display(c.ink)),
+              Text(DemoResidentData.firstName, style: Txt.display(c.ink)),
               const SizedBox(height: 10),
+              // The flat, then the society's own logo and name from the ERP.
               Glass(
                 radius: 999,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Text('B-1204 · ${s.client?.name ?? 'Skyline Heights'}', style: Txt.sub(c.sub, w: w600)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('${DemoResidentData.flat} · ', style: Txt.sub(c.sub, w: w600)),
+                  const BrandLogo(height: 18),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
+                ]),
               ),
             ]),
           ),
@@ -90,7 +97,7 @@ class HomeScreen extends StatelessWidget {
               border: c.avatarBorder,
               insets: [sh(0, -5, 8, 0, c.avatarInset)],
               shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
-              child: Center(child: Text('A', style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+              child: Center(child: Text(DemoResidentData.firstName[0], style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
             ),
           ),
         ]),
@@ -144,14 +151,14 @@ class _DueCard extends StatelessWidget {
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
-          Text((paid ? 'All clear' : 'October maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
+          Text((paid ? 'All clear' : '${DemoResidentData.dueMonth} maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : DemoResidentData.due, style: Txt.amount(ink))),
                 const SizedBox(height: 4),
-                Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink, w: w600)),
+                Text(paid ? 'You’re up to date' : 'Due on ${DemoResidentData.dueOn}', style: Txt.sub(ink, w: w600)),
               ]),
             ),
             Pressable(

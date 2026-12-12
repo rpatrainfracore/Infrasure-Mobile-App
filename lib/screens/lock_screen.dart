@@ -43,7 +43,7 @@ class LockScreen extends StatelessWidget {
                   const Spacer(flex: 3),
                   const BrandLogo(height: 64, width: 220),
                   const SizedBox(height: 28),
-                  Text('Unlock Infrasure', textAlign: TextAlign.center, style: Txt.display(c.ink)),
+                  Text('Unlock to continue', textAlign: TextAlign.center, style: Txt.display(c.ink)),
                   if (s.client != null) ...[
                     const SizedBox(height: 6),
                     Text(noOrphan(s.client!.name), textAlign: TextAlign.center, style: Txt.body(c.sub)),

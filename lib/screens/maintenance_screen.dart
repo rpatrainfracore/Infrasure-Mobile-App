@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -29,7 +30,7 @@ class MaintenanceScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(month, style: Txt.sub(c.sub, w: w600)),
                 const SizedBox(height: 4),
-                Text('₹4,250', style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                Text(DemoResidentData.due, style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               ]),
             ),
             CssBox(
@@ -76,27 +77,25 @@ class MaintenanceScreen extends StatelessWidget {
     return MainPage(id: 'maintenance', children: [
       BackBtn(onTap: () => s.show(s.origin)),
       const PageHead('Maintenance', 'Your dues and payment history'),
-      row('October 2023', s.paid, pending: s.payPending),
+      row(DemoResidentData.dueBill, s.paid, pending: s.payPending),
       if (s.payRef != null) ...[
         const SizedBox(height: 12),
         ItemCard(
           button: false,
           leading: Ico(s.paid ? 'receipt' : 'wait'),
-          title: s.paid ? 'Paid via ${s.payVia}' : 'Pending in ${s.payVia}',
-          sub: 'Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
+          // The receipt names the society paid, from the ERP.
+          title: s.paid ? 'Paid to ${ClientScope.nameOf(context)}' : 'Pending in ${s.payVia}',
+          sub: '${s.paid ? 'via ${s.payVia} · ' : ''}Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
         ),
       ],
-      const SizedBox(height: 12),
-      row('September 2023', true),
-      const SizedBox(height: 12),
-      row('August 2023', true),
+      for (final m in DemoResidentData.paidBills) ...[const SizedBox(height: 12), row(m, true)],
       const H3('Payment method'),
       method('card', 'card', 'Credit or debit card'),
       method('net banking', 'bank', 'Net banking'),
       method('UPI', 'qr', 'UPI'),
       const SizedBox(height: 24),
       PrimaryBtn(
-        s.paid ? 'You’re up to date' : (s.payPending ? 'Payment pending' : 'Pay ₹4,250 securely'),
+        s.paid ? 'You’re up to date' : (s.payPending ? 'Payment pending' : 'Pay ${DemoResidentData.due} securely'),
         disabled: s.paid || s.payPending, // a pending payment must not be paid twice
         onTap: () => switch (s.method) {
           'UPI' => showUpiSheet(context, s),

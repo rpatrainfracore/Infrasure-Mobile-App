@@ -112,7 +112,7 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
       child: ListenableBuilder(
         listenable: _brand,
         builder: (context, _) => MaterialApp(
-          title: 'Infrasure',
+          title: _brand.brand.name, // the society's name from the ERP (Recents), Infrasure's with none
           debugShowCheckedModeBanner: false,
           theme: theme(_brand.palette.light),
           darkTheme: theme(_brand.palette.dark),
