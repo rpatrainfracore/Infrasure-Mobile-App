@@ -57,3 +57,5 @@ android/key.properties
 
 # ERP settings with the real token (env/erp.example.json is the template)
 env/erp.json
+# The societies whose launcher icons the build bakes in (env/clients.example.json is the template)
+env/clients.json

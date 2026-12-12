@@ -8,6 +8,7 @@ import '../payments/upi.dart';
 import '../tenant/auth.dart';
 import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
+import '../tenant/client_icons.g.dart';
 import '../tenant/demo_resident.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/logo_cache.dart';
@@ -25,8 +26,9 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Map<String, ClientIcon>? icons, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
       : tenants = tenants ?? MockTenantRepository(),
+        icons = icons ?? clientIcons,
         logos = logos ?? LogoCache(),
         lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
         bio = bio ?? DeviceBiometrics(),
@@ -40,6 +42,9 @@ class AppState extends ChangeNotifier {
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
+
+  /// The launcher icons baked into this APK (tests pass their own).
+  final Map<String, ClientIcon> icons;
 
   /// Societies' logos from the ERP, kept on the phone.
   final LogoCache logos;
@@ -235,10 +240,15 @@ class AppState extends ChangeNotifier {
     await _keep(clients.saveClient(c));
     await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
+    _syncIcon();
     toast('Connected to ${c.name}');
     go('login');
     _offerShortcut(c).ignore();
   }
+
+  /// Tells Android which home-screen icon the connected society (if any) has: its baked-in one while it matches the
+  /// ERP's current logo, else Infrasure's. Android switches it when the app next goes to the background.
+  void _syncIcon() => setLauncherIcon(launcherAliasFor(client, icons)).ignore();
 
   /// Offers the society's logo as a home-screen shortcut, once ever; off while [offerHomeShortcut] is.
   Future<void> _offerShortcut(ClientConfig c) async {
@@ -264,6 +274,7 @@ class AppState extends ChangeNotifier {
   Future<void> startup() async {
     bioAvailable = await bio.available();
     final c = client;
+    _syncIcon(); // also after an update that brought this society's icon, or none
     if (c == null) return;
     recheckClient().ignore();
     if (!locked && session != null) checkSession().ignore();
@@ -306,6 +317,7 @@ class AppState extends ChangeNotifier {
     await brand.select(fresh.brand);
     if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
     if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
+    _syncIcon(); // a new logo_path: the baked-in icon no longer matches
     notifyListeners();
   }
 
@@ -506,6 +518,7 @@ class AppState extends ChangeNotifier {
     }
     await brand.select(infrasure);
     if (c != null) await brand.forget(c.brand); // its logo's colours go with it
+    _syncIcon();
     go('register');
   }
 
