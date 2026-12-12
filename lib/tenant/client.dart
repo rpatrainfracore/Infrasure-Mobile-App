@@ -43,6 +43,7 @@ class ClientConfig {
     required this.baseUrl,
     this.area,
     this.projectName,
+    this.projectId,
     this.logoUrl,
     this.logoPath,
     this.logoFile,
@@ -64,6 +65,7 @@ class ClientConfig {
       name: str('client_name') ?? (throw const FormatException('client_name missing')),
       baseUrl: str('client_url') ?? '',
       projectName: str('project_name'),
+      projectId: str('project_id'),
       logoUrl: str('logo_url'),
       logoPath: str('logo_path'),
       isActive: one('isActive', 'is_active'),
@@ -78,6 +80,9 @@ class ClientConfig {
 
   /// Where the society is, shown in search results; the ERP's project name.
   final String? area, projectName;
+
+  /// The ERP project this client belongs to (3 = Infrasure); the app serves only [Env.projectId]'s clients.
+  final String? projectId;
 
   /// The logo the ERP serves at [logoUrl] (its file [logoPath] names the version), downloaded once to [logoFile] on
   /// this phone. The only logo a society has: none of its own is bundled. [logoUrl] carries the ERP token, so it is
@@ -105,6 +110,7 @@ class ClientConfig {
         baseUrl: baseUrl,
         area: area,
         projectName: projectName,
+        projectId: projectId,
         logoUrl: logoUrl,
         logoPath: logoPath,
         logoFile: f,
@@ -122,6 +128,7 @@ class ClientConfig {
         'baseUrl': baseUrl,
         'area': area,
         'projectName': projectName,
+        'projectId': projectId,
         'logoPath': logoPath,
         'logoFile': logoFile,
         'isActive': isActive,
@@ -139,6 +146,7 @@ class ClientConfig {
       baseUrl: j['baseUrl']! as String,
       area: j['area'] as String?,
       projectName: j['projectName'] as String?,
+      projectId: j['projectId'] as String?,
       logoPath: j['logoPath'] as String?,
       logoFile: j['logoFile'] as String?,
       isActive: j['isActive'] != false,

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/config/env.dart';
 import '../core/network/erp_api_client.dart';
 import '../core/network/erp_endpoints.dart';
 import 'client.dart';
@@ -38,12 +39,13 @@ abstract class TenantRepository {
   Future<List<ClientConfig>> search(String query);
 }
 
-/// Looks up [regNo] and checks the answer before the app uses it: found, active, verified, and served from an
-/// allowed https host.
-Future<ClientConfig> connectClient(TenantRepository repo, String regNo) async {
+/// Looks up [regNo] and checks the answer before the app uses it: found, of this app's ERP project (any other, or
+/// none, is "not found": it does not say the client exists elsewhere), active, verified, and served from an allowed
+/// https host.
+Future<ClientConfig> connectClient(TenantRepository repo, String regNo, {String projectId = Env.projectId}) async {
   if (regNoError(regNo) != null) throw const TenantException(TenantError.notFound);
   final c = await repo.lookup(regNo);
-  if (c == null) throw const TenantException(TenantError.notFound);
+  if (c == null || c.projectId != projectId) throw const TenantException(TenantError.notFound);
   if (!c.isActive || c.status.toLowerCase() != 'active') throw const TenantException(TenantError.inactive);
   if (!c.isVerified) throw const TenantException(TenantError.unverified);
   if (!isAllowedBaseUrl(c.baseUrl)) throw const TenantException(TenantError.unsafe);

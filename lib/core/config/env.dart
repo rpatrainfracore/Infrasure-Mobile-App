@@ -9,6 +9,10 @@ abstract final class Env {
   // Note: anything built into the APK can be read out of it; this identifies the app, it is not a user secret.
   static const erpApiToken = String.fromEnvironment('ERP_API_TOKEN');
 
+  /// The ERP project this app serves (3 = Infrasure): a client of any other project, or of none, is "not found".
+  /// Set PROJECT_ID in env/erp.json to build the app for another project.
+  static const projectId = String.fromEnvironment('PROJECT_ID', defaultValue: '3');
+
   static bool get ready => erpBaseUrl.isNotEmpty && erpApiToken.isNotEmpty;
 
   /// In debug, stops at once with how to fix a build made without the env file. A release build without it reaches

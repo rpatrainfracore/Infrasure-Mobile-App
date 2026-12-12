@@ -242,7 +242,7 @@ void main() {
   });
 
   group('society lookup', () {
-    const ok = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://x.infracore-tech.com');
+    const ok = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://x.infracore-tech.com', projectId: '3');
     TenantRepository repo(List<ClientConfig> cs) => MockTenantRepository(delay: Duration.zero, clients: cs);
     Future<TenantError?> err(TenantRepository r, String n) async {
       try {
@@ -262,7 +262,7 @@ void main() {
 
     test('a server off the allowed https domains is refused', () async {
       for (final url in ['http://x.infracore-tech.com', 'https://infracore-tech.com.evil.com', 'https://evilinfracore-tech.com', 'https://user@x.infracore-tech.com', 'https://x.infracore-tech.com:8443', 'x.infracore-tech.com', 'https://x.infrasure.in']) {
-        final bad = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: url);
+        final bad = ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: url, projectId: '3');
         expect(await err(repo([bad]), '1111'), TenantError.unsafe, reason: url);
       }
       expect((await connectClient(repo([ok]), '1111')).name, 'X');
@@ -357,6 +357,29 @@ void main() {
       expect(ClientConfig.tryParse(c.encode())!.logoUrl, isNull);
     });
 
+    test('only this app\'s ERP project (3 = Infrasure) is served: any other or no project is "not found", checked before anything else', () async {
+      expect(fromSample({}).projectId, '3');
+      expect(ClientConfig.tryParse(fromSample({}).encode())!.projectId, '3');
+      expect(fromSample({'project_id': 3}).projectId, '3'); // a number from the ERP reads the same
+      Future<TenantError?> withProject(Object? id, {Map<String, Object?> more = const {}}) async {
+        final (r, _) = erp((o) async => _json(200, sample(data: {'project_id': id, ...more})));
+        return err(r, '1004');
+      }
+
+      expect(await withProject('3'), isNull);
+      expect(await withProject(3), isNull);
+      for (final other in ['1', '0', '', null, '33', ' 3x']) {
+        expect(await withProject(other), TenantError.notFound, reason: '$other');
+      }
+      // Trackify's client on an allowed domain is still not ours; and an inactive one of another project does not say so.
+      expect(await withProject('1', more: {'client_url': 'https://x.infracore-tech.com'}), TenantError.notFound);
+      expect(await withProject('1', more: {'isActive': 0, 'status': 'Inactive'}), TenantError.notFound);
+      expect(await withProject('3', more: {'isActive': 0, 'status': 'Inactive'}), TenantError.inactive);
+      // Another project can be set for a build (PROJECT_ID).
+      final (r, _) = erp((o) async => _json(200, sample(data: {'project_id': '1'})));
+      expect((await connectClient(r, '1004', projectId: '1')).projectId, '1');
+    });
+
     test('null, missing and number fields never crash; the old snake_case flags still read', () {
       final c = ClientConfig.fromErp({'client_id': 1004, 'client_name': 'D', 'client_url': null, 'isActive': '1', 'is_verified': 1, 'contact_email': null, 'mobile_token': ''}, regNo: '1004');
       expect((c.clientId, c.baseUrl, c.projectName, c.logoUrl, c.isActive, c.isVerified, c.status, c.amcDueDate), ('1004', '', null, null, true, true, '', null));
@@ -431,7 +454,7 @@ void main() {
 
     test('a society\'s own server gets the resident\'s token, never the ERP\'s; a 401 refreshes once and retries', () async {
       final mem = MemoryStore(), store = ClientStore(mem);
-      final c = ClientConfig(clientId: '1004', regNo: '1004', name: 'D', baseUrl: 'https://test.infrasure-tech.com');
+      final c = ClientConfig(clientId: '1004', regNo: '1004', name: 'D', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
       await store.saveSession(c, Session(accessToken: 'old', refreshToken: 'r1', expiresAt: DateTime.now().add(const Duration(days: 1))));
       final sent = <String?>[];
       final http = _FakeHttp((o) async {
@@ -1026,7 +1049,7 @@ void main() {
       final erp = <ClientConfig>[];
       void serve(String? path) => erp
         ..clear()
-        ..add(ClientConfig(clientId: '2001', regNo: '2001', name: 'Society 2001', baseUrl: 'https://test.infrasure-tech.com', logoUrl: path == null ? null : 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=2001', logoPath: path));
+        ..add(ClientConfig(clientId: '2001', regNo: '2001', name: 'Society 2001', baseUrl: 'https://test.infrasure-tech.com', projectId: '3', logoUrl: path == null ? null : 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=2001', logoPath: path));
       final mem = MemoryStore();
       final s = AppState(
         tenants: MockTenantRepository(delay: Duration.zero, clients: erp),
@@ -1094,7 +1117,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    const erp = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com');
+    const erp = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
     // Infrasure's logo colours already read, as on a phone: a test's clock never finishes reading an image.
     SharedPreferences.setMockInitialValues({'brand.seeds2.${infrasure.logoAsset}': '${defaultPrimary.toARGB32()},${defaultAccent.toARGB32()}', 'brand.solid2.${infrasure.logoAsset}': false});
     final brand = await BrandController.load();
