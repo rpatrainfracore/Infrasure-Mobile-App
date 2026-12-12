@@ -854,6 +854,21 @@ void main() {
       s.dispose();
     });
 
+    test('Back while the fingerprint prompt is up, or just closed, keeps the lock screen; later it leaves the app', () async {
+      final gate = Completer<BioOutcome>();
+      final s = app(MemoryStore(), _GatedBio(gate.future), client: green, session: demo(), bioOn: true);
+      expect(s.backLeavesLock, isTrue);
+      final checking = s.unlock();
+      await pumpEventQueue();
+      expect(s.backLeavesLock, isFalse); // the prompt is up
+      gate.complete(BioOutcome.cancelled); // Back closed it
+      await checking;
+      expect((s.locked, s.lockMsg != null, s.backLeavesLock), (true, true, false)); // the same Back must not leave
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      expect(s.backLeavesLock, isTrue);
+      s.dispose();
+    });
+
     test('locks again only after long enough in the background', () {
       final session = demo();
       final slow = app(MemoryStore(), _FakeBio(), client: green, session: session, bioOn: true, lockAfter: const Duration(hours: 1))..locked = false;
@@ -952,6 +967,48 @@ void main() {
     expect(launcherIconFor(MockTenantRepository.demoClients[2]), 'Lakeview');
     expect(launcherIconFor(MockTenantRepository.demoClients[0]), 'Infrasure');
     expect(launcherIconFor(null), 'Infrasure');
+    // The live ERP society with an icon in this APK; any other keeps Infrasure's.
+    expect(launcherIconFor(const ClientConfig(clientId: '1004', regNo: '1004', name: 'Infracore Technologies (Dhruvi)', baseUrl: 'https://test.infrasure-tech.com')), 'Dhruvi');
+    expect(launcherIconFor(const ClientConfig(clientId: '2001', regNo: '2001', name: 'X', baseUrl: 'https://x.infrasure-tech.com')), 'Infrasure');
+    // Every alias named here is in the manifest, and its icon resource exists.
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    for (final alias in bundledLauncherIcons.values) {
+      expect(manifest, contains('android:name=".Launcher$alias"'), reason: alias);
+    }
+    expect(File('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_dhruvi.xml').existsSync(), isTrue);
+  });
+
+  testWidgets('home-screen shortcut: offered once for a society without its own icon, never for a bundled one', (tester) async {
+    await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('logos');
+      addTearDown(() => dir.delete(recursive: true));
+      final png = File('assets/branding/demo/green_meadows.png').readAsBytesSync();
+      ClientConfig erp(String id) => ClientConfig(clientId: id, regNo: id, name: 'Society $id', baseUrl: 'https://test.infrasure-tech.com', logoUrl: 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=$id', logoPath: 'storage/$id.png');
+      final mem = MemoryStore();
+      AppState app(List<ClientConfig> cs) => AppState(
+            tenants: MockTenantRepository(delay: Duration.zero, clients: cs),
+            settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
+            clients: ClientStore(mem),
+            bio: _FakeBio(has: false),
+            logos: LogoCache(dir: () async => dir, download: (_) async => png),
+          );
+      Future<bool> offered(String id, {List<ClientConfig>? cs}) async {
+        final s = app(cs ?? [erp(id)]);
+        s.reg.text = id;
+        await s.connect();
+        await Future<void>.delayed(Duration.zero);
+        final o = s.shortcutOffer;
+        if (o) await s.answerShortcut(false); // "Not now"
+        s.dispose();
+        return o;
+      }
+
+      expect(await offered('2001'), isTrue);
+      expect(mem.values['shortcut.2001'], 'asked');
+      expect(await offered('2001'), isFalse); // remembered, even after leaving and connecting again
+      expect(await offered('1004'), isFalse); // has its own launcher icon
+      expect(await offered('3001', cs: [const ClientConfig(clientId: '3001', regNo: '3001', name: 'Society 3001', baseUrl: 'https://test.infrasure-tech.com')]), isFalse); // no logo to show
+    });
   });
 
   Future<void> sheetHarness(WidgetTester tester, Widget sheet) async {
@@ -1106,6 +1163,17 @@ class _FakeBio implements BiometricService {
   Future<bool> changed(String id) async => isChanged;
   @override
   Future<void> deleteKey(String id) async => keys.remove(id);
+}
+
+/// A phone whose fingerprint prompt answers when [answer] completes.
+class _GatedBio extends _FakeBio {
+  _GatedBio(this.answer);
+  final Future<BioOutcome> answer;
+  @override
+  Future<BioOutcome> authenticate(String reason) {
+    asked++;
+    return answer;
+  }
 }
 
 /// A server that cannot be reached (or fails with [error]); null [error]: back online.

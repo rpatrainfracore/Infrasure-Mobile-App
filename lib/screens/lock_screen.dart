@@ -78,6 +78,26 @@ class LockScreen extends StatelessWidget {
   }
 }
 
+/// After connecting a society without its own launcher icon: "Add (society) to your home screen?". Any close but Add
+/// is "Not now"; it is asked only once.
+Future<void> showShortcutOffer(BuildContext context, AppState s) async {
+  var add = false;
+  final name = s.client?.name ?? 'your society';
+  await showGlassSheet(
+    context,
+    (ctx) => GlassSheet(step: false, children: [
+      Padding(padding: const EdgeInsets.only(bottom: 18), child: Orb(size: 64, child: BrandLogo(height: 40, width: 40))),
+      SheetHead('Add ${noOrphan(name)} to your home screen?', 'A shortcut with your society’s logo opens Infrasure straight away.'),
+      PrimaryBtn('Add', onTap: () {
+        add = true;
+        Navigator.pop(ctx);
+      }),
+      LinkBtn(bold: 'Not now', top: 18, onTap: () => Navigator.pop(ctx)),
+    ]),
+  );
+  await s.answerShortcut(add);
+}
+
 /// After the first sign-in: "Enable fingerprint / Face unlock?". Closing it any way but Enable means no
 /// (Settings can turn it on later).
 Future<void> showBioOffer(BuildContext context, AppState s) async {

@@ -66,6 +66,9 @@ class AppState extends ChangeNotifier {
   /// Set after a first sign-in when the phone can do biometrics and the resident was never asked; the app shows the offer.
   bool bioOffer = false;
 
+  /// Set after connecting a society with no launcher icon in this APK but a logo: the app offers a home-screen shortcut, once.
+  bool shortcutOffer = false;
+
   /// Lets the app open sheets from here (the biometric offer).
   final navigatorKey = GlobalKey<NavigatorState>();
 
@@ -73,6 +76,11 @@ class AppState extends ChangeNotifier {
   final Duration lockAfter;
   DateTime? _bgAt;
   bool _unlocking = false;
+  DateTime? _checkEnded;
+
+  /// Back on the lock screen leaves the app, except while the fingerprint prompt is up or just closed: closing the
+  /// system prompt with Back can deliver that same Back to the app, and then the lock screen (Try again) must stay.
+  bool get backLeavesLock => !_unlocking && (_checkEnded == null || DateTime.now().difference(_checkEnded!) > const Duration(seconds: 1));
   final BrandController brand;
 
   /// The connected society and the signed-in session with it.
@@ -226,6 +234,26 @@ class AppState extends ChangeNotifier {
     setLauncherIcon(c).ignore();
     toast('Connected to ${c.name}');
     go('login');
+    _offerShortcut(c).ignore();
+  }
+
+  /// A society without its own launcher icon here: offer its logo as a home-screen shortcut, once ever.
+  Future<void> _offerShortcut(ClientConfig c) async {
+    if (bundledLauncherIcons.containsKey(c.clientId) || c.logoFile == null) return;
+    try {
+      if (await clients.shortcutAsked(c)) return;
+    } catch (_) {}
+    if (client != c) return;
+    shortcutOffer = true;
+    notifyListeners();
+  }
+
+  /// The shortcut sheet's answer; either way it is not asked again. [add]: pin it (the launcher confirms).
+  Future<void> answerShortcut(bool add) async {
+    final c = client;
+    if (c == null) return;
+    await _keep(clients.saveShortcutAsked(c));
+    if (add && !await pinShortcut(c)) toast('This home screen can’t add shortcuts');
   }
 
   /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the cached
@@ -234,6 +262,7 @@ class AppState extends ChangeNotifier {
     bioAvailable = await bio.available();
     final c = client;
     if (c == null) return;
+    setLauncherIcon(c).ignore(); // an install from before this society had its own icon
     recheckClient().ignore();
     if (!locked && session != null) checkSession().ignore();
     try {
@@ -392,6 +421,7 @@ class AppState extends ChangeNotifier {
       checkSession().ignore(); // a slow or offline server never holds up Home
     } finally {
       _unlocking = false;
+      _checkEnded = DateTime.now();
     }
   }
 

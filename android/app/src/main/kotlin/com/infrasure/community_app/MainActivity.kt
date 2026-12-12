@@ -11,7 +11,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -22,10 +26,14 @@ import android.security.keystore.KeyProperties
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -103,13 +111,75 @@ class MainActivity : FlutterFragmentActivity() {
                 applyRecentsColor()
                 result.success(null)
             } else if (call.method == "setLauncherIcon") {
-                val brand = call.argument<String>("brand").takeIf { it in LAUNCHER_BRANDS } ?: LAUNCHER_BRANDS[0]
+                val brand = call.argument<String>("brand").takeIf { it in launcherBrands } ?: launcherBrands[0]
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("brand", brand).apply()
                 result.success(null)
+            } else if (call.method == "pinShortcut") {
+                result.success(pinShortcut(call.argument("id"), call.argument("label"), call.argument("logo")))
             } else {
                 result.notImplemented()
             }
         }
+    }
+
+    // --- home-screen shortcut for a society without a launcher icon in this APK ---
+    /** Asks the launcher to pin a shortcut that opens the app, with [logo] (a downloaded society logo) as its icon. */
+    private fun pinShortcut(id: String?, label: String?, logo: String?): Boolean {
+        if (id == null || label == null || logo == null || !ShortcutManagerCompat.isRequestPinShortcutSupported(this)) return false
+        // Only a logo the app downloaded itself (path_provider's documents folder, logos/).
+        val logos = File(dataDir, "app_flutter/logos").canonicalPath + File.separator
+        val file = File(logo)
+        if (!file.canonicalPath.startsWith(logos)) return false
+        val bmp = BitmapFactory.decodeFile(file.path) ?: return false
+        val shortcut = ShortcutInfoCompat.Builder(this, "society_$id")
+            .setShortLabel(label.take(25))
+            .setLongLabel(label)
+            .setIcon(IconCompat.createWithAdaptiveBitmap(adaptiveIcon(bmp)))
+            .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            .build()
+        return try {
+            ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+        } catch (e: IllegalStateException) {
+            false // the app is not in front
+        }
+    }
+
+    /**
+     * A 108dp adaptive-icon layer: the logo inside the safe zone, on the colour of its own edge (a tile logo) or white
+     * (a mark on a clear background).
+     */
+    private fun adaptiveIcon(logo: Bitmap): Bitmap {
+        val size = 432
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        var r = 0L; var g = 0L; var b = 0L; var n = 0L
+        val w = logo.width; val h = logo.height
+        for (i in 0 until 64) { // samples a ring 12% in from the edge
+            val t = i / 64.0 * 2 * Math.PI
+            val x = (w / 2 + Math.cos(t) * w * .38).toInt().coerceIn(0, w - 1)
+            val y = (h / 2 + Math.sin(t) * h * .38).toInt().coerceIn(0, h - 1)
+            val p = logo.getPixel(x, y)
+            if (Color.alpha(p) > 240) { r += Color.red(p); g += Color.green(p); b += Color.blue(p); n++ }
+        }
+        canvas.drawColor(if (n > 48) Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt()) else Color.WHITE)
+        val side = size * 60 / 108 // inside the 66dp safe zone
+        val left = (size - side) / 2
+        canvas.drawBitmap(logo, null, Rect(left, left, left + side, left + side), Paint(Paint.FILTER_BITMAP_FLAG))
+        return out
+    }
+
+    /** The launcher aliases in the manifest (".LauncherInfrasure" -> "Infrasure"), Infrasure, the default, first. */
+    private val launcherBrands: List<String> by lazy {
+        val pkg = MainActivity::class.java.name.substringBeforeLast('.')
+        val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, flags)
+        }
+        info.activities.orEmpty().map { it.name }.filter { it.startsWith("$pkg.Launcher") }
+            .map { it.removePrefix("$pkg.Launcher") }.sortedBy { it != "Infrasure" }
     }
 
     // --- biometric key: valid until the phone's fingerprints / faces change ---
@@ -236,15 +306,15 @@ class MainActivity : FlutterFragmentActivity() {
         if ((!leaving && !isFinishing) || pending != null) return
         leaving = false
         // Nothing saved (new install, or storage cleared): the Infrasure icon.
-        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null) ?: LAUNCHER_BRANDS[0]
+        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null)?.takeIf { it in launcherBrands } ?: launcherBrands[0]
         val pkg = MainActivity::class.java.name.substringBeforeLast('.')
         // The wanted entry first, so there is never a moment without a launcher icon.
-        for (b in LAUNCHER_BRANDS.sortedBy { it != want }) {
+        for (b in launcherBrands.sortedBy { it != want }) {
             val cn = ComponentName(this, "$pkg.Launcher$b")
             val on = when (packageManager.getComponentEnabledSetting(cn)) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
-                else -> b == LAUNCHER_BRANDS[0] // the manifest default: only Infrasure
+                else -> b == launcherBrands[0] // the manifest default: only Infrasure
             }
             if (on != (b == want)) {
                 val state = if (b == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -309,10 +379,5 @@ class MainActivity : FlutterFragmentActivity() {
             if (v is String) "$k=${Uri.encode(v)}" else null
         }
         return if (parts.isEmpty()) null else parts.joinToString("&")
-    }
-
-    companion object {
-        /** Activity-alias suffixes in the manifest; the first is the default. */
-        private val LAUNCHER_BRANDS = listOf("Infrasure", "GreenMeadows", "Lakeview")
     }
 }

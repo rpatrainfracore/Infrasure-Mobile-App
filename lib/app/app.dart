@@ -72,9 +72,13 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
 
   /// The first sign-in asks once about biometric unlock.
   void _offer() {
+    final ctx = _state.navigatorKey.currentContext;
+    if (_state.shortcutOffer) {
+      _state.shortcutOffer = false;
+      if (ctx != null) showShortcutOffer(ctx, _state);
+    }
     if (!_state.bioOffer) return;
     _state.bioOffer = false;
-    final ctx = _state.navigatorKey.currentContext;
     if (ctx != null) showBioOffer(ctx, _state);
   }
 
@@ -142,7 +146,7 @@ Widget _screen(String id) => switch (id) {
 /// Where Android's back gesture goes: the screen's own Back button, if any.
 void _back(AppState s) {
   if (s.locked) {
-    SystemNavigator.pop(); // the lock has no back: leave the app
+    if (s.backLeavesLock) SystemNavigator.pop(); // the lock has no back: leave the app
     return;
   }
   if (s.busy) return;
