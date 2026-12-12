@@ -11,10 +11,10 @@ import 'client_icons.g.dart';
 // logo keeps Infrasure's icon until the APK is rebuilt, so the home icon never disagrees with the logo in the app.
 // MainActivity applies a change only while the app is in the background (switching in front can end the task).
 
-/// A client's launcher icon baked into this APK: its activity-alias, and the ERP `logo_path` it was made from.
+/// A client's launcher icon baked into this APK: its activity-alias, the ERP `logo_path` it was made from, and its label.
 class ClientIcon {
-  const ClientIcon(this.alias, this.logoPath);
-  final String alias, logoPath;
+  const ClientIcon(this.alias, this.logoPath, this.label);
+  final String alias, logoPath, label; // label: the name under the icon (also its string resource)
 }
 
 /// The alias to show for [c]: its baked-in icon while that was made from the ERP's current logo; null (Infrasure's

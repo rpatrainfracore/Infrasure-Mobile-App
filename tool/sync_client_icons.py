@@ -9,7 +9,11 @@ ERP_API_TOKEN) for `GET /api/mobile-app/client?clientId=<id>`, downloads its `lo
   app/src/main/res/mipmap-anydpi-v26/ic_launcher_client<id>.xml                       the adaptive icon
   app/src/main/res/mipmap-*dpi/ic_launcher_client<id>.png                              round legacy icon
   app/src/main/AndroidManifest.xml          the activity-aliases between the BEGIN/END client-icons markers
-and lib/tenant/client_icons.g.dart: clientId -> (alias, logo_path the icon was made from).
+  app/src/main/res/values/client_labels.xml  the label under each icon (a string per client)
+and lib/tenant/client_icons.g.dart: clientId -> (alias, logo_path the icon was made from, label).
+
+The label under the icon is, in order: the ERP's `app_label` (a future field) as it is; the text in the brackets of
+`client_name` ("Infracore Technologies (Dhruvi)" -> "Dhruvi"); else `client_name` cut to 12 characters at a word end.
 
 The app uses a client's icon only while the ERP's logo_path still equals the one baked in; a changed logo means the
 icon is outdated and Infrasure's stays until the APK is rebuilt. A client with no logo_url gets no icon (Infrasure's).
@@ -38,6 +42,8 @@ END = '<!-- END client-icons -->'
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 LAYER, SAFE_R = 108, 26  # dp: adaptive layer, and the radius the mark stays within (the safe zone is 33; less leaves air)
 MAX_BYTES = 5 * 1024 * 1024
+LABEL_MAX = 12  # characters: what a home screen shows under an icon before it cuts the name off
+LABELS = ROOT / 'android/app/src/main/res/values/client_labels.xml'
 
 
 def fail(msg: str):
@@ -130,6 +136,52 @@ def build(key: str, logo: Image.Image) -> str:
     return 'tile' if solid else 'mark'
 
 
+def short_name(text: str, limit: int = LABEL_MAX) -> str:
+    """[text] whole if it fits, else as many whole words as fit; one long first word is cut, with an ellipsis."""
+    text = ' '.join(text.split())
+    if len(text) <= limit:
+        return text
+    out = ''
+    for word in text.split(' '):
+        nxt = f'{out} {word}'.strip()
+        if len(nxt) > limit:
+            break
+        out = nxt
+    return out or text[:limit - 1] + '\u2026'
+
+
+def app_label(data: dict) -> str:
+    """The label under a client's home-screen icon (see the module doc)."""
+    explicit = str(data.get('app_label') or '').strip()
+    if explicit:
+        return explicit
+    name = ' '.join(str(data.get('client_name') or '').split())
+    m = re.search(r'\(([^()]+)\)', name)
+    return short_name(m[1].strip() if m else name) or 'Infrasure'
+
+
+def xml_string(s: str) -> str:
+    """[s] as the text of an Android string resource (aapt wants quotes, @, ? and backslashes escaped)."""
+    s = s.replace('\\', '\\\\').replace('"', '\\"').replace("'", "\\'").replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return '\\' + s if s[:1] in '@?' else s
+
+
+def selftest() -> None:
+    assert app_label({'client_name': 'Infracore Technologies (Dhruvi)'}) == 'Dhruvi'
+    assert app_label({'client_name': 'Infracore Technologies (Dhruvi)', 'app_label': 'My App'}) == 'My App'
+    assert app_label({'client_name': 'Green Meadows Society'}) == 'Green'  # "Green Meadows" is 13
+    assert app_label({'client_name': 'Sunrise Apartments'}) == 'Sunrise'
+    assert app_label({'client_name': 'Lakeview'}) == 'Lakeview'
+    assert app_label({'client_name': 'Mahalaxmi Residency Owners'}) == 'Mahalaxmi'
+    assert app_label({'client_name': 'Superlongsocietyname Co'}) == 'Superlongso\u2026'  # one word too long: cut
+    assert app_label({'client_name': 'Skyline Towers'}) == 'Skyline'  # 14 characters
+    assert app_label({'client_name': 'A B (Pearl Heights Phase 2)'}) == 'Pearl'
+    assert app_label({'client_name': '  '}) == 'Infrasure'
+    assert xml_string("Rao's \"Co\" & <Sons>") == 'Rao\\\'s \\"Co\\" &amp; &lt;Sons&gt;'
+    assert xml_string('@home') == '\\@home' and xml_string('?x') == '\\?x' and xml_string('a\\b') == 'a\\\\b'
+    print('selftest ok')
+
+
 def alias_xml(alias: str, key: str) -> str:
     return (
         '        <activity-alias\n'
@@ -138,7 +190,7 @@ def alias_xml(alias: str, key: str) -> str:
         '            android:enabled="false"\n'
         '            android:exported="true"\n'
         f'            android:icon="@mipmap/ic_launcher_{key}"\n'
-        '            android:label="Infrasure">\n'
+        f'            android:label="@string/label_{key}">\n'
         '            <intent-filter>\n'
         '                <action android:name="android.intent.action.MAIN"/>\n'
         '                <category android:name="android.intent.category.LAUNCHER"/>\n'
@@ -151,6 +203,8 @@ def dart_str(s: str) -> str:
 
 
 def main() -> None:
+    if sys.argv[1:] == ['--selftest']:
+        return selftest()
     try:
         env = json.loads((ROOT / 'env/erp.json').read_text(encoding='utf-8'))
         base, token = env['ERP_BASE_URL'].rstrip('/'), env['ERP_API_TOKEN']
@@ -190,16 +244,23 @@ def main() -> None:
             img = Image.open(io.BytesIO(get(url, {}))).convert('RGBA')
         except (IOError, OSError, ValueError) as e:
             fail(f'{cid}: the logo could not be downloaded or read ({type(e).__name__}); nothing changed')
-        made[cid] = (f'client{cid.lower()}', f'LauncherClient{cid}', str(path), img)
+        made[cid] = (f'client{cid.lower()}', f'LauncherClient{cid}', str(path), img, app_label(data))
 
     # Old generated icons go, so a client taken off the list loses its icon.
     for f in RES.rglob('ic_launcher_client*'):
         f.unlink()
     lines = []
-    for cid, (key, alias, path, img) in made.items():
+    for cid, (key, alias, path, img, label) in made.items():
         kind = build(key, img)
         lines.append(alias_xml(alias, key))
-        print(f'{cid}: {kind} logo -> @mipmap/ic_launcher_{key}, alias .{alias}, logo_path ...{path[-12:]}')
+        print(f'{cid}: {kind} logo -> @mipmap/ic_launcher_{key}, alias .{alias}, label "{label}", logo_path ...{path[-12:]}')
+    if made:
+        LABELS.write_text(
+            '<?xml version="1.0" encoding="utf-8"?>\n<!-- GENERATED by tool/sync_client_icons.py; do not edit. -->\n<resources>\n'
+            + ''.join(f'    <string name="label_{key}" formatted="false">{xml_string(label)}</string>\n' for key, _, _, _, label in made.values())
+            + '</resources>\n', encoding='utf-8')
+    elif LABELS.exists():
+        LABELS.unlink()
 
     text = MANIFEST.read_text(encoding='utf-8')
     block = f'        {BEGIN}\n{"".join(lines)}        {END}\n'
@@ -212,7 +273,7 @@ def main() -> None:
         text = text.replace(anchor, block + anchor, 1)
     MANIFEST.write_text(text, encoding='utf-8')
 
-    entries = ''.join(f"  {dart_str(cid)}: ClientIcon({dart_str(alias)}, {dart_str(path)}),\n" for cid, (_, alias, path, _) in made.items())
+    entries = ''.join(f"  {dart_str(cid)}: ClientIcon({dart_str(alias)}, {dart_str(path)}, {dart_str(label)}),\n" for cid, (_, alias, path, _, label) in made.items())
     DART.write_text(
         '// GENERATED by tool/sync_client_icons.py; do not edit. Run it before every release build.\n'
         '// clientId -> the launcher alias baked into this APK and the ERP logo_path its icon was made from.\n'

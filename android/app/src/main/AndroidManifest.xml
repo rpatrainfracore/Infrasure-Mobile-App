@@ -83,7 +83,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_client1004"
-            android:label="Infrasure">
+            android:label="@string/label_client1004">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

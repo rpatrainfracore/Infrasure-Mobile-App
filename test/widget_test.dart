@@ -1005,16 +1005,23 @@ void main() {
     for (final a in aliases) {
       // Only Infrasure is on at install; the others (old society entries, baked-in client icons) are switched on by MainActivity.
       expect(a, contains(name(a) == 'LauncherInfrasure' ? 'android:enabled="true"' : 'android:enabled="false"'), reason: a);
-      expect(a, contains('android:label="Infrasure"'), reason: a);
       if (generated.contains(name(a))) {
         expect(a, matches(RegExp(r'android:icon="@mipmap/ic_launcher_client\w+"')), reason: a);
+        expect(a, matches(RegExp(r'android:label="@string/label_client\w+"')), reason: a); // the client's name under its icon
       } else {
+        expect(a, contains('android:label="Infrasure"'), reason: a);
         expect(a, contains('android:icon="@mipmap/ic_launcher"'), reason: a); // old entries keep Infrasure's icon
       }
     }
     expect(aliases.map(name), containsAll(['LauncherInfrasure', ...generated]));
+    final labels = File('android/app/src/main/res/values/client_labels.xml').readAsStringSync();
     for (final e in clientIcons.entries) {
       expect(e.value.alias, 'LauncherClient${e.key}');
+      expect(e.value.label, isNotEmpty);
+      expect(e.value.label.length, lessThanOrEqualTo(12)); // (an ERP app_label may be longer; ids are tested with the ERP's data)
+      final res = RegExp('name="label_client${e.key.toLowerCase()}"[^>]*>([^<]*)<').firstMatch(labels)![1]!;
+      expect(res.replaceAll(r"\'", "'").replaceAll('&amp;', '&'), e.value.label); // the string resource is the map's label
+      expect(manifest, contains('android:label="@string/label_client${e.key.toLowerCase()}"'));
       final key = 'client${e.key.toLowerCase()}';
       for (final f in ['mipmap-anydpi-v26/ic_launcher_$key.xml', 'mipmap-xxxhdpi/ic_launcher_$key.png', 'drawable-xxxhdpi/ic_launcher_${key}_foreground.png', 'drawable-xxxhdpi/ic_launcher_${key}_background.png']) {
         expect(File('android/app/src/main/res/$f').existsSync(), isTrue, reason: f);
@@ -1028,8 +1035,16 @@ void main() {
     expect(offerHomeShortcut, isFalse);
   });
 
+  test('native splash (Android 12+): no fixed icon, so the system draws the launched entry\'s own icon, on a neutral page', () {
+    for (final f in ['values-v31', 'values-night-v31']) {
+      final styles = File('android/app/src/main/res/$f/styles.xml').readAsStringSync();
+      expect(styles, isNot(contains('windowSplashScreenAnimatedIcon')), reason: f);
+      expect(styles, contains('<item name="android:windowSplashScreenBackground">@color/base</item>'), reason: f);
+    }
+  });
+
   test('a client\'s icon is used only while the ERP\'s logo_path is the one it was made from', () {
-    const icons = {'1004': ClientIcon('LauncherClient1004', 'storage/v1.png')};
+    const icons = {'1004': ClientIcon('LauncherClient1004', 'storage/v1.png', 'Dhruvi')};
     ClientConfig c(String id, String? path) => ClientConfig(clientId: id, regNo: id, name: 'X', baseUrl: 'https://x.infrasure-tech.com', logoPath: path);
     expect(launcherAliasFor(c('1004', 'storage/v1.png'), icons), 'LauncherClient1004'); // same logo: its icon
     expect(launcherAliasFor(c('1004', 'storage/v2.png'), icons), isNull); // the client changed the logo: Infrasure's
@@ -1054,7 +1069,7 @@ void main() {
         tenants: MockTenantRepository(delay: Duration.zero, clients: erp),
         settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
         bio: _FakeBio(has: false),
-        icons: const {'2001': ClientIcon('LauncherClient2001', 'storage/v1.png')},
+        icons: const {'2001': ClientIcon('LauncherClient2001', 'storage/v1.png', 'Two')},
       );
       serve('storage/v1.png');
       s.reg.text = '2001';
@@ -1134,7 +1149,7 @@ void main() {
   });
 
   test('no society is named in lib/: names come only from the ERP; resident demo data only in DemoResidentData', () {
-    final files = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'));
+    final files = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart')); // generated files carry the ERP's data
     for (final f in files) {
       final src = f.readAsStringSync();
       for (final society in ['Skyline', 'Green Meadows', 'Lakeview', 'Sunrise', 'Dhruvi', 'Infracore Technologies', '48210', '51375', '60482', '39127']) {

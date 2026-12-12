@@ -140,8 +140,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get sheetBg => base.withValues(alpha: dark ? .72 : .6);
   Color get orbFill => mix(ink, dark ? .06 : .04);
 
-  /// The native splash colour, so the hand-over never flashes (the splash art is Infrasure's).
-  Color get splashBg => const Color(0xFF5E3F30);
+  /// The native splash's page (colors.xml `base`, light and night), so the hand-over never flashes. Neutral on purpose:
+  /// the system draws the launched icon, Infrasure's or a client's, on it.
+  Color get splashBg => dark ? const Color(0xFF0D0F11) : const Color(0xFFF7F3EE);
 
   /// Tablet frame around the 390px phone.
   Color get frameBg => Color.lerp(const Color(0xFF8A8F93), base, .7)!;

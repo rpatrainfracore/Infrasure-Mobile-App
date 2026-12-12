@@ -3,5 +3,5 @@
 import 'launcher_icon.dart';
 
 const clientIcons = <String, ClientIcon>{
-  '1004': ClientIcon('LauncherClient1004', 'storage/logoupload/VQ7JkhfxpCHMuZCisSWSRpeLcOo1P91oqZjlJeaC.png'),
+  '1004': ClientIcon('LauncherClient1004', 'storage/logoupload/VQ7JkhfxpCHMuZCisSWSRpeLcOo1P91oqZjlJeaC.png', 'Dhruvi'),
 };

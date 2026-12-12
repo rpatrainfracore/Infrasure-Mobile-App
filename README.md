@@ -27,7 +27,10 @@ flutter build apk --release --dart-define-from-file=env/erp.json --obfuscate --s
 Commit what the script writes (icons, manifest block, `client_icons.g.dart`; no token is written). The app shows a
 client's icon only while the ERP's `logo_path` still equals the one the icon was made from; if the client changes their
 logo, Infrasure's icon stays until the next sync + build (the debug log says "icon outdated, rebuild APK"). A client
-with no `logo_url` has no icon. The icon switches only when the app goes to the background, and goes back to
+with no `logo_url` has no icon. The label under the icon is the ERP's `app_label` if it ever sends one, else the text in
+the brackets of `client_name` ("… (Dhruvi)" → "Dhruvi"), else the name cut to 12 characters at a word end
+(`python tool/sync_client_icons.py --selftest` checks this). On Android 12+ the system splash draws the launched entry's
+own icon (the client's from its alias, else Infrasure's) on a neutral page. The icon switches only when the app goes to the background, and goes back to
 Infrasure's on logout / Change society.
 
 Keep `build/symbols` from each release to read its crash stack traces (`flutter symbolize`).
