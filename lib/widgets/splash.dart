@@ -9,8 +9,7 @@ import '../theme/brand.dart';
 import '../theme/tokens.dart';
 import 'bits.dart';
 
-/// The in-app splash. Its first frame is the native splash's neutral page (Android 12+ draws the launched icon, the
-/// client's or Infrasure's, on it), so the hand-over never flashes; then it turns into the brand's gradient with its
+/// The in-app splash. Its first frame is the native splash's neutral page (Android 12+ draws the Infrasure icon on it), so the hand-over never flashes; then it turns into the brand's gradient with its
 /// logo, name and a progress line. It stays while startup runs ([on]) and fades out after.
 class SplashOverlay extends StatefulWidget {
   const SplashOverlay({super.key, required this.on});

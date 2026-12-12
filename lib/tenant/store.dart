@@ -75,9 +75,6 @@ class ClientStore {
   Future<String?> user(ClientConfig c) => _s.read(_userKey(c));
   Future<void> saveUser(ClientConfig c, String name) => _s.write(_userKey(c), name);
 
-  /// Whether [c]'s home-screen shortcut was offered already. Kept after leaving the society, so it is asked only once.
-  Future<bool> shortcutAsked(ClientConfig c) async => await _s.read('shortcut.${c.clientId}') != null;
-  Future<void> saveShortcutAsked(ClientConfig c) => _s.write('shortcut.${c.clientId}', 'asked');
 
   /// Ends the session (tokens) but keeps the society.
   Future<void> dropSession(ClientConfig c) => _s.delete(_sessionKey(c));

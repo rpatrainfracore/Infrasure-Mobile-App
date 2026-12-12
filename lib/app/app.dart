@@ -73,10 +73,6 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
   /// The first sign-in asks once about biometric unlock.
   void _offer() {
     final ctx = _state.navigatorKey.currentContext;
-    if (_state.shortcutOffer) {
-      _state.shortcutOffer = false;
-      if (ctx != null) showShortcutOffer(ctx, _state);
-    }
     if (!_state.bioOffer) return;
     _state.bioOffer = false;
     if (ctx != null) showBioOffer(ctx, _state);

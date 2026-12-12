@@ -11,11 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
@@ -26,14 +22,11 @@ import android.security.keystore.KeyProperties
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -41,9 +34,8 @@ import javax.crypto.SecretKey
 
 /**
  * UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks.
- * Launcher: Infrasure's icon, or the connected client's when this APK has one made from the client's current ERP
- * logo (tool/sync_client_icons.py bakes them in as activity-aliases). The app only says which one it wants
- * ("setLauncherIcon"); resetLauncher switches, and only while the app is in the background.
+ * Launcher: always Infrasure; old per-society activity-aliases are switched off (see resetLauncher). A client's own
+ * launcher icon comes only from a white-label build (its own app ID and icon), never by switching icons in this APK.
  * Biometric unlock (local_auth) needs a FragmentActivity; a keystore key per society notices new fingerprints / faces.
  */
 class MainActivity : FlutterFragmentActivity() {
@@ -112,13 +104,6 @@ class MainActivity : FlutterFragmentActivity() {
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("recents", color).apply()
                 applyRecentsColor()
                 result.success(null)
-            } else if (call.method == "setLauncherIcon") {
-                // "Infrasure" or a baked-in client alias; applied when the app next goes to the background (onStop).
-                val wanted = (call.argument<String>("alias") ?: "Infrasure").removePrefix("Launcher")
-                getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("icon", if (wanted in launcherBrands) wanted else "Infrasure").apply()
-                result.success(null)
-            } else if (call.method == "pinShortcut") {
-                result.success(pinShortcut(call.argument("id"), call.argument("label"), call.argument("logo")))
             } else if (call.method == "disableShortcut") {
                 val id = call.argument<String>("id")
                 if (id != null) ShortcutManagerCompat.disableShortcuts(this, listOf("society_$id"), "Sign in again in Infrasure")
@@ -127,52 +112,6 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
-    }
-
-    // --- home-screen shortcut for a society without a launcher icon in this APK ---
-    /** Asks the launcher to pin a shortcut that opens the app, with [logo] (a downloaded society logo) as its icon. */
-    private fun pinShortcut(id: String?, label: String?, logo: String?): Boolean {
-        if (id == null || label == null || logo == null || !ShortcutManagerCompat.isRequestPinShortcutSupported(this)) return false
-        // Only a logo the app downloaded itself (path_provider's documents folder, logos/).
-        val logos = File(dataDir, "app_flutter/logos").canonicalPath + File.separator
-        val file = File(logo)
-        if (!file.canonicalPath.startsWith(logos)) return false
-        val bmp = BitmapFactory.decodeFile(file.path) ?: return false
-        val shortcut = ShortcutInfoCompat.Builder(this, "society_$id")
-            .setShortLabel(label.take(25))
-            .setLongLabel(label)
-            .setIcon(IconCompat.createWithAdaptiveBitmap(adaptiveIcon(bmp)))
-            .setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
-            .build()
-        return try {
-            ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
-        } catch (e: IllegalStateException) {
-            false // the app is not in front
-        }
-    }
-
-    /**
-     * A 108dp adaptive-icon layer: the logo inside the safe zone, on the colour of its own edge (a tile logo) or white
-     * (a mark on a clear background).
-     */
-    private fun adaptiveIcon(logo: Bitmap): Bitmap {
-        val size = 432
-        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        var r = 0L; var g = 0L; var b = 0L; var n = 0L
-        val w = logo.width; val h = logo.height
-        for (i in 0 until 64) { // samples a ring 12% in from the edge
-            val t = i / 64.0 * 2 * Math.PI
-            val x = (w / 2 + Math.cos(t) * w * .38).toInt().coerceIn(0, w - 1)
-            val y = (h / 2 + Math.sin(t) * h * .38).toInt().coerceIn(0, h - 1)
-            val p = logo.getPixel(x, y)
-            if (Color.alpha(p) > 240) { r += Color.red(p); g += Color.green(p); b += Color.blue(p); n++ }
-        }
-        canvas.drawColor(if (n > 48) Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt()) else Color.WHITE)
-        val side = size * 60 / 108 // inside the 66dp safe zone
-        val left = (size - side) / 2
-        canvas.drawBitmap(logo, null, Rect(left, left, left + side, left + side), Paint(Paint.FILTER_BITMAP_FLAG))
-        return out
     }
 
     /** The launcher aliases in the manifest (".LauncherInfrasure" -> "Infrasure"), Infrasure, the one in use, first. */
@@ -317,27 +256,24 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     /**
-     * The home screen shows one launcher entry: the icon the app last asked for ("icon" pref: Infrasure's by default,
-     * or the connected client's), every other alias off. The wanted entry goes on first, so the app never loses its
-     * icon. While [inFront] and this task was opened from some other entry, nothing changes yet: turning that entry
-     * off can end the task, so it waits for onStop. Phones that showed an old society's icon switch back the same way.
+     * The home screen always shows Infrasure: its entry on, every other alias off. Phones that showed a society's
+     * icon before switch back without the app ever losing its icon: Infrasure goes on first, and the entry this task
+     * was opened from (while [inFront]) waits until the app is in the background.
      */
-    // TODO(next major version): delete LauncherGreenMeadows, LauncherLakeview and LauncherDhruvi (old per-society entries
-    // that only carry Infrasure's icon now) from AndroidManifest.xml, once installs from before this version have run.
+    // TODO(next major version): delete the old society aliases from AndroidManifest.xml (and this reset with them),
+    // once installs from before this version have opened the app once.
     private fun resetLauncher(inFront: Boolean) {
         val pkg = MainActivity::class.java.name.substringBeforeLast('.')
-        val prefs = getSharedPreferences("launcher", MODE_PRIVATE)
-        prefs.edit().remove("brand").apply() // the old per-society choice
-        val wanted = (prefs.getString("icon", null) ?: "Infrasure").let { if (it in launcherBrands) it else "Infrasure" }
         val openedFrom = intent?.component?.className
-        if (inFront && openedFrom != null && openedFrom.startsWith("$pkg.Launcher") && openedFrom != "$pkg.Launcher$wanted") return
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().remove("brand").apply() // the old per-society choice
         for (b in launcherBrands) {
             val cn = ComponentName(this, "$pkg.Launcher$b")
-            val want = b == wanted
+            val want = b == "Infrasure"
+            if (!want && inFront && cn.className == openedFrom) continue
             val on = when (packageManager.getComponentEnabledSetting(cn)) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
-                else -> b == "Infrasure" // the manifest default: only Infrasure
+                else -> want // the manifest default: only Infrasure
             }
             if (on != want) {
                 val state = if (want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED

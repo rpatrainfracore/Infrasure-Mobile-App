@@ -6,9 +6,8 @@
         <item name="android:windowFullscreen">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <!-- A neutral background and no fixed icon: Android 12+ then draws the launched entry's own launcher icon (the
-             client's when the app was opened from its alias, else Infrasure's). Edited by hand: do not regenerate this with
-             flutter_native_splash:create, which puts the fixed art back. -->
+        <!-- A neutral background and no fixed icon: Android 12+ then draws the app's launcher icon (Infrasure's).
+             Edited by hand: do not regenerate this with flutter_native_splash:create, which puts the fixed art back. -->
         <item name="android:windowSplashScreenBackground">@color/base</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.

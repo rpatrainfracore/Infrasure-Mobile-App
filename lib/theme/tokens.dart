@@ -108,12 +108,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get btnInsetLo => _k(0x2E);
   Color get focus => accent;
   Color get focusRing => accent.withValues(alpha: .2);
-  Color get selectRing => control.withValues(alpha: .14);
 
   /// A chosen card's or chip's wash: [control] over the page, lightly.
   Color get controlTint => control.withValues(alpha: dark ? .16 : .09);
   Color get selection => primary.withValues(alpha: .33);
-  Color get radioHi => Color.lerp(primary, shine, .35)!;
   Color get dueInk => shine;
   Color get dueGloss => _w(0x2E);
   Color get dueBorder => _w(0x66);
@@ -141,7 +139,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get orbFill => mix(ink, dark ? .06 : .04);
 
   /// The native splash's page (colors.xml `base`, light and night), so the hand-over never flashes. Neutral on purpose:
-  /// the system draws the launched icon, Infrasure's or a client's, on it.
+  /// the system draws the Infrasure launcher icon on it.
   Color get splashBg => dark ? const Color(0xFF0D0F11) : const Color(0xFFF7F3EE);
 
   /// Tablet frame around the 390px phone.

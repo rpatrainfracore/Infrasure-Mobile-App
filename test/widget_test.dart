@@ -8,8 +8,6 @@ import 'package:community_app/payments/upi.dart';
 import 'package:community_app/screens/pay_sheets.dart';
 import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/core/network/erp_api_client.dart';
-import 'package:community_app/tenant/client_icons.g.dart';
-import 'package:community_app/tenant/launcher_icon.dart';
 import 'package:community_app/tenant/logo_cache.dart';
 import 'package:community_app/widgets/bits.dart';
 import 'package:community_app/widgets/controls.dart';
@@ -997,97 +995,27 @@ void main() {
     });
   });
 
-  test('home-screen icons: Infrasure on by default; old society entries inert; each baked-in client icon has its alias and files', () {
+  test('home-screen icon: always Infrasure; old society entries kept with its icon and switched off at start', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     final aliases = RegExp(r'<activity-alias[^>]*>').allMatches(manifest).map((m) => m[0]!).toList();
-    String name(String a) => RegExp(r'android:name="\.(\w+)"').firstMatch(a)![1]!;
-    final generated = {for (final e in clientIcons.values) e.alias};
+    expect(aliases.length, greaterThan(1)); // the old ones stay, so a phone that showed one never loses its icon
     for (final a in aliases) {
-      // Only Infrasure is on at install; the others (old society entries, baked-in client icons) are switched on by MainActivity.
-      expect(a, contains(name(a) == 'LauncherInfrasure' ? 'android:enabled="true"' : 'android:enabled="false"'), reason: a);
-      if (generated.contains(name(a))) {
-        expect(a, matches(RegExp(r'android:icon="@mipmap/ic_launcher_client\w+"')), reason: a);
-        expect(a, matches(RegExp(r'android:label="@string/label_client\w+"')), reason: a); // the client's name under its icon
-      } else {
-        expect(a, contains('android:label="Infrasure"'), reason: a);
-        expect(a, contains('android:icon="@mipmap/ic_launcher"'), reason: a); // old entries keep Infrasure's icon
-      }
+      expect(a, contains('android:icon="@mipmap/ic_launcher"'), reason: a);
+      expect(a, contains('android:label="Infrasure"'), reason: a);
+      expect(a, contains(a.contains('.LauncherInfrasure') ? 'android:enabled="true"' : 'android:enabled="false"'), reason: a);
     }
-    expect(aliases.map(name), containsAll(['LauncherInfrasure', ...generated]));
-    final labels = File('android/app/src/main/res/values/client_labels.xml').readAsStringSync();
-    for (final e in clientIcons.entries) {
-      expect(e.value.alias, 'LauncherClient${e.key}');
-      expect(e.value.label, isNotEmpty);
-      expect(e.value.label.length, lessThanOrEqualTo(12)); // (an ERP app_label may be longer; ids are tested with the ERP's data)
-      final res = RegExp('name="label_client${e.key.toLowerCase()}"[^>]*>([^<]*)<').firstMatch(labels)![1]!;
-      expect(res.replaceAll(r"\'", "'").replaceAll('&amp;', '&'), e.value.label); // the string resource is the map's label
-      expect(manifest, contains('android:label="@string/label_client${e.key.toLowerCase()}"'));
-      final key = 'client${e.key.toLowerCase()}';
-      for (final f in ['mipmap-anydpi-v26/ic_launcher_$key.xml', 'mipmap-xxxhdpi/ic_launcher_$key.png', 'drawable-xxxhdpi/ic_launcher_${key}_foreground.png', 'drawable-xxxhdpi/ic_launcher_${key}_background.png']) {
-        expect(File('android/app/src/main/res/$f').existsSync(), isTrue, reason: f);
-      }
-    }
-    expect(Directory('android/app/src/main/res').listSync(recursive: true).where((f) => RegExp(r'ic_launcher_(greenmeadows|lakeview|dhruvi)').hasMatch(f.path)), isEmpty);
+    expect(Directory('android/app/src/main/res').listSync(recursive: true).where((f) => RegExp(r'ic_launcher_(greenmeadows|lakeview|dhruvi|client1004)').hasMatch(f.path)), isEmpty);
     final activity = File('android/app/src/main/kotlin/com/infrasure/community_app/MainActivity.kt').readAsStringSync();
     expect(activity, contains('resetLauncher(inFront = true)')); // on every start
-    expect(activity, contains('resetLauncher(inFront = false)')); // and when the app goes to the background
-    expect(activity, contains('"setLauncherIcon"'));
-    expect(offerHomeShortcut, isFalse);
+    expect(activity, isNot(contains('setLauncherIcon')));
   });
 
-  test('native splash (Android 12+): no fixed icon, so the system draws the launched entry\'s own icon, on a neutral page', () {
+  test('native splash (Android 12+): no fixed icon, so the system draws the Infrasure launcher icon, on a neutral page', () {
     for (final f in ['values-v31', 'values-night-v31']) {
       final styles = File('android/app/src/main/res/$f/styles.xml').readAsStringSync();
       expect(styles, isNot(contains('windowSplashScreenAnimatedIcon')), reason: f);
       expect(styles, contains('<item name="android:windowSplashScreenBackground">@color/base</item>'), reason: f);
     }
-  });
-
-  test('a client\'s icon is used only while the ERP\'s logo_path is the one it was made from', () {
-    const icons = {'1004': ClientIcon('LauncherClient1004', 'storage/v1.png', 'Dhruvi')};
-    ClientConfig c(String id, String? path) => ClientConfig(clientId: id, regNo: id, name: 'X', baseUrl: 'https://x.infrasure-tech.com', logoPath: path);
-    expect(launcherAliasFor(c('1004', 'storage/v1.png'), icons), 'LauncherClient1004'); // same logo: its icon
-    expect(launcherAliasFor(c('1004', 'storage/v2.png'), icons), isNull); // the client changed the logo: Infrasure's
-    expect(launcherAliasFor(c('1004', null), icons), isNull); // no logo_url now
-    expect(launcherAliasFor(c('2001', 'storage/v1.png'), icons), isNull); // no icon baked in for this client
-    expect(launcherAliasFor(null, icons), isNull); // nobody connected
-  });
-
-  testWidgets('the app asks for the client\'s icon on connect, Infrasure\'s when the logo changed or on leaving', (tester) async {
-    final asked = <String?>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('infrasure/launcher'), (call) async {
-      if (call.method == 'setLauncherIcon') asked.add((call.arguments as Map)['alias'] as String?);
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('infrasure/launcher'), null));
-    await tester.runAsync(() async {
-      final erp = <ClientConfig>[];
-      void serve(String path) => erp
-        ..clear()
-        ..add(ClientConfig(clientId: '2001', regNo: '2001', name: 'Society 2001', baseUrl: 'https://test.infrasure-tech.com', logoPath: path));
-      final s = AppState(
-        tenants: MockTenantRepository(delay: Duration.zero, clients: erp),
-        settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
-        bio: _FakeBio(has: false),
-        icons: const {'2001': ClientIcon('LauncherClient2001', 'storage/v1.png', 'Two')},
-      );
-      serve('storage/v1.png');
-      s.reg.text = '2001';
-      await s.connect();
-      expect(asked.last, 'LauncherClient2001'); // connected with the logo the icon was made from
-
-      serve('storage/v2.png'); // the client changed the logo: the icon is outdated
-      await s.recheckClient();
-      expect(asked.last, isNull);
-
-      serve('storage/v1.png'); // back to the baked-in logo
-      await s.recheckClient();
-      expect(asked.last, 'LauncherClient2001');
-
-      await s.leave();
-      expect(asked.last, isNull); // Infrasure's icon on leaving
-      s.dispose();
-    });
   });
 
   testWidgets('a society\'s logo is only its ERP logo: refreshed on a new logo_path (and on resume), Infrasure\'s without one, all gone on leaving', (tester) async {
@@ -1115,7 +1043,7 @@ void main() {
       await s.connect();
       await Future<void>.delayed(Duration.zero);
       expect(s.client!.logoFile, endsWith('2001_${fnv1a('storage/v1.png')}.png'));
-      expect((s.brand.brand.logoFile, s.shortcutOffer, mem.values.containsKey('shortcut.2001')), (s.client!.logoFile, false, false)); // no shortcut offer
+      expect(s.brand.brand.logoFile, s.client!.logoFile);
 
       // The ERP's logo changes: the next check downloads it, drops the old file, and the theme follows.
       serve('storage/v2.png');
@@ -1149,7 +1077,7 @@ void main() {
   });
 
   test('no society is named in lib/: names come only from the ERP; resident demo data only in DemoResidentData', () {
-    final files = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart')); // generated files carry the ERP's data
+    final files = Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'));
     for (final f in files) {
       final src = f.readAsStringSync();
       for (final society in ['Skyline', 'Green Meadows', 'Lakeview', 'Sunrise', 'Dhruvi', 'Infracore Technologies', '48210', '51375', '60482', '39127']) {
