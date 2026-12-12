@@ -6,7 +6,10 @@ import 'package:community_app/payments/card.dart';
 import 'package:community_app/payments/gateway.dart';
 import 'package:community_app/payments/upi.dart';
 import 'package:community_app/screens/pay_sheets.dart';
+import 'package:community_app/core/network/client_api_client.dart';
+import 'package:community_app/core/network/erp_api_client.dart';
 import 'package:community_app/tenant/launcher_icon.dart';
+import 'package:community_app/tenant/logo_cache.dart';
 import 'package:community_app/widgets/controls.dart';
 import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
@@ -20,9 +23,11 @@ import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,13 +212,185 @@ void main() {
       expect((await connectClient(repo([ok]), '1111')).name, 'X');
       expect(isAllowedBaseUrl('https://infracore-tech.com/v1'), isTrue);
       expect(isAllowedBaseUrl(centralBaseUrl), isTrue);
-      expect(tenantLookupUrl, startsWith('$centralBaseUrl/'));
+      for (final url in ['https://test.infrasure-tech.com', 'https://infrasure-tech.com', 'https://a.b.infracore-tech.com/x']) {
+        expect(isAllowedBaseUrl(url), isTrue, reason: url);
+      }
+      for (final url in ['http://test.infrasure-tech.com', 'https://infrasure-tech.com.evil.com', 'https://evilinfrasure-tech.com', 'https://infrasure-tech.co']) {
+        expect(isAllowedBaseUrl(url), isFalse, reason: url);
+      }
     });
 
     test('saved society that no longer passes the check is dropped', () {
       expect(ClientConfig.tryParse(ok.encode())!.clientId, 'x');
       expect(ClientConfig.tryParse(const ClientConfig(clientId: 'x', regNo: '1111', name: 'X', baseUrl: 'https://evil.com').encode()), isNull);
       expect(ClientConfig.tryParse('{not json'), isNull);
+    });
+  });
+
+  group('central ERP', () {
+    // The ERP's real GET /api/mobile-app/client answer for 1004 (tokens replaced).
+    Map<String, Object?> sample({Map<String, Object?> data = const {}}) => {
+          'status': true,
+          'message': 'Client fetched successfully',
+          'data': {
+            'id': 10,
+            'client_id': '1004',
+            'project_id': '3',
+            'project_name': 'Infrasure',
+            'client_name': 'Infracore Technologies (Dhruvi)',
+            'logo_url': 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=1004&token=erp-token',
+            'logo_path': 'storage/logoupload/W9FUU8qJVTkDok4oS23VMnUvKCXhAlzrKPO0T2Kt.png',
+            'client_url': 'https://test.infrasure-tech.com',
+            'billing_cycle': 'yearly',
+            'purchase_date': '2026-10-12',
+            'amc_due_date': '2027-10-12',
+            'amc_status': 'Current',
+            'isActive': 1,
+            'status': 'Active',
+            'isVerified': 1,
+            'verification_status': 'Verified',
+            'contact_person': 'Vedant Shukla',
+            'contact_email': null,
+            'contact_phone': null,
+            'mobile_token_generated': true,
+            'mobile_token': 'client-mobile-token',
+            'token_type': 'Bearer',
+            ...data,
+          },
+        };
+    ClientConfig fromSample(Map<String, Object?> data) => ClientConfig.fromErp((sample(data: data)['data']! as Map).cast(), regNo: '1004');
+    (HttpTenantRepository, _FakeHttp) erp(Future<ResponseBody> Function(RequestOptions o) answer) {
+      final http = _FakeHttp(answer);
+      return (HttpTenantRepository(ErpApiClient(baseUrl: 'https://erp.infracore-tech.com', token: 'erp-token', adapter: http)), http);
+    }
+
+    Future<TenantError?> err(TenantRepository r, String n) async {
+      try {
+        await connectClient(r, n);
+        return null;
+      } on TenantException catch (e) {
+        return e.error;
+      }
+    }
+
+    test('GET /client maps to the society, with the ERP token on the call', () async {
+      final (r, http) = erp((o) async => _json(200, sample()));
+      final c = await connectClient(r, '1004');
+      expect(
+        (c.clientId, c.regNo, c.name, c.baseUrl, c.projectName, c.logoUrl, c.logoPath, c.isActive, c.status, c.isVerified, c.amcStatus, c.amcDueDate),
+        (
+          '1004',
+          '1004',
+          'Infracore Technologies (Dhruvi)',
+          'https://test.infrasure-tech.com',
+          'Infrasure',
+          'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=1004&token=erp-token',
+          'storage/logoupload/W9FUU8qJVTkDok4oS23VMnUvKCXhAlzrKPO0T2Kt.png',
+          true,
+          'Active',
+          true,
+          'Current',
+          '2027-10-12',
+        ),
+      );
+      final o = http.seen.single;
+      expect((o.uri.toString(), o.method, o.headers['Authorization']), ('https://erp.infracore-tech.com/api/mobile-app/client?clientId=1004', 'GET', 'Bearer erp-token'));
+      // The saved society holds no token: not the ERP's (inside logo_url), not the society's mobile_token.
+      expect(c.encode(), allOf(isNot(contains('erp-token')), isNot(contains('client-mobile-token'))));
+      expect(ClientConfig.tryParse(c.encode())!.amcDueDate, '2027-10-12');
+      expect(ClientConfig.tryParse(c.encode())!.logoUrl, isNull);
+    });
+
+    test('null, missing and number fields never crash; the old snake_case flags still read', () {
+      final c = ClientConfig.fromErp({'client_id': 1004, 'client_name': 'D', 'client_url': null, 'isActive': '1', 'is_verified': 1, 'contact_email': null, 'mobile_token': ''}, regNo: '1004');
+      expect((c.clientId, c.baseUrl, c.projectName, c.logoUrl, c.isActive, c.isVerified, c.status, c.amcDueDate), ('1004', '', null, null, true, true, '', null));
+      expect(parseClientResponse(null, '1004'), isNull);
+      expect(parseClientResponse({'status': true, 'data': null}, '1004'), isNull);
+      expect(parseClientResponse({'status': true, 'data': {'client_name': 'no id'}}, '1004'), isNull);
+      expect(parseClientResponse('\n${jsonEncode(sample())}', '1004')!.name, 'Infracore Technologies (Dhruvi)'); // the ERP's body starts with a newline
+    });
+
+    test('not found, inactive, unverified, offline, app token refused, server off the allowed domains', () async {
+      final cases = <(Future<ResponseBody> Function(RequestOptions), TenantError)>[
+        ((o) async => _json(200, {'status': false, 'message': 'Client not found', 'data': null}), TenantError.notFound),
+        ((o) async => _json(404, {'status': false, 'message': 'Client not found', 'data': null}), TenantError.notFound),
+        ((o) async => _json(200, sample(data: {'isActive': 0})), TenantError.inactive),
+        ((o) async => _json(200, sample(data: {'status': 'Inactive'})), TenantError.inactive),
+        ((o) async => _json(200, sample(data: {'isVerified': 0})), TenantError.unverified),
+        ((o) async => _json(401, {'message': 'Unauthenticated'}), TenantError.update),
+        ((o) async => _json(500, {}), TenantError.network),
+        ((o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionTimeout), TenantError.network),
+        ((o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionError), TenantError.network),
+        ((o) async => _json(200, sample(data: {'client_url': 'https://evil.example.com'})), TenantError.unsafe),
+        ((o) async => _json(200, sample(data: {'client_url': 'http://dhruvi.infrasure-tech.com'})), TenantError.unsafe),
+      ];
+      for (final (answer, want) in cases) {
+        expect(await err(erp(answer).$1, '1004'), want, reason: want.name);
+      }
+      expect(TenantError.update.message, 'App needs an update');
+      expect(TenantError.unverified.message, 'This society isn’t verified yet.');
+    });
+
+    testWidgets('logo: downloaded once per logo_path, Infrasure\'s on any failure, cleared on leaving', (tester) async {
+      await tester.runAsync(() async {
+        final dir = await Directory.systemTemp.createTemp('logos');
+        addTearDown(() => dir.delete(recursive: true));
+        final png = File('assets/branding/demo/green_meadows.png').readAsBytesSync();
+        var downloads = 0;
+        Object answer = png;
+        final cache = LogoCache(dir: () async => dir, download: (url) async {
+          downloads++;
+          if (answer is Exception) throw answer;
+          return answer as Uint8List;
+        });
+        final c = await (erp((o) async => _json(200, sample())).$1).lookup('1004');
+
+        final first = (await cache.attach(c!)).logoFile!;
+        expect(first.replaceAll(r'\', '/'), endsWith('logos/1004_${fnv1a('storage/logoupload/W9FUU8qJVTkDok4oS23VMnUvKCXhAlzrKPO0T2Kt.png')}.png'));
+        expect((await cache.attach(c)).logoFile, first);
+        expect(downloads, 1);
+        expect(c.withLogoFile(first).brand.logo, isA<FileImage>());
+
+        // A new logo_path: downloaded again, the old file goes.
+        final next = fromSample({'logo_path': 'storage/logoupload/v2.png'});
+        final second = (await cache.attach(next)).logoFile!;
+        expect((downloads, second != first, File(first).existsSync(), File(second).existsSync()), (2, true, false, true));
+
+        // No URL, a failed download, not an image: no logo file, so Infrasure's logo.
+        expect((await cache.attach(fromSample({'logo_url': ''}))).logoFile, isNull);
+        expect((await cache.attach(fromSample({'logo_url': null}))).logoFile, isNull);
+        expect((await cache.attach(fromSample({'logo_url': 'https://evil.example.com/logo.png?token=erp-token'}))).logoFile, isNull); // the token goes nowhere else
+        expect(downloads, 2);
+        final other = fromSample({'logo_path': 'storage/logoupload/v3.png'});
+        answer = Exception('offline');
+        expect((await cache.attach(other)).logoFile, isNull);
+        answer = Uint8List.fromList(utf8.encode('<html>not found</html>'));
+        expect((await cache.attach(other)).logoFile, isNull);
+        expect(other.brand.logoKey, infrasure.logoAsset);
+
+        await cache.clear('1004');
+        expect(File(second).existsSync(), isFalse);
+      });
+    });
+
+    test('a society\'s own server gets the resident\'s token, never the ERP\'s; a 401 refreshes once and retries', () async {
+      final mem = MemoryStore(), store = ClientStore(mem);
+      final c = ClientConfig(clientId: '1004', regNo: '1004', name: 'D', baseUrl: 'https://test.infrasure-tech.com');
+      await store.saveSession(c, Session(accessToken: 'old', refreshToken: 'r1', expiresAt: DateTime.now().add(const Duration(days: 1))));
+      final sent = <String?>[];
+      final http = _FakeHttp((o) async {
+        sent.add(o.headers['Authorization'] as String?);
+        return _json(o.headers['Authorization'] == 'Bearer new' ? 200 : 401, {'ok': true});
+      });
+      var refreshed = 0;
+      final api = ClientApiClient(c, store, adapter: http, refresh: (s) async {
+        refreshed++;
+        return Session(accessToken: 'new', refreshToken: 'r2', expiresAt: DateTime.now().add(const Duration(days: 30)));
+      });
+      expect((await api.dio.get<Object?>('/dues')).statusCode, 200);
+      expect(sent, ['Bearer old', 'Bearer new']);
+      expect((refreshed, (await store.session(c))!.refreshToken), (1, 'r2'));
+      expect(http.seen.every((o) => o.uri.host == 'test.infrasure-tech.com' && o.headers['Authorization'] != 'Bearer erp-token'), isTrue);
     });
   });
 
@@ -921,6 +1098,25 @@ class _OfflineAuth extends MockAuthRepository {
     return MockAuthRepository.sessionFor(c, 'demo');
   }
 }
+
+/// The network, scripted per request.
+class _FakeHttp implements HttpClientAdapter {
+  _FakeHttp(this.answer);
+  final Future<ResponseBody> Function(RequestOptions o) answer;
+  final seen = <RequestOptions>[];
+  @override
+  Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? body, Future<void>? cancel) {
+    seen.add(o);
+    return answer(o);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody _json(int code, Object body) => ResponseBody.fromString(jsonEncode(body), code, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
 
 /// A second of frames: a single long pump would only start the animations.
 Future<void> _frames(WidgetTester tester) async {

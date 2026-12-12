@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
+import '../core/network/client_api_client.dart';
 
 import 'client.dart';
 import 'store.dart';
@@ -72,6 +75,10 @@ class MockAuthRepository implements AuthRepository {
     'lakeview': {'demo': 'lake123'},
   };
 
+  /// Societies from the live ERP, until their own servers sign residents in (see [HttpAuthRepository]).
+  static const anyOther = {'demo': 'demo123'};
+  static Map<String, String> usersOf(ClientConfig c) => users[c.clientId] ?? anyOther;
+
   /// Server-side changes that end sessions: accounts switched off, and each account's role (default 'resident').
   /// Tests change these as an admin would.
   static final deactivated = <String>{}, _revoked = <String>{};
@@ -126,12 +133,12 @@ class MockAuthRepository implements AuthRepository {
 
   Session _session(ClientConfig c, String who) => sessionFor(c, who);
 
-  bool _known(ClientConfig c, String u) => (users[c.clientId]?.containsKey(u) ?? false) && !deactivated.contains(u);
+  bool _known(ClientConfig c, String u) => usersOf(c).containsKey(u) && !deactivated.contains(u);
 
   @override
   Future<Session> login(ClientConfig c, String username, String password) async {
     await _call(c, '/auth/login');
-    if (!_known(c, username) || users[c.clientId]?[username] != password) throw const AuthException(AuthError.invalid);
+    if (!_known(c, username) || usersOf(c)[username] != password) throw const AuthException(AuthError.invalid);
     return _session(c, username);
   }
 
@@ -174,4 +181,67 @@ class MockAuthRepository implements AuthRepository {
     await save();
     await _call(c, '/auth/logout');
   }
+}
+
+/// Signs in against the society's own ERP through [ClientApiClient]. Not in use yet: the app runs on
+/// [MockAuthRepository] until the society ERP's auth endpoints are known.
+// TODO(backend): confirm every path and body below with the society ERP team, then use this in main.dart.
+class HttpAuthRepository implements AuthRepository {
+  HttpAuthRepository(this.store);
+  final ClientStore store;
+  final _apis = <String, ClientApiClient>{};
+
+  // TODO(backend): real paths.
+  static const loginPath = '/TODO/auth/login', otpPath = '/TODO/auth/otp', otpVerifyPath = '/TODO/auth/otp/verify';
+  static const resetPath = '/TODO/auth/password/reset', ssoPath = '/TODO/auth/sso', refreshPath = '/TODO/auth/refresh', logoutPath = '/TODO/auth/logout';
+
+  ClientApiClient _api(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, refresh: (s) => refresh(c, s)));
+
+  static final _open = Options(extra: {ClientApiClient.noAuth: true});
+
+  /// [path] posted to [c]'s server; its failures as [AuthException]s ([refused] for a 401 / 403).
+  Future<Object?> _post(ClientConfig c, String path, Map<String, Object?> body, {required AuthError refused, bool signed = false}) async {
+    try {
+      return (await _api(c).dio.post<Object?>(path, data: body, options: signed ? null : _open)).data;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      throw AuthException(code == 401 || code == 403 ? refused : AuthError.network);
+    }
+  }
+
+  // TODO(backend): the real response shape; assumed {access_token, refresh_token, expires_in (seconds)}.
+  static Session _session(Object? j) {
+    if (j is! Map) throw const AuthException(AuthError.network);
+    final secs = j['expires_in'];
+    return Session(
+      accessToken: '${j['access_token']}',
+      refreshToken: '${j['refresh_token']}',
+      expiresAt: DateTime.now().add(secs is int ? Duration(seconds: secs) : const Duration(days: 30)),
+    );
+  }
+
+  @override
+  Future<Session> login(ClientConfig c, String username, String password) async =>
+      _session(await _post(c, loginPath, {'username': username, 'password': password}, refused: AuthError.invalid));
+
+  @override
+  Future<void> sendOtp(ClientConfig c, String username) => _post(c, otpPath, {'username': username}, refused: AuthError.invalidOtp);
+
+  @override
+  Future<Session> verifyOtp(ClientConfig c, String username, String code) async =>
+      _session(await _post(c, otpVerifyPath, {'username': username, 'otp': code}, refused: AuthError.invalidOtp));
+
+  @override
+  Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword) =>
+      _post(c, resetPath, {'username': username, 'otp': code, 'password': newPassword}, refused: AuthError.invalidOtp);
+
+  @override
+  Future<Session> sso(ClientConfig c, AuthMethod provider) => throw UnimplementedError('TODO(backend): $ssoPath/${provider.name}');
+
+  @override
+  Future<Session> refresh(ClientConfig c, Session s) async =>
+      _session(await _post(c, refreshPath, {'refresh_token': s.refreshToken}, refused: AuthError.sessionEnded));
+
+  @override
+  Future<void> logout(ClientConfig c, Session s) => _post(c, logoutPath, {'refresh_token': s.refreshToken}, refused: AuthError.sessionEnded, signed: true);
 }

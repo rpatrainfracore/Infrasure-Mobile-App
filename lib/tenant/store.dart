@@ -62,6 +62,9 @@ class ClientStore {
 
   Future<void> saveClient(ClientConfig c) => _s.write(_clientKey, c.encode());
   Future<void> saveSession(ClientConfig c, Session s) => _s.write(_sessionKey(c), s.encode());
+
+  /// [c]'s saved session, valid or not.
+  Future<Session?> session(ClientConfig c) async => Session.tryParse(await _s.read(_sessionKey(c)));
   Future<void> saveSettings(ClientConfig c, ClientSettings s) => _s.write(_settingsKey(c), s.encode());
 
   /// Biometric unlock for [c]: 'on', 'off' (turned off or declined), or null (never asked).

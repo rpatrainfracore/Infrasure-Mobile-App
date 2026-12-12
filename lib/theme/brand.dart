@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -10,9 +11,21 @@ import 'tokens.dart';
 
 /// A brand the app can wear: its logo, and optionally colours that override what the logo gives.
 class BrandConfig {
-  const BrandConfig({required this.name, required this.logoAsset, this.primary, this.accent});
+  const BrandConfig({required this.name, required this.logoAsset, this.logoFile, this.primary, this.accent});
   final String name, logoAsset;
+
+  /// A logo downloaded to this phone; worn in place of [logoAsset] when set.
+  final String? logoFile;
   final Color? primary, accent;
+
+  /// Names the logo image (its colours are cached under it).
+  String get logoKey => logoFile ?? logoAsset;
+  ImageProvider get logo => logoFile != null ? FileImage(File(logoFile!)) : AssetImage(logoAsset);
+  Future<Uint8List> logoBytes() async {
+    if (logoFile != null) return File(logoFile!).readAsBytes();
+    final d = await rootBundle.load(logoAsset);
+    return d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes);
+  }
 }
 
 /// The default brand, worn until a society is connected.
@@ -60,10 +73,9 @@ List<int> logoSeeds(Uint8List rgba) {
   return [for (final c in picks) 0xFF000000 | c];
 }
 
-/// Reads [asset]'s pixels (at most 512 wide) and finds its seeds off the UI isolate.
-Future<List<int>> readLogoSeeds(String asset) async {
-  final data = await rootBundle.load(asset);
-  final buf = await ui.ImmutableBuffer.fromUint8List(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+/// Reads a logo's pixels (at most 512 wide) from its encoded [bytes] and finds its seeds off the UI isolate.
+Future<List<int>> readLogoSeeds(Uint8List bytes) async {
+  final buf = await ui.ImmutableBuffer.fromUint8List(bytes);
   final desc = await ui.ImageDescriptor.encoded(buf);
   final codec = await desc.instantiateCodec(targetWidth: desc.width > 512 ? 512 : null);
   final img = (await codec.getNextFrame()).image;
@@ -83,7 +95,7 @@ class BrandController extends ChangeNotifier {
   BrandConfig brand = infrasure;
 
   static const _seedKey = 'brand.seeds.';
-  final _seeds = <String, List<int>>{}; // logo asset -> its seed colours
+  final _seeds = <String, List<int>>{}; // logo key -> its seed colours
   final _reading = <String, Future<void>>{};
   final _palettes = <(String, int?, int?), BrandPalette>{}; // one instance per look, so widgets can compare them
 
@@ -98,19 +110,20 @@ class BrandController extends ChangeNotifier {
   }
 
   /// [b]'s palette: its overrides, else its logo's colours, else Infrasure's until the logo is read.
-  BrandPalette paletteFor(BrandConfig b) => _palettes.putIfAbsent((b.logoAsset, b.primary?.toARGB32(), b.accent?.toARGB32()), () {
-        final s = _seeds[b.logoAsset] ?? const [];
+  BrandPalette paletteFor(BrandConfig b) => _palettes.putIfAbsent((b.logoKey, b.primary?.toARGB32(), b.accent?.toARGB32()), () {
+        final s = _seeds[b.logoKey] ?? const [];
         return BrandPalette(b.primary ?? (s.isNotEmpty ? Color(s[0]) : defaultPrimary), b.accent ?? (s.length > 1 ? Color(s[1]) : defaultAccent));
       });
   BrandPalette get palette => paletteFor(brand);
   AppTokens tokens(Brightness b) => b == Brightness.dark ? palette.dark : palette.light;
 
   /// Reads [b]'s logo colours if not known yet, then repaints whatever shows that logo.
-  Future<void> ensure(BrandConfig b) => _seeds.containsKey(b.logoAsset) ? Future.value() : _reading.putIfAbsent(b.logoAsset, () => _read(b.logoAsset));
+  Future<void> ensure(BrandConfig b) => _seeds.containsKey(b.logoKey) ? Future.value() : _reading.putIfAbsent(b.logoKey, () => _read(b));
 
-  Future<void> _read(String asset) async {
+  Future<void> _read(BrandConfig b) async {
+    final asset = b.logoKey;
     try {
-      final s = await readLogoSeeds(asset);
+      final s = await readLogoSeeds(await b.logoBytes());
       _seeds[asset] = s;
       _palettes.removeWhere((k, _) => k.$1 == asset);
       await _prefs?.setString('$_seedKey$asset', s.join(','));
@@ -125,7 +138,7 @@ class BrandController extends ChangeNotifier {
   /// Wear [b]: read its logo first if needed, then switch (the theme animates).
   Future<void> select(BrandConfig b) async {
     await ensure(b);
-    if (brand.name == b.name && brand.logoAsset == b.logoAsset) return;
+    if (brand.name == b.name && brand.logoKey == b.logoKey) return;
     brand = b;
     notifyListeners();
   }

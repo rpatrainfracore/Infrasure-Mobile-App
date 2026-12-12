@@ -180,7 +180,16 @@ class BrandLogo extends StatelessWidget {
     final ctl = BrandScope.of(context);
     final b = brand ?? ctl.brand;
     ctl.ensure(b); // reads this logo's colours once (async), for its dark-mode filter
-    final img = Image.asset(b.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name);
+    // A downloaded logo that cannot be shown falls back to Infrasure's.
+    final img = Image(
+      image: b.logo,
+      height: height,
+      width: width,
+      fit: BoxFit.contain,
+      alignment: alignment,
+      semanticLabel: b.name,
+      errorBuilder: (_, _, _) => Image.asset(infrasure.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name),
+    );
     final dark = onDark || MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return dark ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
   }

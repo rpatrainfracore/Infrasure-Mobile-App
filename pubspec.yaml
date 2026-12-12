@@ -42,6 +42,8 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   package_info_plus: ^10.2.2
   local_auth: ^3.0.2
+  dio: ^5.11.1
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

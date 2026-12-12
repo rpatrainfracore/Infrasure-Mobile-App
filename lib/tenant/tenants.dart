@@ -1,12 +1,22 @@
+import 'dart:convert';
 import 'dart:ui';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
+import '../core/network/erp_api_client.dart';
+import '../core/network/erp_endpoints.dart';
 import 'client.dart';
 
 /// Why a society could not be connected; [message] is what the user sees.
 enum TenantError {
   notFound('We couldn’t find a society with this number'),
   inactive('This society’s account is inactive. Contact your society office.'),
+  unverified('This society isn’t verified yet.'),
   network('Check your internet and try again'),
+
+  /// The ERP refused the app's own token: only a new build fixes that.
+  update('App needs an update'),
   unsafe('We couldn’t connect to this society safely. Contact your society office.');
 
   const TenantError(this.message);
@@ -29,21 +39,15 @@ abstract class TenantRepository {
   Future<List<ClientConfig>> search(String query);
 }
 
-// TODO(backend): the real paths on centralBaseUrl are not known yet; these are placeholders.
-const tenantLookupPath = '/api/TODO/tenants/{regNo}';
-const tenantSearchPath = '/api/TODO/tenants?q={query}';
-
-/// The one URL the app asks about a registration number; the society's own server comes from its answer.
-const tenantLookupUrl = '$centralBaseUrl$tenantLookupPath';
-const tenantSearchUrl = '$centralBaseUrl$tenantSearchPath';
-
-/// Looks up [regNo] and checks the answer before the app uses it: found, active, and served from an allowed https host.
+/// Looks up [regNo] and checks the answer before the app uses it: found, active, verified, and served from an
+/// allowed https host.
 Future<ClientConfig> connectClient(TenantRepository repo, String regNo) async {
   if (regNoError(regNo) != null) throw const TenantException(TenantError.notFound);
   final c = await repo.lookup(regNo);
   if (c == null) throw const TenantException(TenantError.notFound);
+  if (!c.isActive || c.status.toLowerCase() != 'active') throw const TenantException(TenantError.inactive);
+  if (!c.isVerified) throw const TenantException(TenantError.unverified);
   if (!isAllowedBaseUrl(c.baseUrl)) throw const TenantException(TenantError.unsafe);
-  if (!c.isActive) throw const TenantException(TenantError.inactive);
   return c;
 }
 
@@ -103,15 +107,41 @@ class MockTenantRepository implements TenantRepository {
   }
 }
 
-/// The real directory, once the backend is live.
-// TODO(backend): GET tenantLookupUrl (regNo already checked by regNoError, so only digits go in the URL):
-//   200 -> ClientConfig.fromJson(body); 404 -> null; timeout / SocketException -> TenantException(TenantError.network).
-//   GET tenantSearchUrl with Uri.encodeQueryComponent(query) -> list of ClientConfig.fromJson.
-//   Pin erp.infracore-tech.com's certificate, and keep connectClient's allowed-host check on every answer.
+/// The central ERP's directory: `GET /api/mobile-app/client?clientId=<registration number>`.
 class HttpTenantRepository implements TenantRepository {
-  @override
-  Future<ClientConfig?> lookup(String regNo) => throw UnimplementedError('GET ${tenantLookupUrl.replaceFirst('{regNo}', regNo)}');
+  HttpTenantRepository(this.erp);
+  final ErpApiClient erp;
 
   @override
-  Future<List<ClientConfig>> search(String query) => throw UnimplementedError('GET $tenantSearchUrl');
+  Future<ClientConfig?> lookup(String regNo) async {
+    final Object? body;
+    try {
+      body = (await erp.dio.get<Object?>(ErpEndpoints.client, queryParameters: {'clientId': regNo})).data;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 404) return null;
+      if (code == 401 || code == 403) {
+        debugPrint('Central ERP refused the app token ($code): build with a valid ERP_API_TOKEN.'); // for developers only
+        throw const TenantException(TenantError.update);
+      }
+      throw const TenantException(TenantError.network); // offline, timeout, server error
+    }
+    return parseClientResponse(body, regNo);
+  }
+
+  // shortcut: the ERP has no society search yet, so "Don't know your registration number?" finds none; call its
+  // search endpoint here once there is one.
+  @override
+  Future<List<ClientConfig>> search(String query) async => const [];
+}
+
+/// The society in a `GET /client` answer, or null when the ERP says there is none (`status: false`, no data).
+ClientConfig? parseClientResponse(Object? body, String regNo) {
+  try {
+    final j = body is String ? jsonDecode(body) : body;
+    if (j is! Map || j['status'] == false || j['data'] is! Map) return null;
+    return ClientConfig.fromErp((j['data'] as Map).cast<String, Object?>(), regNo: regNo);
+  } on FormatException {
+    return null; // a society without an id or name cannot be used
+  }
 }

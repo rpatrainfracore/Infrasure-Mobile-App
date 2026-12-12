@@ -1,0 +1,4 @@
+{
+  "ERP_BASE_URL": "https://erp.infracore-tech.com",
+  "ERP_API_TOKEN": "<ask the ERP team; never commit the real value>"
+}

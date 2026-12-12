@@ -29,7 +29,7 @@ class _SplashOverlayState extends State<SplashOverlay> {
     if (_asked) return;
     _asked = true;
     // The native splash stays until both logos can paint; precacheImage completes on errors too, so it always goes.
-    Future.wait([precacheImage(_native, context), precacheImage(AssetImage(BrandScope.of(context).brand.logoAsset), context)]).then((_) {
+    Future.wait([precacheImage(_native, context), precacheImage(BrandScope.of(context).brand.logo, context)]).then((_) {
       FlutterNativeSplash.remove();
       if (mounted) setState(() => _ready = true);
     });

@@ -9,6 +9,7 @@ import '../tenant/auth.dart';
 import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
 import '../tenant/launcher_icon.dart';
+import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
 import '../tenant/store.dart';
 import '../tenant/tenants.dart';
@@ -23,8 +24,9 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
       : tenants = tenants ?? MockTenantRepository(),
+        logos = logos ?? LogoCache(),
         lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
         bio = bio ?? DeviceBiometrics(),
         // A saved session with biometric unlock on opens behind the lock screen.
@@ -37,6 +39,9 @@ class AppState extends ChangeNotifier {
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
+
+  /// Societies' logos from the ERP, kept on the phone.
+  final LogoCache logos;
 
   /// Card and net banking payments (test mode until a real gateway is wired in).
   final PaymentGateway gateway;
@@ -205,7 +210,7 @@ class AppState extends ChangeNotifier {
     final ClientSettings st;
     try {
       (c, st) = await busyWhile(() async {
-        final c = await connectClient(tenants, v);
+        final c = await logos.attach(await connectClient(tenants, v));
         return (c, await settingsRepo.fetch(c.clientId));
       });
     } on TenantException catch (e) {
@@ -223,12 +228,13 @@ class AppState extends ChangeNotifier {
     go('login');
   }
 
-  /// Startup work behind the splash: refresh the saved society's settings (the cached ones stay if this fails), and
-  /// check an open session with the server (a locked one is checked after the fingerprint).
+  /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the cached
+  /// ones stay if this fails), and check an open session with the server (a locked one is checked after the fingerprint).
   Future<void> startup() async {
     bioAvailable = await bio.available();
     final c = client;
     if (c == null) return;
+    recheckClient().ignore();
     if (!locked && session != null) checkSession().ignore();
     try {
       final st = await settingsRepo.fetch(c.clientId);
@@ -239,6 +245,30 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('Client settings not refreshed: $e');
     }
+  }
+
+  /// Asks the ERP about the saved society again, quietly: its name or logo may have changed. Offline (or an app
+  /// token the ERP refuses) keeps what is saved; a society the ERP no longer has, or has switched off, is left.
+  Future<void> recheckClient() async {
+    final c = client;
+    if (c == null) return;
+    ClientConfig fresh;
+    try {
+      fresh = await connectClient(tenants, c.regNo);
+    } on TenantException catch (e) {
+      if (client != c || e.error == TenantError.network || e.error == TenantError.update) return;
+      await leave();
+      return setRegErr(e.error.message);
+    } catch (e) {
+      return;
+    }
+    if (client != c) return;
+    fresh = await logos.attach(fresh); // the same logo_path is already on the phone: no download
+    if (client != c) return;
+    client = fresh;
+    await _keep(clients.saveClient(fresh));
+    await brand.select(fresh.brand);
+    notifyListeners();
   }
 
   /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.
@@ -431,6 +461,7 @@ class AppState extends ChangeNotifier {
       if (s != null) auth.logout(c, s).ignore(); // best effort: the tokens go from this phone either way
       await clients.forget(c);
       await bio.deleteKey(c.clientId);
+      await logos.clear(c.clientId);
     }
     await brand.select(infrasure);
     setLauncherIcon(null).ignore();

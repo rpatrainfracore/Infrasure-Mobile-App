@@ -54,3 +54,6 @@ android/key.properties
 
 # Built APKs (Infrasure.apk is a copy of the release build)
 *.apk
+
+# ERP settings with the real token (env/erp.example.json is the template)
+env/erp.json
