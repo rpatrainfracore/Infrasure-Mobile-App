@@ -165,7 +165,8 @@ class H3 extends StatelessWidget {
   );
 }
 
-/// A brand's logo: two-tone in light mode, its light version (dark-mode filter) in dark mode or when [onDark].
+/// A brand's logo: as it is in light mode; on dark (dark mode or [onDark]) a two-tone mark gets its light version
+/// (the dark-mode filter), while a logo with its own background (a tile, see [solidLogo]) stays as it is.
 /// [brand] defaults to the one the app wears.
 class BrandLogo extends StatelessWidget {
   const BrandLogo({super.key, this.brand, required this.height, this.width, this.onDark = false, this.alignment = Alignment.center});
@@ -191,7 +192,7 @@ class BrandLogo extends StatelessWidget {
       errorBuilder: (_, _, _) => Image.asset(infrasure.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name),
     );
     final dark = onDark || MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return dark ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
+    return dark && !ctl.isSolid(b) ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
   }
 }
 

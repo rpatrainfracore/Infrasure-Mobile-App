@@ -79,6 +79,29 @@ void main() {
         })
         .then((v) => v!);
     expect(await seeds(infrasure.logoAsset), [0xFF22344B, 0xFFD35400]);
+
+    // Marks on a clear background get the dark-mode filter; a logo with its own background (an app-icon tile) does not.
+    Future<bool> solid(String asset) => tester
+        .runAsync(() async {
+          final img = (await (await ui.instantiateImageCodec(File(asset).readAsBytesSync())).getNextFrame()).image;
+          return solidLogo((await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List());
+        })
+        .then((v) => v!);
+    for (final a in [infrasure.logoAsset, 'assets/branding/demo/green_meadows.png', 'assets/branding/demo/lakeview.png']) {
+      expect(await solid(a), isFalse, reason: a);
+    }
+    final tile = Uint8List(64 * 64 * 4);
+    for (var i = 0; i < tile.length; i += 4) {
+      tile.setAll(i, [0x65, 0x33, 0x4E, 0xFF]); // Dhruvi's maroon, opaque
+    }
+    expect(solidLogo(tile), isTrue);
+    for (var i = 3; i < tile.length * 3 ~/ 10; i += 4) {
+      tile[i] = 0; // 30% see-through: a mark, not a tile
+    }
+    expect(solidLogo(tile), isFalse);
+    // Before its pixels are read, a downloaded logo is shown as it is on dark; a bundled one gets the filter.
+    expect(BrandController().isSolid(const BrandConfig(name: 'D', logoAsset: 'assets/branding/logo_twotone.png', logoFile: '/logos/1004_x.png')), isTrue);
+    expect(BrandController().isSolid(infrasure), isFalse);
     expect(await seeds('assets/branding/demo/green_meadows.png'), [0xFF1E5B3A, 0xFFE3A21A]);
     expect(await seeds('assets/branding/demo/lakeview.png'), [0xFF0B4F6C, 0xFFE85D4A]);
 
