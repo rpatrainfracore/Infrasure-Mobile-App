@@ -41,7 +41,7 @@ import javax.crypto.SecretKey
 
 /**
  * UPI intent payments: lists the phone's UPI apps and hands a upi://pay link to the one the user picks.
- * Launcher icon per society: one activity-alias per brand, switched when the app goes to the background.
+ * Launcher: always Infrasure; old per-society activity-aliases are switched off (see resetLauncher).
  * Biometric unlock (local_auth) needs a FragmentActivity; a keystore key per society notices new fingerprints / faces.
  */
 class MainActivity : FlutterFragmentActivity() {
@@ -110,12 +110,12 @@ class MainActivity : FlutterFragmentActivity() {
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("recents", color).apply()
                 applyRecentsColor()
                 result.success(null)
-            } else if (call.method == "setLauncherIcon") {
-                val brand = call.argument<String>("brand").takeIf { it in launcherBrands } ?: launcherBrands[0]
-                getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("brand", brand).apply()
-                result.success(null)
             } else if (call.method == "pinShortcut") {
                 result.success(pinShortcut(call.argument("id"), call.argument("label"), call.argument("logo")))
+            } else if (call.method == "disableShortcut") {
+                val id = call.argument<String>("id")
+                if (id != null) ShortcutManagerCompat.disableShortcuts(this, listOf("society_$id"), "Sign in again in Infrasure")
+                result.success(null)
             } else {
                 result.notImplemented()
             }
@@ -168,7 +168,7 @@ class MainActivity : FlutterFragmentActivity() {
         return out
     }
 
-    /** The launcher aliases in the manifest (".LauncherInfrasure" -> "Infrasure"), Infrasure, the default, first. */
+    /** The launcher aliases in the manifest (".LauncherInfrasure" -> "Infrasure"), Infrasure, the one in use, first. */
     private val launcherBrands: List<String> by lazy {
         val pkg = MainActivity::class.java.name.substringBeforeLast('.')
         val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
@@ -231,6 +231,7 @@ class MainActivity : FlutterFragmentActivity() {
     // --- Recents: never the app's content (dues, names), a card in the society's colour instead ---
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        resetLauncher(inFront = true)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         applyRecentsColor()
         // Sent only by the system (protected broadcast).
@@ -301,23 +302,35 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Switching the icon ends this task, and with it any app opened from here: so only when the resident
-        // leaves the app (Home, Recents, Back out), never while a UPI app is open to answer a payment.
+        // Only when the resident leaves the app (Home, Recents, Back out), never while a UPI app is open to answer
+        // a payment: turning off the entry this task was opened from can end the task.
         if ((!leaving && !isFinishing) || pending != null) return
         leaving = false
-        // Nothing saved (new install, or storage cleared): the Infrasure icon.
-        val want = getSharedPreferences("launcher", MODE_PRIVATE).getString("brand", null)?.takeIf { it in launcherBrands } ?: launcherBrands[0]
+        resetLauncher(inFront = false)
+    }
+
+    /**
+     * The home screen always shows Infrasure: its entry on, every other alias off. Phones that showed a society's
+     * icon before switch back without the app ever losing its icon: Infrasure goes on first, and the entry this task
+     * was opened from (while [inFront]) waits until the app is in the background.
+     */
+    // TODO(next major version): delete the old society aliases from AndroidManifest.xml (and this reset with them),
+    // once installs from before this version have opened the app once.
+    private fun resetLauncher(inFront: Boolean) {
         val pkg = MainActivity::class.java.name.substringBeforeLast('.')
-        // The wanted entry first, so there is never a moment without a launcher icon.
-        for (b in launcherBrands.sortedBy { it != want }) {
+        val openedFrom = intent?.component?.className
+        getSharedPreferences("launcher", MODE_PRIVATE).edit().remove("brand").apply() // the old per-society choice
+        for (b in launcherBrands) {
             val cn = ComponentName(this, "$pkg.Launcher$b")
+            val want = b == "Infrasure"
+            if (!want && inFront && cn.className == openedFrom) continue
             val on = when (packageManager.getComponentEnabledSetting(cn)) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
-                else -> b == launcherBrands[0] // the manifest default: only Infrasure
+                else -> want // the manifest default: only Infrasure
             }
-            if (on != (b == want)) {
-                val state = if (b == want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            if (on != want) {
+                val state = if (want) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
                 packageManager.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
             }
         }

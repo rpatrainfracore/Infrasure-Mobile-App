@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -51,21 +50,21 @@ Future<ClientConfig> connectClient(TenantRepository repo, String regNo) async {
   return c;
 }
 
-/// Demo directory with a real network's delay.
+/// Demo directory with a real network's delay, for tests (the app uses [HttpTenantRepository]). No logos: a society's
+/// look comes only from its ERP logo.
 class MockTenantRepository implements TenantRepository {
   MockTenantRepository({this.delay = const Duration(milliseconds: 800), List<ClientConfig>? clients}) : clients = clients ?? demoClients;
   final Duration delay;
   final List<ClientConfig> clients;
 
   static const demoClients = [
-    ClientConfig(clientId: 'skyline', regNo: '48210', name: 'Skyline Heights', baseUrl: 'https://skyline.infracore-tech.com', area: 'Satellite, Ahmedabad', logoAsset: 'assets/branding/logo_twotone.png'),
+    ClientConfig(clientId: 'skyline', regNo: '48210', name: 'Skyline Heights', baseUrl: 'https://skyline.infracore-tech.com', area: 'Satellite, Ahmedabad'),
     ClientConfig(
       clientId: 'greenmeadows',
       regNo: '51375',
       name: 'Green Meadows Society',
       baseUrl: 'https://greenmeadows.infracore-tech.com',
       area: 'Bopal, Ahmedabad',
-      logoAsset: 'assets/branding/demo/green_meadows.png',
     ),
     ClientConfig(
       clientId: 'lakeview',
@@ -73,7 +72,6 @@ class MockTenantRepository implements TenantRepository {
       name: 'Lakeview Residency',
       baseUrl: 'https://lakeview.infracore-tech.com',
       area: 'Vastrapur, Ahmedabad',
-      logoAsset: 'assets/branding/demo/lakeview.png',
     ),
     ClientConfig(
       clientId: 'sunrise',
@@ -81,8 +79,6 @@ class MockTenantRepository implements TenantRepository {
       name: 'Sunrise Apartments',
       baseUrl: 'https://sunrise.infracore-tech.com',
       area: 'Prahlad Nagar, Ahmedabad',
-      primary: Color(0xFF6B3FA0),
-      accent: Color(0xFFE0A100),
       isActive: false,
     ),
   ];

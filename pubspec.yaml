@@ -71,7 +71,6 @@ flutter:
   # Put infrasure-logo.png here to replace the wordmark on auth screens.
   assets:
     - assets/branding/
-    - assets/branding/demo/
 
   # Bundled, never downloaded at runtime. Has ₹ (U+20B9) and tabular figures (tnum).
   fonts:

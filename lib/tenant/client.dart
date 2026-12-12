@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import '../theme/brand.dart';
 
@@ -44,12 +43,9 @@ class ClientConfig {
     required this.baseUrl,
     this.area,
     this.projectName,
-    this.logoAsset,
     this.logoUrl,
     this.logoPath,
     this.logoFile,
-    this.primary,
-    this.accent,
     this.isActive = true,
     this.status = 'Active',
     this.isVerified = true,
@@ -83,21 +79,18 @@ class ClientConfig {
   /// Where the society is, shown in search results; the ERP's project name.
   final String? area, projectName;
 
-  /// A bundled logo (demo societies), or one the ERP serves at [logoUrl] (its file [logoPath] names the version),
-  /// downloaded once to [logoFile] on this phone. [logoUrl] carries the ERP token, so it is never saved or logged:
-  /// each check with the ERP brings a fresh one.
-  final String? logoAsset, logoUrl, logoPath, logoFile;
-
-  /// Brand colours that override what the logo gives.
-  final Color? primary, accent;
+  /// The logo the ERP serves at [logoUrl] (its file [logoPath] names the version), downloaded once to [logoFile] on
+  /// this phone. The only logo a society has: none of its own is bundled. [logoUrl] carries the ERP token, so it is
+  /// never saved or logged: each check with the ERP brings a fresh one.
+  final String? logoUrl, logoPath, logoFile;
 
   /// The ERP's account state: in use only when active, status "Active" and verified.
   final bool isActive, isVerified;
   final String status;
   final String? amcStatus, amcDueDate;
 
-  /// Its logo (downloaded, bundled, or Infrasure's when it has none) and colours.
-  BrandConfig get brand => BrandConfig(name: name, logoAsset: logoAsset ?? infrasure.logoAsset, logoFile: logoFile, primary: primary, accent: accent);
+  /// Its look: its downloaded ERP logo and the colours read from it; Infrasure's while it has none.
+  BrandConfig get brand => BrandConfig(name: name, logoAsset: infrasure.logoAsset, logoFile: logoFile);
 
   /// The same society on the same server, even if the ERP has since changed its name or logo.
   @override
@@ -112,12 +105,9 @@ class ClientConfig {
         baseUrl: baseUrl,
         area: area,
         projectName: projectName,
-        logoAsset: logoAsset,
         logoUrl: logoUrl,
         logoPath: logoPath,
         logoFile: f,
-        primary: primary,
-        accent: accent,
         isActive: isActive,
         status: status,
         isVerified: isVerified,
@@ -132,11 +122,8 @@ class ClientConfig {
         'baseUrl': baseUrl,
         'area': area,
         'projectName': projectName,
-        'logoAsset': logoAsset,
         'logoPath': logoPath,
         'logoFile': logoFile,
-        'primary': primary?.toARGB32(),
-        'accent': accent?.toARGB32(),
         'isActive': isActive,
         'status': status,
         'isVerified': isVerified,
@@ -145,7 +132,6 @@ class ClientConfig {
       };
 
   factory ClientConfig.fromJson(Map<String, Object?> j) {
-    Color? color(Object? v) => v is int ? Color(v) : null;
     return ClientConfig(
       clientId: j['clientId']! as String,
       regNo: j['regNo']! as String,
@@ -153,11 +139,8 @@ class ClientConfig {
       baseUrl: j['baseUrl']! as String,
       area: j['area'] as String?,
       projectName: j['projectName'] as String?,
-      logoAsset: j['logoAsset'] as String?,
       logoPath: j['logoPath'] as String?,
       logoFile: j['logoFile'] as String?,
-      primary: color(j['primary']),
-      accent: color(j['accent']),
       isActive: j['isActive'] != false,
       status: j['status'] as String? ?? 'Active',
       isVerified: j['isVerified'] != false,

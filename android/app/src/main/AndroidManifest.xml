@@ -25,8 +25,9 @@
               android:resource="@style/NormalTheme"
               />
         </activity>
-        <!-- Launcher entries, one per society brand; exactly one is enabled (MainActivity switches them when the app
-             goes to the background). Default: Infrasure. In production, a white-label build per client is better. -->
+        <!-- The launcher shows Infrasure only. The other aliases are left from per-society icons and kept, all with the
+             Infrasure icon, so a phone that showed one never loses its app icon; MainActivity switches them off.
+             TODO(next major version): delete LauncherGreenMeadows, LauncherLakeview and LauncherDhruvi. -->
         <activity-alias
             android:name=".LauncherInfrasure"
             android:targetActivity=".MainActivity"
@@ -44,8 +45,8 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_greenmeadows"
-            android:label="Green Meadows">
+            android:icon="@mipmap/ic_launcher"
+            android:label="Infrasure">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -56,21 +57,20 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_lakeview"
-            android:label="Lakeview">
+            android:icon="@mipmap/ic_launcher"
+            android:label="Infrasure">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
-        <!-- Live ERP societies with an icon in this APK (see bundledLauncherIcons in lib/tenant/launcher_icon.dart). -->
         <activity-alias
             android:name=".LauncherDhruvi"
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_dhruvi"
-            android:label="Dhruvi">
+            android:icon="@mipmap/ic_launcher"
+            android:label="Infrasure">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

@@ -231,15 +231,14 @@ class AppState extends ChangeNotifier {
     await _keep(clients.saveClient(c));
     await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
-    setLauncherIcon(c).ignore();
     toast('Connected to ${c.name}');
     go('login');
     _offerShortcut(c).ignore();
   }
 
-  /// A society without its own launcher icon here: offer its logo as a home-screen shortcut, once ever.
+  /// Offers the society's logo as a home-screen shortcut, once ever; off while [offerHomeShortcut] is.
   Future<void> _offerShortcut(ClientConfig c) async {
-    if (bundledLauncherIcons.containsKey(c.clientId) || c.logoFile == null) return;
+    if (!offerHomeShortcut || c.logoFile == null) return;
     try {
       if (await clients.shortcutAsked(c)) return;
     } catch (_) {}
@@ -262,7 +261,6 @@ class AppState extends ChangeNotifier {
     bioAvailable = await bio.available();
     final c = client;
     if (c == null) return;
-    setLauncherIcon(c).ignore(); // an install from before this society had its own icon
     recheckClient().ignore();
     if (!locked && session != null) checkSession().ignore();
     try {
@@ -278,7 +276,11 @@ class AppState extends ChangeNotifier {
 
   /// Asks the ERP about the saved society again, quietly: its name or logo may have changed. Offline (or an app
   /// token the ERP refuses) keeps what is saved; a society the ERP no longer has, or has switched off, is left.
-  Future<void> recheckClient() async {
+  /// One at a time (start, resume and a retry can overlap): a second call gets the check already running.
+  Future<void> recheckClient() => _rechecking ??= _recheckClient().whenComplete(() => _rechecking = null);
+  Future<void>? _rechecking;
+
+  Future<void> _recheckClient() async {
     final c = client;
     if (c == null) return;
     ClientConfig fresh;
@@ -294,9 +296,12 @@ class AppState extends ChangeNotifier {
     if (client != c) return;
     fresh = await logos.attach(fresh); // the same logo_path is already on the phone: no download
     if (client != c) return;
+    final old = client!;
     client = fresh;
     await _keep(clients.saveClient(fresh));
     await brand.select(fresh.brand);
+    if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
+    if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
     notifyListeners();
   }
 
@@ -459,6 +464,7 @@ class AppState extends ChangeNotifier {
     } else if (st == AppLifecycleState.resumed) {
       final at = _bgAt;
       _bgAt = null;
+      if (at != null) recheckClient().ignore(); // back from the background: a new logo or a switched-off society shows
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
         lockMsg = null;
@@ -492,9 +498,10 @@ class AppState extends ChangeNotifier {
       await clients.forget(c);
       await bio.deleteKey(c.clientId);
       await logos.clear(c.clientId);
+      disableShortcut(c.clientId).ignore();
     }
     await brand.select(infrasure);
-    setLauncherIcon(null).ignore();
+    if (c != null) await brand.forget(c.brand); // its logo's colours go with it
     go('register');
   }
 

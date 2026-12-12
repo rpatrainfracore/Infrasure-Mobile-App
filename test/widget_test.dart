@@ -69,7 +69,7 @@ void main() {
     expect(apply([0xD3, 0x54, 0x00]), [0xD3, 0x54, 0x00]);
   });
 
-  testWidgets('logo colours: Infrasure gives navy and orange, demo logos their two colours; every palette reads', (tester) async {
+  testWidgets('logo colours: Infrasure gives navy and orange, a tile logo its own colour; every palette reads', (tester) async {
     Future<List<int>> seeds(String asset) => tester
         .runAsync(() async {
           final codec = await ui.instantiateImageCodec(File(asset).readAsBytesSync());
@@ -87,9 +87,7 @@ void main() {
           return solidLogo((await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List());
         })
         .then((v) => v!);
-    for (final a in [infrasure.logoAsset, 'assets/branding/demo/green_meadows.png', 'assets/branding/demo/lakeview.png']) {
-      expect(await solid(a), isFalse, reason: a);
-    }
+    expect(await solid(infrasure.logoAsset), isFalse);
     final tile = Uint8List(64 * 64 * 4);
     for (var i = 0; i < tile.length; i += 4) {
       tile.setAll(i, [0x65, 0x33, 0x4E, 0xFF]); // Dhruvi's maroon, opaque
@@ -102,21 +100,28 @@ void main() {
     // Before its pixels are read, a downloaded logo is shown as it is on dark; a bundled one gets the filter.
     expect(BrandController().isSolid(const BrandConfig(name: 'D', logoAsset: 'assets/branding/logo_twotone.png', logoFile: '/logos/1004_x.png')), isTrue);
     expect(BrandController().isSolid(infrasure), isFalse);
-    expect(await seeds('assets/branding/demo/green_meadows.png'), [0xFF1E5B3A, 0xFFE3A21A]);
-    expect(await seeds('assets/branding/demo/lakeview.png'), [0xFF0B4F6C, 0xFFE85D4A]);
-
-    // Dhruvi (1004): a tile logo. Its colour is the tile's maroon, not the white mark's soft edges.
-    final (dhruvi, dhruviSolid) = (await tester.runAsync(() => readLogoSeeds(File('assets/branding/clients/1004.png').readAsBytesSync())))!;
-    expect(dhruvi, [0xFF66334E]);
-    expect(dhruviSolid, isTrue);
+    // A tile logo (an app-icon square with a white mark, like 1004's): its colour is the tile's, not the greys of
+    // the mark's soft edges.
+    const w = 64;
+    final icon = Uint8List(w * w * 4);
+    for (var y = 0; y < w; y++) {
+      final d = (y - 32).abs(); // a white bar across the tile, with a 3px soft edge of blends
+      final t = d < 8 ? 1.0 : (d < 11 ? (11 - d) / 4 : 0.0);
+      int mix(int c) => (c + (255 - c) * t).round();
+      for (var x = 0; x < w; x++) {
+        icon.setAll((y * w + x) * 4, [mix(0x1F), mix(0x6B), mix(0x2E), 0xFF]);
+      }
+    }
+    expect(logoSeeds(icon, width: w), [0xFF1F6B2E]);
+    expect(solidLogo(icon), isTrue);
 
     final palettes = <String, BrandPalette>{
-      for (final client in MockTenantRepository.demoClients)
-        client.name: await (() async {
-          final s = client.logoAsset == null ? const <int>[] : await seeds(client.logoAsset!);
-          return BrandPalette(client.primary ?? Color(s[0]), client.accent ?? Color(s[1]));
-        })(),
-      'Dhruvi': BrandPalette(Color(dhruvi[0]), accentFor(Color(dhruvi[0]))),
+      // Infrasure, and logos like the ones societies have served: green and gold, teal and coral, a maroon tile.
+      'Infrasure': BrandPalette(defaultPrimary, defaultAccent),
+      'green & gold': BrandPalette(const Color(0xFF1E5B3A), const Color(0xFFE3A21A)),
+      'teal & coral': BrandPalette(const Color(0xFF0B4F6C), const Color(0xFFE85D4A)),
+      'maroon tile': BrandPalette(const Color(0xFF66334E), accentFor(const Color(0xFF66334E))),
+      'green tile': BrandPalette(const Color(0xFF1F6B2E), accentFor(const Color(0xFF1F6B2E))),
       // Hard cases: a near-white primary (what Dhruvi's logo gave before), a grey one, a pale accent.
       'near-white primary': BrandPalette(const Color(0xFFEEE9EC), const Color(0xFF66334E)),
       'grey primary': BrandPalette(const Color(0xFF777777), const Color(0xFFF2D35E)),
@@ -382,7 +387,7 @@ void main() {
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('logos');
         addTearDown(() => dir.delete(recursive: true));
-        final png = File('assets/branding/demo/green_meadows.png').readAsBytesSync();
+        final png = File('assets/branding/app_icon.png').readAsBytesSync();
         var downloads = 0;
         Object answer = png;
         final cache = LogoCache(dir: () async => dir, download: (url) async {
@@ -986,52 +991,77 @@ void main() {
     });
   });
 
-  test('launcher icon per society, Infrasure for any other', () {
-    expect(launcherIconFor(MockTenantRepository.demoClients[1]), 'GreenMeadows');
-    expect(launcherIconFor(MockTenantRepository.demoClients[2]), 'Lakeview');
-    expect(launcherIconFor(MockTenantRepository.demoClients[0]), 'Infrasure');
-    expect(launcherIconFor(null), 'Infrasure');
-    // The live ERP society with an icon in this APK; any other keeps Infrasure's.
-    expect(launcherIconFor(const ClientConfig(clientId: '1004', regNo: '1004', name: 'Infracore Technologies (Dhruvi)', baseUrl: 'https://test.infrasure-tech.com')), 'Dhruvi');
-    expect(launcherIconFor(const ClientConfig(clientId: '2001', regNo: '2001', name: 'X', baseUrl: 'https://x.infrasure-tech.com')), 'Infrasure');
-    // Every alias named here is in the manifest, and its icon resource exists.
+  test('home-screen icon: always Infrasure; old society entries kept with its icon and switched off at start', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    for (final alias in bundledLauncherIcons.values) {
-      expect(manifest, contains('android:name=".Launcher$alias"'), reason: alias);
+    final aliases = RegExp(r'<activity-alias[^>]*>').allMatches(manifest).map((m) => m[0]!).toList();
+    expect(aliases.length, greaterThan(1)); // the old ones stay, so a phone that showed one never loses its icon
+    for (final a in aliases) {
+      expect(a, contains('android:icon="@mipmap/ic_launcher"'), reason: a);
+      expect(a, contains('android:label="Infrasure"'), reason: a);
+      expect(a, contains(a.contains('.LauncherInfrasure') ? 'android:enabled="true"' : 'android:enabled="false"'), reason: a);
     }
-    expect(File('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_dhruvi.xml').existsSync(), isTrue);
+    expect(Directory('android/app/src/main/res').listSync(recursive: true).where((f) => RegExp(r'ic_launcher_(greenmeadows|lakeview|dhruvi)').hasMatch(f.path)), isEmpty);
+    final activity = File('android/app/src/main/kotlin/com/infrasure/community_app/MainActivity.kt').readAsStringSync();
+    expect(activity, contains('resetLauncher(inFront = true)')); // on every start
+    expect(activity, isNot(contains('setLauncherIcon')));
+    expect(offerHomeShortcut, isFalse);
   });
 
-  testWidgets('home-screen shortcut: offered once for a society without its own icon, never for a bundled one', (tester) async {
+  testWidgets('a society\'s logo is only its ERP logo: refreshed on a new logo_path (and on resume), Infrasure\'s without one, all gone on leaving', (tester) async {
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('logos');
       addTearDown(() => dir.delete(recursive: true));
-      final png = File('assets/branding/demo/green_meadows.png').readAsBytesSync();
-      ClientConfig erp(String id) => ClientConfig(clientId: id, regNo: id, name: 'Society $id', baseUrl: 'https://test.infrasure-tech.com', logoUrl: 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=$id', logoPath: 'storage/$id.png');
+      final png = File('assets/branding/app_icon.png').readAsBytesSync();
+      final erp = <ClientConfig>[];
+      void serve(String? path) => erp
+        ..clear()
+        ..add(ClientConfig(clientId: '2001', regNo: '2001', name: 'Society 2001', baseUrl: 'https://test.infrasure-tech.com', logoUrl: path == null ? null : 'https://erp.infracore-tech.com/api/mobile-app/client/logo?clientId=2001', logoPath: path));
       final mem = MemoryStore();
-      AppState app(List<ClientConfig> cs) => AppState(
-            tenants: MockTenantRepository(delay: Duration.zero, clients: cs),
-            settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
-            clients: ClientStore(mem),
-            bio: _FakeBio(has: false),
-            logos: LogoCache(dir: () async => dir, download: (_) async => png),
-          );
-      Future<bool> offered(String id, {List<ClientConfig>? cs}) async {
-        final s = app(cs ?? [erp(id)]);
-        s.reg.text = id;
-        await s.connect();
-        await Future<void>.delayed(Duration.zero);
-        final o = s.shortcutOffer;
-        if (o) await s.answerShortcut(false); // "Not now"
-        s.dispose();
-        return o;
-      }
+      final s = AppState(
+        tenants: MockTenantRepository(delay: Duration.zero, clients: erp),
+        settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
+        clients: ClientStore(mem),
+        bio: _FakeBio(has: false),
+        brand: BrandController(),
+        logos: LogoCache(dir: () async => dir, download: (_) async => png),
+      );
+      List<String> files() => Directory('${dir.path}/logos').existsSync() ? Directory('${dir.path}/logos').listSync().map((f) => f.uri.pathSegments.last).toList() : const [];
 
-      expect(await offered('2001'), isTrue);
-      expect(mem.values['shortcut.2001'], 'asked');
-      expect(await offered('2001'), isFalse); // remembered, even after leaving and connecting again
-      expect(await offered('1004'), isFalse); // has its own launcher icon
-      expect(await offered('3001', cs: [const ClientConfig(clientId: '3001', regNo: '3001', name: 'Society 3001', baseUrl: 'https://test.infrasure-tech.com')]), isFalse); // no logo to show
+      serve('storage/v1.png');
+      s.reg.text = '2001';
+      await s.connect();
+      await Future<void>.delayed(Duration.zero);
+      expect(s.client!.logoFile, endsWith('2001_${fnv1a('storage/v1.png')}.png'));
+      expect((s.brand.brand.logoFile, s.shortcutOffer, mem.values.containsKey('shortcut.2001')), (s.client!.logoFile, false, false)); // no shortcut offer
+
+      // The ERP's logo changes: the next check downloads it, drops the old file, and the theme follows.
+      serve('storage/v2.png');
+      await s.recheckClient();
+      expect(files(), ['2001_${fnv1a('storage/v2.png')}.png']);
+      expect(s.brand.brand.logoKey, s.client!.logoFile);
+
+      // Back from the background, the app checks again by itself.
+      serve('storage/v3.png');
+      s.lifecycle(AppLifecycleState.paused);
+      s.lifecycle(AppLifecycleState.resumed);
+      await s.recheckClient(); // the check the resume started
+      expect(files(), ['2001_${fnv1a('storage/v3.png')}.png']);
+
+      // No logo_url any more: Infrasure's logo.
+      serve(null);
+      await s.recheckClient();
+      expect((s.client!.logoFile, s.brand.brand.logoKey), (null, infrasure.logoAsset));
+      expect(files(), isEmpty); // the old file goes too
+
+      // Leaving: the society, its logos, tokens and look all go; Infrasure again.
+      serve('storage/v4.png');
+      await s.recheckClient();
+      await s.leave();
+      expect((s.client, s.brand.brand.name), (null, infrasure.name));
+      expect(files(), isEmpty);
+      expect(mem.values.keys.where((k) => k.contains('2001')), isEmpty);
+      expect(s.brand.brand.logoKey, infrasure.logoAsset);
+      s.dispose();
     });
   });
 

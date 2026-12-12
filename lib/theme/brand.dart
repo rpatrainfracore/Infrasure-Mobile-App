@@ -9,14 +9,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'palette.dart';
 import 'tokens.dart';
 
-/// A brand the app can wear: its logo, and optionally colours that override what the logo gives.
+/// A brand the app can wear: its logo, whose colours make the theme. A society's logo is the one its ERP serves
+/// ([logoFile], downloaded); without one, Infrasure's ([logoAsset]).
 class BrandConfig {
-  const BrandConfig({required this.name, required this.logoAsset, this.logoFile, this.primary, this.accent});
+  const BrandConfig({required this.name, required this.logoAsset, this.logoFile});
   final String name, logoAsset;
 
   /// A logo downloaded to this phone; worn in place of [logoAsset] when set.
   final String? logoFile;
-  final Color? primary, accent;
 
   /// Names the logo image (its colours are cached under it).
   String get logoKey => logoFile ?? logoAsset;
@@ -129,7 +129,7 @@ class BrandController extends ChangeNotifier {
   final _seeds = <String, List<int>>{}; // logo key -> its seed colours
   final _solid = <String, bool>{}; // logo key -> solidLogo
   final _reading = <String, Future<void>>{};
-  final _palettes = <(String, int?, int?), BrandPalette>{}; // one instance per look, so widgets can compare them
+  final _palettes = <String, BrandPalette>{}; // one instance per logo, so widgets can compare them
 
   /// Every cached logo colour, before the first frame.
   static Future<BrandController> load() async {
@@ -145,12 +145,12 @@ class BrandController extends ChangeNotifier {
     return c;
   }
 
-  /// [b]'s palette: its overrides, else its logo's colours, else Infrasure's until the logo is read.
-  BrandPalette paletteFor(BrandConfig b) => _palettes.putIfAbsent((b.logoKey, b.primary?.toARGB32(), b.accent?.toARGB32()), () {
+  /// [b]'s palette: its logo's colours, else Infrasure's until the logo is read.
+  BrandPalette paletteFor(BrandConfig b) => _palettes.putIfAbsent(b.logoKey, () {
         final s = _seeds[b.logoKey] ?? const [];
-        final p = b.primary ?? (s.isNotEmpty ? Color(s[0]) : defaultPrimary);
+        final p = s.isNotEmpty ? Color(s[0]) : defaultPrimary;
         // A one-colour logo gets a brighter accent in its own hue, not Infrasure's orange.
-        return BrandPalette(p, b.accent ?? (s.length > 1 ? Color(s[1]) : (s.isNotEmpty ? accentFor(p) : defaultAccent)));
+        return BrandPalette(p, s.length > 1 ? Color(s[1]) : (s.isNotEmpty ? accentFor(p) : defaultAccent));
       });
   BrandPalette get palette => paletteFor(brand);
 
@@ -169,7 +169,7 @@ class BrandController extends ChangeNotifier {
       _seeds[asset] = s;
       _solid[asset] = solid;
       await _prefs?.setBool('$_solidKey$asset', solid);
-      _palettes.removeWhere((k, _) => k.$1 == asset);
+      _palettes.remove(asset);
       await _prefs?.setString('$_seedKey$asset', s.join(','));
       notifyListeners();
     } catch (e) {
@@ -177,6 +177,16 @@ class BrandController extends ChangeNotifier {
     } finally {
       _reading.remove(asset);
     }
+  }
+
+  /// Drops what was read from [b]'s logo (leaving its society): its colours are not kept for anyone else.
+  Future<void> forget(BrandConfig b) async {
+    if (b.logoFile == null) return; // Infrasure's own stays
+    _seeds.remove(b.logoKey);
+    _solid.remove(b.logoKey);
+    _palettes.remove(b.logoKey);
+    await _prefs?.remove('$_seedKey${b.logoKey}');
+    await _prefs?.remove('$_solidKey${b.logoKey}');
   }
 
   /// Wear [b]: read its logo first if needed, then switch (the theme animates).
