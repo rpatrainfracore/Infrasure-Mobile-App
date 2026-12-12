@@ -105,11 +105,25 @@ void main() {
     expect(await seeds('assets/branding/demo/green_meadows.png'), [0xFF1E5B3A, 0xFFE3A21A]);
     expect(await seeds('assets/branding/demo/lakeview.png'), [0xFF0B4F6C, 0xFFE85D4A]);
 
-    for (final client in MockTenantRepository.demoClients) {
-      final s = client.logoAsset == null ? const <int>[] : await seeds(client.logoAsset!);
-      final p = BrandPalette(client.primary ?? Color(s[0]), client.accent ?? Color(s[1]));
+    // Dhruvi (1004): a tile logo. Its colour is the tile's maroon, not the white mark's soft edges.
+    final (dhruvi, dhruviSolid) = (await tester.runAsync(() => readLogoSeeds(File('assets/branding/clients/1004.png').readAsBytesSync())))!;
+    expect(dhruvi, [0xFF66334E]);
+    expect(dhruviSolid, isTrue);
+
+    final palettes = <String, BrandPalette>{
+      for (final client in MockTenantRepository.demoClients)
+        client.name: await (() async {
+          final s = client.logoAsset == null ? const <int>[] : await seeds(client.logoAsset!);
+          return BrandPalette(client.primary ?? Color(s[0]), client.accent ?? Color(s[1]));
+        })(),
+      'Dhruvi': BrandPalette(Color(dhruvi[0]), accentFor(Color(dhruvi[0]))),
+      // Hard cases: a near-white primary (what Dhruvi's logo gave before), a grey one, a pale accent.
+      'near-white primary': BrandPalette(const Color(0xFFEEE9EC), const Color(0xFF66334E)),
+      'grey primary': BrandPalette(const Color(0xFF777777), const Color(0xFFF2D35E)),
+    };
+    for (final MapEntry(key: name, value: p) in palettes.entries) {
       for (final c in [p.light, p.dark]) {
-        final why = '${client.name} ${c.dark ? 'dark' : 'light'}';
+        final why = '$name ${c.dark ? 'dark' : 'light'}';
         void aa(Color fg, Color bg, String what, [double min = 4.5]) => expect(contrast(fg, bg), greaterThanOrEqualTo(min), reason: '$why: $what');
         aa(c.ink, c.base, 'body text');
         aa(c.sub, c.base, 'secondary text');
@@ -125,7 +139,17 @@ void main() {
         aa(c.avatarInk, c.avatarBottom, 'avatar');
         aa(c.heroInk, c.heroBottom, 'profile avatar');
         aa(c.accent, c.base, 'badge, focus', 3);
-        aa(c.muted, c.base, 'icons', 3);
+        aa(c.muted, c.base, 'icons, an empty radio', 3);
+        // Selected / ON controls (WCAG 1.4.11: 3:1 for their parts, 4.5:1 for their text).
+        final tint = Color.alphaBlend(c.controlTint, c.base);
+        aa(c.control, c.base, 'chosen radio, ON switch, chosen card / chip edge', 3);
+        aa(c.control, c.controlOff, 'ON against OFF switch track', 3);
+        aa(c.onControl, c.control, 'radio check, switch thumb', 3);
+        aa(c.controlInk, tint, 'chosen chip / option text');
+        aa(c.ink, Color.alphaBlend(c.segTop, c.base), 'chosen segment label');
+        aa(c.control, Color.alphaBlend(c.segTop, c.base), 'chosen segment edge', 3);
+        aa(c.controlInk, c.base, 'chosen option text on the sheet');
+        expect(HSLColor.fromColor(c.control).saturation, greaterThan(.15), reason: '$why: the control colour is the brand\'s, not grey');
       }
     }
   });

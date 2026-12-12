@@ -48,21 +48,26 @@ class MaintenanceScreen extends StatelessWidget {
         padding: EdgeInsets.only(bottom: m == 'UPI' ? 0 : 12),
         child: Pressable(
           onTap: () => s.setMethod(m),
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: on ? c.primary : c.glassBorder),
-            duration: const Duration(milliseconds: 250),
-            builder: (context, border, _) => Glass(
-              border: border,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              shadows: on ? [sh(0, 0, 0, 3, c.selectRing), sh(0, 14, 30, -16, c.glassShadow)] : null,
-              insets: on ? [sh(0, 1, 0, 0, c.glassHi)] : null,
-              child: Row(children: [
-                Ico(icon),
-                const SizedBox(width: 14),
-                Expanded(child: Text(label, style: Txt.body(c.ink, w: w700))),
-                _Radio(on: on),
-              ]),
-            ),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: on ? 1 : 0),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+            curve: Ease.css,
+            builder: (context, t, _) {
+              Color fade(Color x) => x.withValues(alpha: x.a * t);
+              // Chosen: a 2dp edge in the control colour (border + 1dp ring) and its light wash, on the icon too.
+              return Glass(
+                border: Color.lerp(c.glassBorder, c.control, t),
+                layers: [CssLinear(0, [(fade(c.controlTint), 0), (fade(c.controlTint), 1)]), ...glassLayers(c)],
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                shadows: [sh(0, 0, 0, 1, fade(c.control)), sh(0, 14, 30, -16, c.glassShadow)],
+                child: Row(children: [
+                  Ico(icon, tint: fade(c.controlTint), color: Color.lerp(c.ink, c.controlInk, t)),
+                  const SizedBox(width: 14),
+                  Expanded(child: Text(label, style: Txt.body(c.ink, w: w700))),
+                  _Radio(on: on),
+                ]),
+              );
+            },
           ),
         ),
       );
@@ -103,7 +108,8 @@ class MaintenanceScreen extends StatelessWidget {
   }
 }
 
-/// `.radio` — .3s cubic-bezier(.3,1.5,.5,1) to the checked state.
+/// A radio: chosen, a solid circle in the control colour with a white bold check; not, an empty grey ring
+/// (3:1 on the page). 200ms between the two, with a small spring in size.
 class _Radio extends StatelessWidget {
   const _Radio({required this.on});
   final bool on;
@@ -113,21 +119,24 @@ class _Radio extends StatelessWidget {
     final c = context.tokens;
     return TweenAnimationBuilder<double>(
       tween: Tween(end: on ? 1 : 0),
-      duration: const Duration(milliseconds: 300),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
       curve: Ease.spring,
-      builder: (context, t, _) => Transform.scale(
-        scale: 1 + .08 * t,
-        child: Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: on ? CssRadial(const Offset(.3, .25), [(c.radioHi, 0), (c.primary, 1)]) : null,
-            border: Border.all(color: Color.lerp(c.divider, c.primary, t.clamp(0.0, 1.0))!, width: borderPx(context, 2)),
+      builder: (context, t, _) {
+        final k = t.clamp(0.0, 1.0);
+        return Transform.scale(
+          scale: 1 + .06 * t,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: c.control.withValues(alpha: k),
+              border: Border.all(color: Color.lerp(c.muted, c.control, k)!, width: 2),
+            ),
+            child: Center(child: AppIcon('ok', size: 14, color: c.onControl.withValues(alpha: k))),
           ),
-          child: Center(child: AppIcon('ok', size: 13, color: c.onPrimary.withValues(alpha: t.clamp(0.0, 1.0)))),
-        ),
-      ),
+        );
+      },
     );
   }
 }

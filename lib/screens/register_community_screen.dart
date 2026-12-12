@@ -181,9 +181,10 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
               child: Glass(
                 radius: 20,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                layers: _need.contains(n) ? [CssLinear(0, [(c.accentSoft, 0), (c.accentSoft, 1)])] : null,
-                border: _need.contains(n) ? c.accent : null,
-                child: Text(n, style: Txt.sub(_need.contains(n) ? c.accentInk : c.sub, w: w600)),
+                layers: _need.contains(n) ? [CssLinear(0, [(c.controlTint, 0), (c.controlTint, 1)]), ...glassLayers(c)] : null,
+                border: _need.contains(n) ? c.control : null,
+                shadows: _need.contains(n) ? [sh(0, 0, 0, 1, c.control), ...glassShadows(c)] : null,
+                child: Text(n, style: Txt.sub(_need.contains(n) ? c.controlInk : c.sub, w: _need.contains(n) ? w700 : w600)),
               ),
             ),
         ]),

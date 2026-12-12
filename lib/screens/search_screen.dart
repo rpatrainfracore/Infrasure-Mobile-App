@@ -62,6 +62,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     ? [CssLinear(180, [(c.segTop, 0), (c.segBottom, 1)])]
                     : const [],
                 insets: on ? [sh(0, 1, 0, 0, c.segInset)] : const [],
+                // The chosen side: raised, with an edge in the control colour and the label in full ink.
+                border: on ? Color.lerp(c.glassBorder, c.control, t) : null,
                 shadows: [sh(0, 4, 10, -4, c.segShadow(t))],
                 child: Center(child: Text(label, style: Txt.sub(Color.lerp(c.sub, c.ink, t)!, w: w700))),
               ),

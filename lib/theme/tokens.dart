@@ -8,6 +8,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.primary,
     required this.onPrimary,
     required this.primaryInk,
+    required this.control,
+    required this.onControl,
+    required this.controlInk,
+    required this.controlOff,
     required this.accent,
     required this.accentSoft,
     required this.accentInk,
@@ -59,6 +63,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// Brand: buttons, selection; text on it; primary as readable text/icon colour.
   final Color primary, onPrimary, primaryInk;
 
+  /// Selected / ON controls: radio fill, switch track, chosen card and chip edges. At least 3:1 on the page (WCAG
+  /// 1.4.11) with [onControl] marks (a radio's check) at 3:1 on it; [controlInk] is text on a [controlTint] at 4.5:1.
+  /// [controlOff] is an OFF switch's track.
+  final Color control, onControl, controlInk, controlOff;
+
   /// Brand accent (badges, focus, loader), its soft fill, readable text, light highlight.
   final Color accent, accentSoft, accentInk, accentLight;
 
@@ -99,7 +108,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get btnInsetLo => _k(0x2E);
   Color get focus => accent;
   Color get focusRing => accent.withValues(alpha: .2);
-  Color get selectRing => primary.withValues(alpha: .14);
+  Color get selectRing => control.withValues(alpha: .14);
+
+  /// A chosen card's or chip's wash: [control] over the page, lightly.
+  Color get controlTint => control.withValues(alpha: dark ? .16 : .09);
   Color get selection => primary.withValues(alpha: .33);
   Color get radioHi => Color.lerp(primary, shine, .35)!;
   Color get dueInk => shine;
@@ -148,6 +160,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
       primary: l(primary, o.primary),
       onPrimary: l(onPrimary, o.onPrimary),
       primaryInk: l(primaryInk, o.primaryInk),
+      control: l(control, o.control),
+      onControl: l(onControl, o.onControl),
+      controlInk: l(controlInk, o.controlInk),
+      controlOff: l(controlOff, o.controlOff),
       accent: l(accent, o.accent),
       accentSoft: l(accentSoft, o.accentSoft),
       accentInk: l(accentInk, o.accentInk),

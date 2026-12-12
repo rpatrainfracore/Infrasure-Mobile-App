@@ -68,8 +68,18 @@ class BrandPalette {
     final muted = readable(neutral(.06, dark ? .4 : .62), base, dark ? 6 : 3.4);
     final placeholder = readable(neutral(.04, dark ? .35 : .6), dark ? base : _white, 4.6);
 
-    // Buttons: the brand primary, deepened if white text would not read on it.
-    final btnBottom = readable(dark ? _lighter(p, .08) : p, _white, 4.5);
+    // Selected / ON controls: the brand primary, or the accent when the primary is nearly grey, at 3:1 on the page
+    // (WCAG 1.4.11) and on an OFF switch's grey, with white marks at 3:1 on it. All fit at once: those greys are
+    // light in light mode and dark in dark mode, and white keeps 3:1 on anything 3:1 from them.
+    final ps = HSLColor.fromColor(p).saturation, as = HSLColor.fromColor(a).saturation;
+    final seed = ps < .2 && as > ps ? a : p;
+    final controlOff = dark ? const Color(0xFF3A3A40) : const Color(0xFFD9D9DE);
+    var control = readable(readable(dark ? _lighter(seed, .06) : seed, base, 3), controlOff, 3);
+    if (contrast(_white, control) < 3) control = readable(control, _white, 3);
+    final controlInk = readable(control, Color.alphaBlend(control.withValues(alpha: dark ? .16 : .09), base), 4.5);
+
+    // Buttons: the brand primary (the control colour's seed), deepened if white text would not read on it.
+    final btnBottom = readable(dark ? _lighter(seed, .08) : seed, _white, 4.5);
     final btnTop = readable(_lighter(btnBottom, .14), _white, 4.5);
     // The due card's orange: as close to the accent as white text allows (AA), then a deeper end.
     final dueTop = readable(a, _white, 4.6);
@@ -86,6 +96,10 @@ class BrandPalette {
       primary: dark ? readable(p, base, 3) : p,
       onPrimary: _white,
       primaryInk: readable(p, base, dark ? 6 : 7),
+      control: control,
+      onControl: _white,
+      controlInk: controlInk,
+      controlOff: controlOff,
       // Badges and focus rings are UI parts: 3:1 at least (a light gold deepens; Infrasure's orange already clears it).
       accent: readable(a, base, dark ? 4.5 : 3),
       accentSoft: accentSoft,

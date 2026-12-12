@@ -61,15 +61,23 @@ class GlassSwitch extends StatelessWidget {
         height: 30,
         padding: const EdgeInsets.all(3),
         alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        // ON: a solid track in the control colour; OFF: a neutral grey one. The white thumb gets an outline when OFF,
+        // so it still reads on the light grey.
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(15),
-          color: on ? c.primary : c.muted.withValues(alpha: .3),
-          border: Border.all(color: c.glassBorder),
+          color: on ? c.control : c.controlOff,
         ),
-        child: Container(
+        child: AnimatedContainer(
+          duration: d,
+          curve: Ease.css,
           width: 24,
           height: 24,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: c.shine, boxShadow: [BoxShadow(color: c.glassShadow, blurRadius: 4, offset: const Offset(0, 1))]),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: c.shine,
+            border: Border.all(color: on ? c.shine : c.muted.withValues(alpha: .6)),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 4, offset: Offset(0, 1))],
+          ),
         ),
       ),
     );
@@ -511,8 +519,8 @@ class _OptionSheet extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         child: Row(children: [
-                          Expanded(child: Text(o, style: Txt.body(o == selected ? c.accentInk : c.ink, w: o == selected ? w700 : w500))),
-                          if (o == selected) AppIcon('ok', size: 18, color: c.accentInk),
+                          Expanded(child: Text(o, style: Txt.body(o == selected ? c.controlInk : c.ink, w: o == selected ? w700 : w500))),
+                          if (o == selected) AppIcon('ok', size: 18, color: c.controlInk),
                         ]),
                       ),
                     ),

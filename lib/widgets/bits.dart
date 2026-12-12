@@ -10,19 +10,23 @@ import 'pressable.dart';
 
 /// `.ico`: neutral glass circle with an ink icon.
 class Ico extends StatelessWidget {
-  const Ico(this.icon, {super.key, this.size = 46, this.color});
+  const Ico(this.icon, {super.key, this.size = 46, this.color, this.tint});
   final String icon;
   final double size;
   final Color? color;
 
+  /// A wash over the glass circle (a chosen item's).
+  final Color? tint;
+
   @override
-  Widget build(BuildContext context) => Orb(size: size, child: AppIcon(icon, color: color ?? context.tokens.ink));
+  Widget build(BuildContext context) => Orb(size: size, tint: tint, child: AppIcon(icon, color: color ?? context.tokens.ink));
 }
 
 /// Neutral glass circle behind icons and avatar letters: the cards' glass with no tint.
 class Orb extends StatelessWidget {
-  const Orb({super.key, this.size = 46, required this.child});
+  const Orb({super.key, this.size = 46, this.tint, required this.child});
   final double size;
+  final Color? tint;
   final Widget child;
 
   @override
@@ -33,7 +37,7 @@ class Orb extends StatelessWidget {
       width: size,
       height: size,
       color: c.orbFill,
-      layers: glassLayers(c),
+      layers: [if (tint != null) CssLinear(0, [(tint!, 0), (tint!, 1)]), ...glassLayers(c)],
       border: c.glassBorder,
       insets: [sh(0, -5, 8, 0, c.orbShade), ...glassInsets(c)],
       shadows: [sh(0, 6, 12, -6, c.glassShadow)],
