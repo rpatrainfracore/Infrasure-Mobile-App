@@ -1068,7 +1068,7 @@ void main() {
     expect(a, contains('hideRecents(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("hide", false))')); // default off
     expect(RegExp(r'FLAG_SECURE|setRecentsScreenshotEnabled|registerReceiver').allMatches(a).length, 5); // all in hideRecents()
     expect(a, contains('if (on == hide) return'));
-    expect(a, contains('if (hide) launcher?.invokeMethod("away", true)'));
+    expect(a, contains('if (!hide) return')); // away() does nothing unless hiding is on
   });
 
   test('home-screen icon: always Infrasure; old society entries kept with its icon and switched off at start', () {

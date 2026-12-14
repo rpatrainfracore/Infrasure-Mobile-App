@@ -191,14 +191,16 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // --- Recents: normal by default (the app's own screenshot, screenshots allowed). With "Hide app in Recents" on,
-    // never the app's content (dues, names): a card in the society's colour, and the window is secure. ---
+    // never the app's content (dues, names): a card in the society's colour. Screenshots are blocked (secure window)
+    // while the app is in front; the window stops being secure as it goes away, because a secure window makes the
+    // launcher draw a black card instead of the society's colour. ---
     private var hide = false
 
     private fun hideRecents(on: Boolean, save: Boolean = true) {
         if (save) getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("hide", on).apply()
         if (on == hide) return
         hide = on
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        secure(on)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
         if (on) {
             // Sent only by the system (protected broadcast).
@@ -208,19 +210,29 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun secure(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun away(v: Boolean) {
+        if (!hide) return
+        secure(!v)
+        launcher?.invokeMethod("away", v)
+    }
+
     // In Recents the app stays resumed and shows live (only its focus goes, as with the notification shade), so
     // Recents opening, by button or gesture, is told apart by the system's "recentapps" broadcast.
     private val systemDialogs = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val reason = intent.getStringExtra("reason")
-            if (reason == "recentapps" || reason == "homekey") launcher?.invokeMethod("away", true)
+            if (reason == "recentapps" || reason == "homekey") away(true)
         }
     }
 
     // Back from Recents without leaving: the focus returns, not onResume.
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hide && hasFocus) launcher?.invokeMethod("away", false)
+        if (hasFocus) away(false)
     }
 
     private fun applyRecentsColor() {
@@ -240,12 +252,12 @@ class MainActivity : FlutterFragmentActivity() {
     // Hiding on, paused (another app, Home; not the notification shade): the app covers itself in the brand's colour.
     override fun onPause() {
         super.onPause()
-        if (hide) launcher?.invokeMethod("away", true)
+        away(true)
     }
 
     override fun onResume() {
         super.onResume()
-        if (hide) launcher?.invokeMethod("away", false)
+        away(false)
     }
 
     // True from Home / Recents until the app is back: only then may the launcher icon change.
