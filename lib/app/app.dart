@@ -14,7 +14,7 @@ import '../screens/otp_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
-import '../screens/search_screen.dart';
+import '../screens/community_screen.dart';
 import '../screens/settings_screen.dart';
 import '../tenant/launcher_icon.dart';
 import '../theme/brand.dart';
@@ -132,7 +132,7 @@ Widget _screen(String id) => switch (id) {
   'noreg' => const FindCommunityScreen(),
   'regcom' => const RegisterCommunityScreen(),
   'home' => const HomeScreen(),
-  'search' => const SearchScreen(),
+  'community' => const CommunityScreen(),
   'notifications' => const NotificationsScreen(),
   'profile' => const ProfileScreen(),
   'settings' => const SettingsScreen(),
@@ -153,7 +153,7 @@ void _back(AppState s) {
       s.go('register');
     case 'maintenance':
       s.show(s.origin);
-    case 'search' || 'notifications' || 'profile' || 'settings':
+    case 'community' || 'notifications' || 'profile' || 'settings':
       s.show('home');
     default:
       SystemNavigator.pop();

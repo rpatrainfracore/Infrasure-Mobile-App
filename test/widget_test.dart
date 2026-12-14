@@ -155,8 +155,7 @@ void main() {
         aa(c.control, c.controlOff, 'ON against OFF switch track', 3);
         aa(c.onControl, c.control, 'radio check, switch thumb', 3);
         aa(c.controlInk, tint, 'chosen chip / option text');
-        aa(c.ink, Color.alphaBlend(c.segTop, c.base), 'chosen segment label');
-        aa(c.control, Color.alphaBlend(c.segTop, c.base), 'chosen segment edge', 3);
+        aa(c.accentInk, Color.alphaBlend(c.accentSoft, c.base), 'a Love reaction that is on');
         aa(c.controlInk, c.base, 'chosen option text on the sheet');
         expect(HSLColor.fromColor(c.control).saturation, greaterThan(.15), reason: '$why: the control colour is the brand\'s, not grey');
       }
@@ -204,7 +203,7 @@ void main() {
     s.scrolls['home']!.jumpTo(120); // must survive the trip to Settings and back
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
     await settle();
-    expect((s.current, s.pages.page), ('search', 1.0));
+    expect((s.current, s.pages.page), ('community', 1.0));
 
     await tester.tap(find.descendant(of: find.byType(GlassTabBar), matching: find.byType(AppIcon)).at(4));
     await settle();
@@ -1189,13 +1188,13 @@ void main() {
     await _frames(tester);
     String shown() => tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText() ?? '').join('\n').replaceAll('\u00A0', ' ');
 
-    for (final id in ['home', 'search', 'notifications', 'profile', 'settings', 'maintenance']) {
+    for (final id in ['home', 'community', 'notifications', 'profile', 'settings', 'maintenance']) {
       s.show(id);
       await _frames(tester);
       for (final other in ['Infrasure', 'Skyline', 'Green Meadows', 'Lakeview', 'Sunrise']) {
         expect(shown().contains(other), isFalse, reason: '$id shows "$other"');
       }
-      if (id != 'search' && id != 'maintenance') {
+      if (id != 'maintenance') {
         expect(shown(), contains('Zephyr Court Residents'), reason: id);
       }
       if (['home', 'profile', 'settings'].contains(id)) expect(find.byType(BrandLogo), findsWidgets, reason: id);

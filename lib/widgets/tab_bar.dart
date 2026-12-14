@@ -12,7 +12,7 @@ import 'box.dart';
 
 const tabItems = [
   ('home', 'home', 'Home'),
-  ('search', 'search', 'Search'),
+  ('community', 'community', 'Community'),
   ('notifications', 'bell', 'Alerts'),
   ('profile', 'user', 'Profile'),
   ('settings', 'set', 'Settings'),
@@ -258,13 +258,20 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               ic,
               const SizedBox(width: 7),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: math.max(0, MediaQuery.textScalerOf(context).scale(70) * a.label.at(_now))),
-                child: Opacity(
-                  opacity: a.fade.at(_now).clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(-6 * (1 - a.slide.at(_now)), 0),
-                    child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: Txt.sub(col, w: w700)),
+              // The room left after the icon: a long label ("Community") or big system text shrinks to fit.
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: math.max(0, MediaQuery.textScalerOf(context).scale(84) * a.label.at(_now))),
+                  child: Opacity(
+                    opacity: a.fade.at(_now).clamp(0.0, 1.0),
+                    child: Transform.translate(
+                      offset: Offset(-6 * (1 - a.slide.at(_now)), 0),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(label, maxLines: 1, softWrap: false, style: Txt.sub(col, w: w700)),
+                      ),
+                    ),
                   ),
                 ),
               ),

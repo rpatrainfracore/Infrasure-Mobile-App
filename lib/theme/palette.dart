@@ -74,8 +74,8 @@ class BrandPalette {
     final ps = HSLColor.fromColor(p).saturation, as = HSLColor.fromColor(a).saturation;
     final seed = ps < .2 && as > ps ? a : p;
     final controlOff = dark ? const Color(0xFF3A3A40) : const Color(0xFFD9D9DE);
-    final segTop = dark ? const Color(0x30FFFFFF) : const Color(0xD9FFFFFF); // the chosen segment, which it edges
-    var control = readable(readable(readable(dark ? _lighter(seed, .06) : seed, base, 3), controlOff, 3), Color.alphaBlend(segTop, base), 3);
+    final chosenFill = dark ? const Color(0x30FFFFFF) : const Color(0xD9FFFFFF); // a light chosen fill (the tab bar's drop is like it): the control colour edges it at 3:1
+    var control = readable(readable(readable(dark ? _lighter(seed, .06) : seed, base, 3), controlOff, 3), Color.alphaBlend(chosenFill, base), 3);
     if (contrast(_white, control) < 3) control = readable(control, _white, 3);
     final controlInk = readable(control, Color.alphaBlend(control.withValues(alpha: dark ? .16 : .09), base), 4.5);
 
@@ -138,8 +138,6 @@ class BrandPalette {
       ok: readable(const Color(0xFF3F9457), okSoft, 4.6),
       okSoft: okSoft,
       danger: readable(const Color(0xFFCF5A52), base, 4.6),
-      segTop: segTop,
-      segBottom: dark ? const Color(0x14FFFFFF) : const Color(0x80FFFFFF),
       dropTop: dark ? const Color(0x2EFFFFFF) : const Color(0xF2FFFFFF),
       dropBottom: dark ? const Color(0x12FFFFFF) : const Color(0xBFFFFFFF),
       dropBorder: dark ? const Color(0x3DFFFFFF) : const Color(0xE6FFFFFF),

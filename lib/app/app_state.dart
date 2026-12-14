@@ -6,6 +6,8 @@ import '../core/css.dart';
 import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
+import '../feed/feed.dart';
+import '../feed/feed_controller.dart';
 import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
 import '../tenant/demo_resident.dart';
@@ -18,15 +20,16 @@ import '../theme/brand.dart';
 import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
-const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'search', 'notifications', 'profile', 'settings', 'maintenance'];
-const tabIds = ['home', 'search', 'notifications', 'profile', 'settings'];
+const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'notifications', 'profile', 'settings', 'maintenance'];
+const tabIds = ['home', 'community', 'notifications', 'profile', 'settings'];
 const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
+        feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
         lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
         bio = bio ?? DeviceBiometrics(),
@@ -40,6 +43,9 @@ class AppState extends ChangeNotifier {
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
+
+  /// The Community tab's posts for the connected society.
+  final FeedController feed;
 
   /// Societies' logos from the ERP, kept on the phone.
   final LogoCache logos;
@@ -431,6 +437,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     session = null;
+    feed.reset();
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
       await _keep(clients.dropSession(c));
@@ -481,6 +488,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     settings = null;
+    feed.reset();
     paid = false;
     payPending = false;
     payRef = payVia = payBankRef = null;
@@ -580,6 +588,7 @@ class AppState extends ChangeNotifier {
       t.cancel();
     }
     brand.dispose();
+    feed.dispose();
     reg.dispose();
     loginId.dispose();
     loginPw.dispose();

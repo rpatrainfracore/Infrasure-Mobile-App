@@ -46,8 +46,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.ok,
     required this.okSoft,
     required this.danger,
-    required this.segTop,
-    required this.segBottom,
     required this.dropTop,
     required this.dropBottom,
     required this.dropBorder,
@@ -91,8 +89,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   final Color ok, okSoft, danger;
 
-  /// Search segment's chosen pill; the tab bar's active drop.
-  final Color segTop, segBottom, dropTop, dropBottom, dropBorder, dropInsetHi, dropInsetLo, dropShadow;
+  /// The tab bar's active drop.
+  final Color dropTop, dropBottom, dropBorder, dropInsetHi, dropInsetLo, dropShadow;
 
   /// Inner shade at the bottom of icon circles; plain black for shadows.
   final Color orbShade, shade;
@@ -129,8 +127,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get pillInset => _w(0xAA);
   Color get badgeRing => _w(0x99);
   Color get dotGlow => accent.withValues(alpha: .53);
-  Color get segInset => _w(0xFF);
-  Color segShadow(double t) => _k((0x33 * t).round());
   Color get tabInsetLo => _w(0x14);
   Color get tabShadow => _k(0x12);
   Color get scrim => _k(0x33);
@@ -197,8 +193,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
       ok: l(ok, o.ok),
       okSoft: l(okSoft, o.okSoft),
       danger: l(danger, o.danger),
-      segTop: l(segTop, o.segTop),
-      segBottom: l(segBottom, o.segBottom),
       dropTop: l(dropTop, o.dropTop),
       dropBottom: l(dropBottom, o.dropBottom),
       dropBorder: l(dropBorder, o.dropBorder),
