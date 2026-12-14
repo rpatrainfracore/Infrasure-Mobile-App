@@ -6,7 +6,15 @@ import '../tenant/client.dart';
 import '../tenant/store.dart';
 
 /// What a post is. Quick notices are the small ones; the rest are full cards.
-enum PostType { event, notice, thought, quick }
+enum PostType {
+  event('Society Event'),
+  notice('Notice'),
+  thought('Daily Thought'),
+  quick('Quick Notice');
+
+  const PostType(this.label);
+  final String label;
+}
 
 /// The two flags a post can carry: amber and red.
 enum PostBadge { important, urgent }
@@ -82,6 +90,9 @@ class FeedPost {
   final int likes, loves, commentCount;
   final bool liked, loved;
 
+  /// True when [q] is in the title or the text (with [type], also in the type's name).
+  bool matches(String q, {bool type = false}) => textMatches('$title\n$body${type ? '\n${this.type.label}' : ''}', q);
+
   bool reacted(Reaction r) => r == Reaction.like ? liked : loved;
   int count(Reaction r) => r == Reaction.like ? likes : loves;
 
@@ -148,6 +159,12 @@ class FeedPost {
       commentCount: _int(j['comment_count']),
     );
   }
+}
+
+/// Search's match: anywhere in [text], whatever the case; a typed ' finds ’.
+bool textMatches(String text, String q) {
+  String fold(String s) => s.toLowerCase().replaceAll('’', "'");
+  return fold(text).contains(fold(q));
 }
 
 /// One page of the feed.

@@ -46,6 +46,25 @@ class Orb extends StatelessWidget {
   }
 }
 
+/// A round glass button with one icon, the size of Home's avatar.
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton(this.icon, {super.key, required this.label, required this.onTap});
+  final String icon, label;
+  final VoidCallback onTap;
+
+  @override
+  // A node of its own: beside a title it would otherwise be read out as part of the heading.
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Pressable(
+      label: label,
+      scale: .94,
+      onTap: onTap,
+      child: Glass(radius: 999, width: 50, height: 50, child: Center(child: AppIcon(icon, color: context.tokens.ink))),
+    ),
+  );
+}
+
 /// `.dot` unread marker.
 class Dot extends StatelessWidget {
   const Dot({super.key});
@@ -67,13 +86,14 @@ class Dot extends StatelessWidget {
 /// `.card.item` row: leading, title/subtitle, trailing. [inButton] mirrors
 /// that text inside `<button>` gets `letter-spacing: normal`.
 class ItemCard extends StatelessWidget {
-  const ItemCard({super.key, required this.leading, required this.title, this.sub, this.trailing, this.onTap, this.button = true, this.chev = false});
+  const ItemCard({super.key, required this.leading, required this.title, this.sub, this.trailing, this.onTap, this.button = true, this.chev = false, this.titleLines});
   final Widget leading;
   final String title;
   final String? sub;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool button, chev;
+  final int? titleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +102,7 @@ class ItemCard extends StatelessWidget {
       button: button,
       child: Glass(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev),
+        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev, titleLines: titleLines),
       ),
     );
   }
@@ -90,13 +110,14 @@ class ItemCard extends StatelessWidget {
 
 /// The inside of an `.item`: gap 14, body-bold title, sub line.
 class ItemRow extends StatelessWidget {
-  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.color});
+  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.color, this.titleLines});
   final Widget leading;
   final String title;
   final String? sub;
   final Widget? trailing;
   final bool chev;
   final Color? color;
+  final int? titleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +130,7 @@ class ItemRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: Txt.body(color ?? c.ink, w: w700)),
+              Text(title, maxLines: titleLines, overflow: titleLines == null ? null : TextOverflow.ellipsis, style: Txt.body(color ?? c.ink, w: w700)),
               if (sub != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -125,10 +146,11 @@ class ItemRow extends StatelessWidget {
   }
 }
 
-/// `.title` + `.sub` (margins collapse: 6 / 4 / 22).
+/// `.title` + `.sub` (margins collapse: 6 / 4 / 22); [trailing] sits at the title's right.
 class PageHead extends StatelessWidget {
-  const PageHead(this.title, this.sub, {super.key});
+  const PageHead(this.title, this.sub, {super.key, this.trailing});
   final String title, sub;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
@@ -137,7 +159,10 @@ class PageHead extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Txt.display(c.ink)),
+          if (trailing == null)
+            Text(title, style: Txt.display(c.ink))
+          else
+            Row(children: [Expanded(child: Text(title, style: Txt.display(c.ink))), const SizedBox(width: 10), trailing!]),
           const SizedBox(height: 4),
           Text(noOrphan(sub), style: Txt.body(c.sub)),
         ],

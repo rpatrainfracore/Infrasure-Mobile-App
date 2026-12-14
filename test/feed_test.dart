@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/feed/feed.dart';
@@ -14,7 +12,6 @@ import 'package:community_app/theme/brand.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'tracking.dart';
@@ -26,14 +23,7 @@ FeedPost _post(String id, {PostType type = PostType.notice, int likes = 0, bool 
     FeedPost(id: id, type: type, createdAt: _now, title: 'T$id', likes: likes, liked: liked);
 
 void main() {
-  setUpAll(() async {
-    // The real font: the test font's square glyphs would measure every gap the same.
-    final font = FontLoader('Plus Jakarta Sans');
-    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
-      font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
-    }
-    await font.load();
-  });
+  setUpAll(loadAppFont); // the test font's square glyphs would measure every gap the same
 
   group('parsing', () {
     test('a full event, forgivingly: images as urls or {url}, reactions, mine, local times', () {

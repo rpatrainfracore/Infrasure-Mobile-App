@@ -280,10 +280,12 @@ class GlassField extends StatefulWidget {
     this.padH = 18,
     this.textarea = false,
     this.trailing,
+    this.action,
   });
 
   final TextEditingController controller;
   final String? icon, hint;
+  final TextInputAction? action;
   final FocusNode? focusNode;
   final bool err, obscure, textarea;
   final TextInputType? keyboard;
@@ -352,7 +354,7 @@ class _GlassFieldState extends State<GlassField> {
       obscureText: widget.obscure && !_reveal,
       keyboardType: ta ? TextInputType.multiline : widget.keyboard,
       inputFormatters: widget.formatters,
-      textInputAction: ta ? TextInputAction.newline : (widget.onSubmit != null ? TextInputAction.go : TextInputAction.next),
+      textInputAction: widget.action ?? (ta ? TextInputAction.newline : (widget.onSubmit != null ? TextInputAction.go : TextInputAction.next)),
       onSubmitted: widget.onSubmit == null ? null : (_) => widget.onSubmit!(),
       onChanged: widget.onChanged,
       onTapOutside: (_) => _node.unfocus(),

@@ -29,6 +29,38 @@ class FeedController extends ChangeNotifier {
 
   bool get empty => _loaded && !loading && !error && posts.isEmpty;
 
+  /// Every post of the society, for search; null until [loadAll] has them. [allFailed]: it could not, and has none.
+  // shortcut: search runs on the phone over up to [searchPages] pages; use a server search endpoint once there is one.
+  List<FeedPost>? all;
+  bool allFailed = false;
+  int _allRun = 0;
+  static const searchPageSize = 50, searchPages = 10;
+
+  Future<void> loadAll([ClientConfig? c]) async {
+    c ??= _client;
+    if (c == null) return;
+    _client ??= c;
+    final run = ++_allRun;
+    allFailed = false;
+    notifyListeners();
+    try {
+      final out = <FeedPost>[];
+      final seen = <String>{};
+      for (var page = 1; page <= searchPages; page++) {
+        final p = await repo.list(c, page: page, pageSize: searchPageSize);
+        if (run != _allRun) return;
+        out.addAll(p.posts.where((x) => seen.add(x.id)));
+        if (!p.hasMore) break;
+      }
+      all = out;
+    } catch (e) {
+      if (run != _allRun) return;
+      debugPrint('Posts to search not loaded: $e');
+      allFailed = all == null;
+    }
+    notifyListeners();
+  }
+
   /// The screen opened for [c]: loads the first page if none was loaded for this society.
   Future<void> open(ClientConfig c) async {
     if (_client?.clientId == c.clientId && (_loaded || loading)) return;
@@ -100,14 +132,15 @@ class FeedController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The post in the feed and in what search holds.
   void _replace(FeedPost p) {
-    final i = posts.indexWhere((x) => x.id == p.id);
-    if (i < 0) return;
-    posts = [...posts]..[i] = p;
+    List<FeedPost> put(List<FeedPost> l) => [for (final x in l) x.id == p.id ? p : x];
+    posts = put(posts);
+    if (all != null) all = put(all!);
     notifyListeners();
   }
 
-  FeedPost? post(String id) => posts.where((p) => p.id == id).firstOrNull;
+  FeedPost? post(String id) => posts.where((p) => p.id == id).firstOrNull ?? all?.where((p) => p.id == id).firstOrNull;
 
   /// Gives or takes back [r] on a post: shown at once, undone if the server refuses. False when it was undone.
   Future<bool> toggle(String postId, Reaction r) async {
@@ -153,6 +186,9 @@ class FeedController extends ChangeNotifier {
   /// Leaving the society: nothing of its feed stays.
   void reset() {
     _run++;
+    _allRun++;
+    all = null;
+    allFailed = false;
     _client = null;
     filter = FeedFilter.all;
     posts = [];

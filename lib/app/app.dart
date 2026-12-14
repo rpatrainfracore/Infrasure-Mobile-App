@@ -15,6 +15,7 @@ import '../screens/profile_screen.dart';
 import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/community_screen.dart';
+import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../tenant/launcher_icon.dart';
 import '../theme/brand.dart';
@@ -133,6 +134,7 @@ Widget _screen(String id) => switch (id) {
   'regcom' => const RegisterCommunityScreen(),
   'home' => const HomeScreen(),
   'community' => const CommunityScreen(),
+  'search' => const SearchScreen(),
   'notifications' => const NotificationsScreen(),
   'profile' => const ProfileScreen(),
   'settings' => const SettingsScreen(),
@@ -153,7 +155,11 @@ void _back(AppState s) {
       s.go('register');
     case 'maintenance':
       s.show(s.origin);
-    case 'community' || 'notifications' || 'profile' || 'settings':
+    case 'search' when s.searchPost != null:
+      s.openSearchPost(null);
+    case 'community' when s.postSearch:
+      s.setPostSearch(false);
+    case 'search' || 'community' || 'notifications' || 'profile' || 'settings':
       s.show('home');
     default:
       SystemNavigator.pop();
@@ -200,7 +206,7 @@ class Shell extends StatelessWidget {
                 bottom: 14,
                 child: ListenableBuilder(
                   listenable: s.tabBar,
-                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && s.current != 'search', squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
                 ),
               ),
             ],

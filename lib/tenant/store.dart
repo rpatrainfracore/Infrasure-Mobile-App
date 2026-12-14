@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -44,6 +46,7 @@ class ClientStore {
   static String _bioKey(ClientConfig c) => 'bio.${c.clientId}';
   static String _userKey(ClientConfig c) => 'user.${c.clientId}';
   static String _hideKey(ClientConfig c) => 'hide.${c.clientId}';
+  static String _searchKey(ClientConfig c) => 'search.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
@@ -80,9 +83,22 @@ class ClientStore {
   Future<String?> user(ClientConfig c) => _s.read(_userKey(c));
   Future<void> saveUser(ClientConfig c, String name) => _s.write(_userKey(c), name);
 
+  /// The Home search's recent queries, newest first.
+  Future<List<String>> recentSearches(ClientConfig c) async {
+    try {
+      return (jsonDecode(await _s.read(_searchKey(c)) ?? '[]') as List).whereType<String>().toList();
+    } catch (_) {
+      return [];
+    }
+  }
 
-  /// Ends the session (tokens) but keeps the society.
-  Future<void> dropSession(ClientConfig c) => _s.delete(_sessionKey(c));
+  Future<void> saveRecentSearches(ClientConfig c, List<String> q) => _s.write(_searchKey(c), jsonEncode(q));
+
+  /// Ends the session (tokens) but keeps the society. The searches go too: the next sign-in may be someone else.
+  Future<void> dropSession(ClientConfig c) async {
+    await _s.delete(_searchKey(c));
+    await _s.delete(_sessionKey(c));
+  }
 
   /// Forgets [c]'s tokens, biometric setting, username and the society itself.
   Future<void> forget(ClientConfig c) async {
@@ -91,6 +107,7 @@ class ClientStore {
     await _s.delete(_bioKey(c));
     await _s.delete(_userKey(c));
     await _s.delete(_hideKey(c));
+    await _s.delete(_searchKey(c));
     await _s.delete(_clientKey);
   }
 }

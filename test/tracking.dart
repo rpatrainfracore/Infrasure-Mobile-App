@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:community_app/core/styles.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,4 +24,13 @@ List<String> squeezedTexts(WidgetTester tester) {
     visit(r.text, null);
   }
   return bad;
+}
+
+/// The app's real font. The test font's square glyphs would measure every space the same and overflow rows.
+Future<void> loadAppFont() async {
+  final font = FontLoader('Plus Jakarta Sans');
+  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+    font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
+  }
+  await font.load();
 }

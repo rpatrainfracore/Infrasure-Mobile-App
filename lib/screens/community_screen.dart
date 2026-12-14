@@ -13,7 +13,8 @@ import '../widgets/pressable.dart';
 import 'feed_cards.dart';
 
 /// `#community` — the society's feed: events, notices, daily thoughts and quick notices, with filter chips, pull to
-/// refresh, paging, skeletons, an empty state and an error with Retry. Loads when the tab is opened.
+/// refresh, paging, skeletons, an empty state and an error with Retry. Loads when the tab is opened. The magnifier
+/// beside the title searches the posts (title, text, type) within the chosen chip.
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
   @override
@@ -22,6 +23,7 @@ class CommunityScreen extends StatefulWidget {
 
 class _CommunityScreenState extends State<CommunityScreen> {
   AppState? _s;
+  final _searchFocus = FocusNode();
 
   @override
   void didChangeDependencies() {
@@ -38,6 +40,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   void dispose() {
     _s?.tabBar.removeListener(_open);
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -56,20 +59,27 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final c = context.tokens;
     final feed = s.feed;
     return ListenableBuilder(
-      listenable: feed,
+      listenable: Listenable.merge([feed, s.postQuery]),
       builder: (context, _) {
         // Header, then the posts (or skeletons / the state card), then the paging footer.
-        final skeletons = feed.posts.isEmpty && !feed.error && !feed.empty; // also before the first load starts: no blank flash
-        final state = !skeletons && (feed.error || feed.empty);
-        final n = skeletons ? 3 : (state ? 1 : feed.posts.length);
-        final footer = !skeletons && !state && (feed.loadingMore || feed.moreError);
+        final q = s.postSearch ? s.postQuery.text.trim() : '';
+        final searching = q.isNotEmpty;
+        final posts = searching ? [...?feed.all?.where((p) => feed.filter.matches(p.type) && p.matches(q, type: true))] : feed.posts;
+        final failed = searching ? feed.allFailed : feed.error;
+        // Also before the first load starts: no blank flash.
+        final skeletons = searching ? feed.all == null && !failed : posts.isEmpty && !failed && !feed.empty;
+        final none = searching ? !skeletons && !failed && posts.isEmpty : feed.empty;
+        final state = !skeletons && (failed || none);
+        final n = skeletons ? 3 : (state ? 1 : posts.length);
+        final footer = !searching && !skeletons && !state && (feed.loadingMore || feed.moreError);
+        Future<void> retry() => searching ? feed.loadAll() : feed.refresh();
         return RefreshIndicator(
-          onRefresh: feed.refresh,
+          onRefresh: retry,
           color: c.primaryInk,
           backgroundColor: c.base,
           child: NotificationListener<ScrollNotification>(
             onNotification: (note) {
-              if (note.metrics.axis == Axis.vertical && note.metrics.extentAfter < 700) feed.loadMore();
+              if (!searching && note.metrics.axis == Axis.vertical && note.metrics.extentAfter < 700) feed.loadMore();
               return false;
             },
             child: CustomScrollView(
@@ -81,17 +91,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   sliver: SliverList.builder(
                     itemCount: 1 + n + (footer ? 1 : 0),
                     itemBuilder: (context, i) {
-                      if (i == 0) return _Head(feed: feed, name: ClientScope.nameOf(context));
+                      if (i == 0) return _Head(app: s, name: ClientScope.nameOf(context), searchFocus: _searchFocus);
                       if (i > n) return _Footer(feed: feed);
                       final Widget w;
                       if (skeletons) {
                         w = const SkeletonCard();
-                      } else if (feed.error) {
-                        w = _Notice(icon: 'warn', title: 'Couldn’t load updates', sub: 'Check your connection and try again.', retry: feed.refresh);
-                      } else if (feed.empty) {
+                      } else if (failed) {
+                        w = _Notice(icon: 'warn', title: 'Couldn’t load updates', sub: 'Check your connection and try again.', retry: retry);
+                      } else if (none && searching) {
+                        w = _Notice(icon: 'search', title: 'No results for “$q”', sub: feed.filter == FeedFilter.all ? 'Check the spelling or try another word.' : 'Try another word, or the All filter.');
+                      } else if (none) {
                         w = _Notice(icon: 'news', title: 'No updates yet', sub: 'Posts from ${ClientScope.nameOf(context)} will show up here.');
                       } else {
-                        w = FeedCard(feed.posts[i - 1], key: ValueKey(feed.posts[i - 1].id));
+                        w = FeedCard(posts[i - 1], key: ValueKey(posts[i - 1].id));
                       }
                       return Padding(padding: const EdgeInsets.only(bottom: 14), child: w);
                     },
@@ -107,23 +119,37 @@ class _CommunityScreenState extends State<CommunityScreen> {
 }
 
 class _Head extends StatelessWidget {
-  const _Head({required this.feed, required this.name});
-  final FeedController feed;
+  const _Head({required this.app, required this.name, required this.searchFocus});
+  final AppState app;
   final String name;
+  final FocusNode searchFocus;
 
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
+    final feed = app.feed;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      PageHead('Community', 'What’s happening in $name'),
+      PageHead(
+        'Community',
+        'What’s happening in $name',
+        trailing: GlassIconButton(
+          app.postSearch ? 'close' : 'search',
+          label: app.postSearch ? 'Close search' : 'Search posts',
+          onTap: () {
+            final on = !app.postSearch;
+            app.setPostSearch(on);
+            if (on) WidgetsBinding.instance.addPostFrameCallback((_) => searchFocus.requestFocus());
+          },
+        ),
+      ),
+      if (app.postSearch) GlassField(controller: app.postQuery, focusNode: searchFocus, icon: 'search', hint: 'Search posts', action: TextInputAction.search, mb: 12),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         child: Row(children: [
           for (final f in FeedFilter.values) ...[
             _Chip(f.label, on: feed.filter == f, onTap: () {
-              final s = AppScope.of(context);
-              final sc = s.scrolls['community']!;
+              final sc = app.scrolls['community']!;
               if (sc.hasClients) sc.jumpTo(0);
               feed.setFilter(f);
             }),

@@ -20,7 +20,7 @@ import '../theme/brand.dart';
 import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
-const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'notifications', 'profile', 'settings', 'maintenance'];
+const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'notifications', 'profile', 'settings', 'search', 'maintenance'];
 const tabIds = ['home', 'community', 'notifications', 'profile', 'settings'];
 const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 
@@ -138,6 +138,71 @@ class AppState extends ChangeNotifier {
 
   final _timers = <Timer>{};
 
+  /// The Home search's recent queries (newest first, at most [maxRecent]), saved per society.
+  List<String> recent = [];
+  static const maxRecent = 5;
+
+  Future<void> loadRecent() async {
+    final c = client;
+    if (c == null) return;
+    try {
+      final saved = await clients.recentSearches(c);
+      if (client != c || session == null) return;
+      recent = saved;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Recent searches not read: $e');
+    }
+  }
+
+  void addRecent(String q) {
+    final t = q.trim();
+    if (t.isEmpty) return;
+    _saveRecent([t, ...recent.where((x) => x.toLowerCase() != t.toLowerCase())].take(maxRecent).toList());
+  }
+
+  void clearRecent() => _saveRecent([]);
+
+  void _saveRecent(List<String> l) {
+    recent = l;
+    notifyListeners();
+    final c = client;
+    if (c != null) _keep(clients.saveRecentSearches(c, l));
+  }
+
+  /// The post a search result opened, shown inside the Search screen; null on the results.
+  String? searchPost;
+  void openSearchPost(String? id) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    searchPost = id;
+    final sc = scrolls['search']!;
+    if (sc.hasClients) sc.jumpTo(0);
+    notifyListeners();
+  }
+
+  /// Community's own search (posts only): open, and what is typed in it.
+  bool postSearch = false;
+  final postQuery = TextEditingController();
+  void setPostSearch(bool on) {
+    postSearch = on;
+    if (on) {
+      feed.loadAll(client).ignore();
+    } else {
+      postQuery.clear();
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    notifyListeners();
+  }
+
+  /// Everything typed or found, gone with the session.
+  void _dropSearches() {
+    recent = [];
+    searchPost = null;
+    postSearch = false;
+    postQuery.clear();
+    feed.reset();
+  }
+
   final ol = OtpFlow(), rs = OtpFlow();
   final scrolls = {for (final v in viewIds) v: ScrollController()};
 
@@ -158,7 +223,11 @@ class AppState extends ChangeNotifier {
   final tabBar = ValueNotifier(0);
 
   bool get onAuth => authIds.contains(current);
-  String get activeTab => current == 'maintenance' ? origin : current;
+  String get activeTab => switch (current) {
+    'maintenance' => origin,
+    'search' => 'home', // the tab bar is hidden there
+    _ => current,
+  };
 
   void show(String id) {
     FocusManager.instance.primaryFocus?.unfocus(); // hidden inputs lose focus
@@ -182,6 +251,8 @@ class AppState extends ChangeNotifier {
     if (id == 'otplogin') ol.reset();
     if (id == 'reset') rs.reset();
     if (id == 'maintenance' && tabIds.contains(current)) origin = current;
+    if (id == 'maintenance' && current == 'search') origin = 'home';
+    if (id == 'search') searchPost = null;
     show(id);
   }
 
@@ -437,7 +508,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     session = null;
-    feed.reset();
+    _dropSearches();
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
       await _keep(clients.dropSession(c));
@@ -488,7 +559,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     settings = null;
-    feed.reset();
+    _dropSearches();
     paid = false;
     payPending = false;
     payRef = payVia = payBankRef = null;
@@ -590,6 +661,7 @@ class AppState extends ChangeNotifier {
     brand.dispose();
     feed.dispose();
     reg.dispose();
+    postQuery.dispose();
     loginId.dispose();
     loginPw.dispose();
     pages.dispose();

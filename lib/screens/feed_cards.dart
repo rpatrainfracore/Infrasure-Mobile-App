@@ -18,13 +18,6 @@ import '../widgets/sheet.dart';
 // The Community feed's cards. The society on every card is the connected one (ClientScope name, BrandLogo, the brand's
 // colours through context.tokens); a post never carries a society of its own.
 
-String _typeLabel(PostType t) => switch (t) {
-      PostType.event => 'Society Event',
-      PostType.notice => 'Notice',
-      PostType.thought => 'Daily Thought',
-      PostType.quick => 'Quick Notice',
-    };
-
 /// A post card of any type, with its reactions.
 class FeedCard extends StatelessWidget {
   const FeedCard(this.post, {super.key});
@@ -58,7 +51,7 @@ class _Header extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.body(onGradient ? name : c.ink, w: w700)),
-          Text('${_typeLabel(post.type)} · ${relativeTime(post.createdAt, DateTime.now())}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(sub)),
+          Text('${post.type.label} · ${relativeTime(post.createdAt, DateTime.now())}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(sub)),
         ]),
       ),
       if (post.badge != null) ...[const SizedBox(width: 8), _BadgePill(post.badge!)],
