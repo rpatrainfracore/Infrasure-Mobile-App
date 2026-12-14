@@ -421,6 +421,16 @@ class MockFeedRepository implements FeedRepository {
       FeedComment(id: 'c2', author: 'Karan Mehta', text: 'What time should the players come?', at: ago(const Duration(hours: 18))),
       FeedComment(id: 'c3', author: 'Meera Joshi', text: 'I will bring the refreshments.', at: ago(const Duration(hours: 6))),
     ];
+    // Every post has as many comments as its count says.
+    const authors = ['Priya Nair', 'Karan Mehta', 'Meera Joshi'];
+    const texts = ['Thanks for the update.', 'Noted.', 'Good to know, thank you.', 'Thanks for sharing.'];
+    for (final p in posts) {
+      final list = _comments[p.id] ??= [];
+      final age = now.difference(p.createdAt);
+      for (var i = list.length; i < p.commentCount; i++) {
+        list.add(FeedComment(id: '${p.id}-$i', author: authors[i % authors.length], text: texts[i % texts.length], at: p.createdAt.add(age * ((i + 1) / (p.commentCount + 1)))));
+      }
+    }
     return posts;
   }
 }

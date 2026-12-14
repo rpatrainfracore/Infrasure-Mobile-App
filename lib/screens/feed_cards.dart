@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -470,7 +471,8 @@ class _ImageViewerState extends State<ImageViewer> {
     const white = Color(0xFFFFFFFF);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
-      child: ColoredBox(
+      // Material, not just a colour: text with none above it gets a yellow double underline.
+      child: Material(
         color: const Color(0xFF000000),
         child: Stack(children: [
           PageView.builder(
@@ -546,12 +548,17 @@ class _ZoomPageState extends State<_ZoomPage> {
         builder: (context, box) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTap: () => _toggle(box.biggest),
-          child: InteractiveViewer(
-            transformationController: _t,
-            panEnabled: _z, // not zoomed: a sideways drag is the pager's, to the next picture
-            minScale: 1,
-            maxScale: 4,
-            child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: FeedImage(widget.url, fit: BoxFit.contain, onDark: true)),
+          // Not zoomed, a one-finger drag is the pager's (to the next picture). panEnabled alone does not do that: the
+          // viewer's recognizer still wins a fast flick, so its pan slop is put out of reach. A pinch is not affected.
+          child: MediaQuery(
+            data: _z ? MediaQuery.of(context) : MediaQuery.of(context).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 100000)),
+            child: InteractiveViewer(
+              transformationController: _t,
+              panEnabled: _z,
+              minScale: 1,
+              maxScale: 4,
+              child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: FeedImage(widget.url, fit: BoxFit.contain, onDark: true)),
+            ),
           ),
         ),
       );

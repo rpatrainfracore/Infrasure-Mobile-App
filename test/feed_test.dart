@@ -181,6 +181,12 @@ void main() {
       }
     });
 
+    test('a post has as many comments as its count says', () async {
+      for (final p in (await repo.list(_society, pageSize: 50)).posts) {
+        expect((await repo.comments(_society, p.id)).length, p.commentCount, reason: p.id);
+      }
+    });
+
     test('filters and pages', () async {
       final ev = await repo.list(_society, filter: FeedFilter.events);
       expect(ev.posts.every((p) => p.type == PostType.event), isTrue);
@@ -498,6 +504,22 @@ void main() {
       await _frames(tester);
       expect(find.byType(ImageViewer), findsNothing);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    screenTest('image viewer: a fast flick (one big step) turns the page; the counter is not underlined', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: ThemeData(extensions: [BrandController().palette.light]), home: const ImageViewer(urls: ['mock://tile/0', 'mock://tile/1'])));
+      final g = await tester.startGesture(const Offset(350, 400));
+      await g.moveBy(const Offset(-120, 0)); // far past both slops at once, as a quick flick does
+      await g.moveBy(const Offset(-120, 0));
+      await g.moveBy(const Offset(-120, 0));
+      await g.up();
+      await _frames(tester);
+      expect(find.text('2 / 2'), findsOneWidget);
+      final counter = tester.widget<RichText>(find.descendant(of: find.text('2 / 2'), matching: find.byType(RichText)));
+      expect(counter.text.style!.decoration, isNot(TextDecoration.underline));
     });
 
     screenTest('a picture that cannot load shows the placeholder (the test binding answers image requests with 400)', (tester) async {
