@@ -2,6 +2,14 @@
 // it with the resident's own data from the client's ERP API once that API exists. Never add a society's name, logo or
 // colours here: those come only from the ERP's ClientConfig (AppState.clientName, BrandLogo, context.tokens).
 
+/// One entry of the resident's notifications.
+class AppNotice {
+  const AppNotice({required this.id, required this.icon, required this.title, required this.body, required this.at});
+  final int id;
+  final String icon, title, body;
+  final DateTime at;
+}
+
 /// The signed-in resident, until the client's ERP API serves them.
 abstract final class DemoResidentData {
   static const firstName = 'Aditi', fullName = 'Aditi Rao', flat = 'B-1204', role = 'Owner', place = 'Block B, 12th floor';
@@ -17,4 +25,19 @@ abstract final class DemoResidentData {
 
   /// The visitor in the demo notification.
   static const visitor = 'Amit Sharma';
+
+  /// Newest first. Today's are placed between midnight and [now], so they stay "today" at any hour.
+  static List<AppNotice> notices(DateTime now) {
+    final midnight = DateTime(now.year, now.month, now.day);
+    DateTime today(double part) => midnight.add(now.difference(midnight) * part);
+    return [
+      // No-break spaces keep dates and times whole.
+      AppNotice(id: 0, icon: 'tool', title: 'Maintenance due', body: '$due due on $dueOn', at: today(.9)),
+      AppNotice(id: 1, icon: 'users', title: 'Visitor at the gate', body: '$visitor is waiting at Gate 2', at: today(.6)),
+      AppNotice(id: 2, icon: 'cal', title: 'AGM notice', body: 'Annual meeting on 2\u00A0Aug at 6\u00A0PM', at: DateTime(now.year, now.month, now.day - 1, 18)),
+    ];
+  }
+
+  /// The ids of [notices] not yet read.
+  static const unreadNotices = [0, 1];
 }

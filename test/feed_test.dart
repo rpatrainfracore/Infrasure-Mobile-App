@@ -349,8 +349,8 @@ void main() {
 
     screenTest('the tab bar has Community (no Search); the screen says what is happening in the society', (tester) async {
       final s = await open(tester);
-      expect(tabItems.map((t) => t.$3), ['Home', 'Community', 'Alerts', 'Profile', 'Settings']);
-      expect(tabIds, ['home', 'community', 'notifications', 'profile', 'settings']);
+      expect(tabItems.map((t) => t.$3), ['Home', 'Community', 'Profile', 'Settings']);
+      expect(tabIds, ['home', 'community', 'profile', 'settings']);
       final t = shown(tester);
       expect(t, contains('Community'));
       expect(t, contains('What’s happening in Zephyr Court Residents'));

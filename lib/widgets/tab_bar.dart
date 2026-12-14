@@ -13,7 +13,6 @@ import 'box.dart';
 const tabItems = [
   ('home', 'home', 'Home'),
   ('community', 'community', 'Community'),
-  ('notifications', 'bell', 'Alerts'),
   ('profile', 'user', 'Profile'),
   ('settings', 'set', 'Settings'),
 ];
@@ -54,13 +53,12 @@ class _TabAnim {
 
 /// `.tabbar` with the liquid `.drop` that follows the active tab and squishes.
 class GlassTabBar extends StatefulWidget {
-  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.visible, required this.squish, required this.badge, required this.onTap});
+  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.visible, required this.squish, required this.onTap});
   final String active;
   final ValueListenable<String?> swipe; // during a finger swipe, the tab to show as active already
   final PageController pages; // the tabs' pager: the drop follows its offset live
   final bool visible; // false = display:none (auth screens)
   final int squish; // bump to replay the squish keyframes
-  final bool badge;
   final ValueChanged<String> onTap;
 
   @override
@@ -219,29 +217,12 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
     final (id, icon, label) = tabItems[i];
     final a = _tabs[i];
     final col = Color.lerp(c.muted, c.primaryInk, a.color.at(_now).clamp(0.0, 1.0))!;
-    Widget ic = AnimatedScale(
+    final ic = AnimatedScale(
       scale: _pressed == id ? .88 : 1,
       duration: const Duration(milliseconds: 200),
       curve: Ease.css,
       child: AppIcon(icon, color: col),
     );
-    if (id == 'notifications') {
-      ic = Stack(clipBehavior: Clip.none, children: [
-        ic,
-        if (widget.badge)
-          Positioned(
-            top: -2,
-            right: -3,
-            child: CssBox(
-              radius: 999,
-              width: 9,
-              height: 9,
-              layers: [CssRadial(const Offset(.3, .3), [(c.accentLight, 0), (c.accent, 1)])],
-              shadows: [sh(0, 0, 0, 2, c.badgeRing)],
-            ),
-          ),
-      ]);
-    }
     return Semantics(
       button: true,
       selected: id == _shown,

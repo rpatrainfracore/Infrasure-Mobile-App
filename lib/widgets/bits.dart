@@ -162,7 +162,8 @@ class PageHead extends StatelessWidget {
           if (trailing == null)
             Text(title, style: Txt.display(c.ink))
           else
-            Row(children: [Expanded(child: Text(title, style: Txt.display(c.ink))), const SizedBox(width: 10), trailing!]),
+            // Beside buttons the title stays on one line, shrinking if it has to.
+            Row(children: [Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(title, style: Txt.display(c.ink)))), const SizedBox(width: 10), trailing!]),
           const SizedBox(height: 4),
           Text(noOrphan(sub), style: Txt.body(c.sub)),
         ],

@@ -11,6 +11,7 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
 import 'feed_cards.dart';
+import 'notifications_screen.dart';
 
 /// `#community` — the society's feed: events, notices, daily thoughts and quick notices, with filter chips, pull to
 /// refresh, paging, skeletons, an empty state and an error with Retry. Loads when the tab is opened. The magnifier
@@ -132,15 +133,19 @@ class _Head extends StatelessWidget {
       PageHead(
         'Community',
         'What’s happening in $name',
-        trailing: GlassIconButton(
-          app.postSearch ? 'close' : 'search',
-          label: app.postSearch ? 'Close search' : 'Search posts',
-          onTap: () {
-            final on = !app.postSearch;
-            app.setPostSearch(on);
-            if (on) WidgetsBinding.instance.addPostFrameCallback((_) => searchFocus.requestFocus());
-          },
-        ),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          GlassIconButton(
+            app.postSearch ? 'close' : 'search',
+            label: app.postSearch ? 'Close search' : 'Search posts',
+            onTap: () {
+              final on = !app.postSearch;
+              app.setPostSearch(on);
+              if (on) WidgetsBinding.instance.addPostFrameCallback((_) => searchFocus.requestFocus());
+            },
+          ),
+          const SizedBox(width: 8),
+          const NotificationBell(),
+        ]),
       ),
       if (app.postSearch) GlassField(controller: app.postQuery, focusNode: searchFocus, icon: 'search', hint: 'Search posts', action: TextInputAction.search, mb: 12),
       SingleChildScrollView(

@@ -3,6 +3,7 @@ import 'package:community_app/app/app_state.dart';
 import 'package:community_app/feed/feed.dart';
 import 'package:community_app/feed/feed_controller.dart';
 import 'package:community_app/screens/feed_cards.dart';
+import 'package:community_app/screens/notifications_screen.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/biometrics.dart';
 import 'package:community_app/tenant/client.dart';
@@ -77,6 +78,10 @@ void main() {
     expect(mem.values.containsKey('search.7007'), isFalse);
     s.dispose();
     again.dispose();
+  });
+
+  test('the bell counts 1 to 9, then "9+"', () {
+    expect([1, 2, 9, 10, 42].map(badgeLabel), ['1', '2', '9', '9+', '9+']);
   });
 
   group('screens', () {
@@ -176,6 +181,76 @@ void main() {
       await tap(tester, find.text('Rohan Rao'));
       expect(s.current, 'profile');
       await close(tester);
+    });
+
+    testWidgets('Home header: search, bell and avatar the same size, evenly spaced, all on a 360dp phone with big text', (tester) async {
+      final h = tester.ensureSemantics();
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final s = _app();
+      await tester.pumpWidget(CommunityApp(state: s));
+      s
+        ..endSplash()
+        ..show('home');
+      await _frames(tester);
+      final search = tester.getRect(find.bySemanticsLabel('Search'));
+      final bell = tester.getRect(find.bySemanticsLabel('Notifications, 2 unread'));
+      final avatar = tester.getRect(find.bySemanticsLabel(RegExp('^Profile')).first);
+      for (final r in [search, bell, avatar]) {
+        expect(r.size, const Size(50, 50));
+      }
+      expect(bell.left - search.right, avatar.left - bell.right);
+      expect(avatar.right, lessThanOrEqualTo(360));
+      expect(tester.takeException(), isNull);
+      await close(tester);
+      h.dispose();
+    });
+
+    testWidgets('bell: badge, Today and Earlier, a tap reads one, "Mark all as read" reads all; Back returns to the screen it came from', (tester) async {
+      final h = tester.ensureSemantics();
+      final s = await open(tester, 'community');
+      expect(find.text('2'), findsOneWidget); // the badge
+      await tester.tap(find.bySemanticsLabel('Notifications, 2 unread'));
+      await _frames(tester);
+      expect((s.current, s.backTo), ('notifications', 'community'));
+      expect(find.text('TODAY'), findsOneWidget);
+      expect(find.text('EARLIER'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('Profile'), findsNothing); // no tab bar
+      expect(find.bySemanticsLabel(RegExp('Unread')), findsNWidgets(2));
+      expect(squeezedTexts(tester), isEmpty);
+
+      await tap(tester, find.text('Maintenance due'));
+      expect(s.unread, {1});
+      expect(find.bySemanticsLabel(RegExp('Unread')), findsOneWidget);
+      await tap(tester, find.textContaining('Mark all'));
+      expect(s.unread, isEmpty);
+      expect(find.textContaining('Mark all'), findsNothing);
+
+      await tester.binding.handlePopRoute(); // Android Back
+      await _frames(tester);
+      expect((s.current, s.pages.page), ('community', 1.0));
+      expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
+      expect(find.text('2'), findsNothing); // the badge is gone
+
+      s.show('home');
+      await _frames(tester);
+      await tester.tap(find.bySemanticsLabel('Notifications'));
+      await _frames(tester);
+      await tester.tap(find.text('Back'));
+      await _frames(tester);
+      expect(s.current, 'home');
+
+      s.unread.addAll(List.generate(12, (i) => i));
+      s.show('community'); // a tab change alone does not rebuild the screen: ask for one
+      s.readNotification(0);
+      await _frames(tester);
+      expect(find.text('9+'), findsWidgets);
+      await close(tester);
+      h.dispose();
     });
 
     testWidgets('a failed post search offers Retry, not "No results"', (tester) async {

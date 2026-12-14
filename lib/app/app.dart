@@ -159,7 +159,9 @@ void _back(AppState s) {
       s.openSearchPost(null);
     case 'community' when s.postSearch:
       s.setPostSearch(false);
-    case 'search' || 'community' || 'notifications' || 'profile' || 'settings':
+    case 'search' || 'notifications':
+      s.show(s.backTo);
+    case 'community' || 'profile' || 'settings':
       s.show('home');
     default:
       SystemNavigator.pop();
@@ -206,7 +208,7 @@ class Shell extends StatelessWidget {
                 bottom: 14,
                 child: ListenableBuilder(
                   listenable: s.tabBar,
-                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && s.current != 'search', squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && !overlayIds.contains(s.current), squish: s.squish, onTap: s.tab),
                 ),
               ),
             ],
@@ -291,7 +293,7 @@ class _Cover extends StatelessWidget {
   }
 }
 
-/// The five tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
+/// The tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
 class _Tabs extends StatelessWidget {
   const _Tabs({required this.typing});
   final bool typing;

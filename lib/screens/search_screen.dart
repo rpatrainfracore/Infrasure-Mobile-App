@@ -67,7 +67,7 @@ class _SearchScreenState extends State<SearchScreen> {
         }
         final q = _q.text.trim();
         return MainPage(id: 'search', children: [
-          BackBtn(onTap: () => s.show('home')),
+          BackBtn(onTap: () => s.show(s.backTo)),
           const PageHead('Search', 'Find services, people and more'),
           GlassField(controller: _q, focusNode: _focus, icon: 'search', hint: 'Try “maintenance”', action: TextInputAction.search, onSubmit: () => s.addRecent(_q.text)),
           if (q.isEmpty) ..._idle(context, s) else ..._results(context, s, q),

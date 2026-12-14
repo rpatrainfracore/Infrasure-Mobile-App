@@ -125,7 +125,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get heroInsetLo => _k(0x1F);
   Color get heroInsetHi => _w(0xCC);
   Color get pillInset => _w(0xAA);
-  Color get badgeRing => _w(0x99);
   Color get dotGlow => accent.withValues(alpha: .53);
   Color get tabInsetLo => _w(0x14);
   Color get tabShadow => _k(0x12);

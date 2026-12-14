@@ -20,8 +20,11 @@ import '../theme/brand.dart';
 import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
-const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'notifications', 'profile', 'settings', 'search', 'maintenance'];
-const tabIds = ['home', 'community', 'notifications', 'profile', 'settings'];
+const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'profile', 'settings', 'search', 'notifications', 'maintenance'];
+const tabIds = ['home', 'community', 'profile', 'settings'];
+
+/// Full screens opened from a header icon: no tab bar, and Back returns to where they were opened from.
+const overlayIds = ['search', 'notifications'];
 const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 
 /// The `<script>` state and navigation of Community_2.html.
@@ -112,6 +115,9 @@ class AppState extends ChangeNotifier {
   ClientSettings? settings;
 
   String current, origin = 'home';
+
+  /// The tab Search or Notifications was opened from.
+  String backTo = 'home';
   int squish = 0;
   bool splash = true, busy = false;
 
@@ -122,7 +128,9 @@ class AppState extends ChangeNotifier {
   String? payRef, payVia, payBankRef;
   bool payPending = false;
   String method = 'UPI'; // 'card', 'net banking' or 'UPI'
-  final dots = <int>{0, 1};
+  /// The resident's notifications (demo until the ERP serves them) and the ids still unread.
+  final notices = DemoResidentData.notices(DateTime.now());
+  final unread = {...DemoResidentData.unreadNotices};
   String synced = 'Last synced at 8:14 AM';
 
   String toastMsg = '';
@@ -194,8 +202,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Everything typed or found, gone with the session.
-  void _dropSearches() {
+  /// Everything typed, found or read, gone with the session.
+  void _dropPersonal() {
+    unread.addAll(DemoResidentData.unreadNotices);
     recent = [];
     searchPost = null;
     postSearch = false;
@@ -206,7 +215,7 @@ class AppState extends ChangeNotifier {
   final ol = OtpFlow(), rs = OtpFlow();
   final scrolls = {for (final v in viewIds) v: ScrollController()};
 
-  /// The five tabs side by side: swiped by the user, or moved here when a tab is shown.
+  /// The tabs side by side: swiped by the user, or moved here when a tab is shown.
   final pages = PageController();
 
   /// True while the pager is between tabs (swiped or sliding). Neither of these notifies the app:
@@ -225,7 +234,7 @@ class AppState extends ChangeNotifier {
   bool get onAuth => authIds.contains(current);
   String get activeTab => switch (current) {
     'maintenance' => origin,
-    'search' => 'home', // the tab bar is hidden there
+    'search' || 'notifications' => backTo, // the tab bar is hidden there
     _ => current,
   };
 
@@ -251,7 +260,8 @@ class AppState extends ChangeNotifier {
     if (id == 'otplogin') ol.reset();
     if (id == 'reset') rs.reset();
     if (id == 'maintenance' && tabIds.contains(current)) origin = current;
-    if (id == 'maintenance' && current == 'search') origin = 'home';
+    if (id == 'maintenance' && overlayIds.contains(current)) origin = backTo;
+    if (overlayIds.contains(id) && tabIds.contains(current)) backTo = current;
     if (id == 'search') searchPost = null;
     show(id);
   }
@@ -508,7 +518,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     session = null;
-    _dropSearches();
+    _dropPersonal();
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
       await _keep(clients.dropSession(c));
@@ -559,7 +569,7 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     settings = null;
-    _dropSearches();
+    _dropPersonal();
     paid = false;
     payPending = false;
     payRef = payVia = payBankRef = null;
@@ -635,8 +645,13 @@ class AppState extends ChangeNotifier {
     toast(paid ? '${DemoResidentData.due} paid to $clientName via $via' : 'Payment pending — we’ll update once confirmed');
   }
 
-  void readNotification(int i) {
-    if (dots.remove(i)) notifyListeners();
+  void readNotification(int id) {
+    if (unread.remove(id)) notifyListeners();
+  }
+
+  void readAllNotifications() {
+    unread.clear();
+    notifyListeners();
   }
 
   void sync(String time) {

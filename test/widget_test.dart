@@ -207,14 +207,14 @@ void main() {
     await settle();
     expect((s.current, s.pages.page), ('community', 1.0));
 
-    await tester.tap(find.descendant(of: find.byType(GlassTabBar), matching: find.byType(AppIcon)).at(4));
+    await tester.tap(find.descendant(of: find.byType(GlassTabBar), matching: find.byType(AppIcon)).at(3));
     await settle();
-    expect((s.current, s.pages.page), ('settings', 4.0));
+    expect((s.current, s.pages.page), ('settings', 3.0));
 
     s.go('maintenance');
     await settle();
     await back();
-    expect((s.current, s.pages.page), ('settings', 4.0));
+    expect((s.current, s.pages.page), ('settings', 3.0));
     await back();
     expect((s.current, s.pages.page, s.scrolls['home']!.offset), ('home', 0.0, 120.0));
     expect(calls, isNot(contains('SystemNavigator.pop')));

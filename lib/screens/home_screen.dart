@@ -11,6 +11,7 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import 'notifications_screen.dart';
 
 /// The services (icon, name, what for): Home's tiles, and what Search finds. Each tile keeps room for the tallest
 /// sub line, so all tiles stay one height.
@@ -73,45 +74,51 @@ class HomeScreen extends StatelessWidget {
     return MainPage(id: 'home', children: [
       Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 22),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub)),
-              Text(DemoResidentData.firstName, style: Txt.display(c.ink)),
-              const SizedBox(height: 10),
-              // The flat, then the society's own logo and name from the ERP.
-              Glass(
-                radius: 999,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('${DemoResidentData.flat} · ', style: Txt.sub(c.sub, w: w600)),
-                  const BrandLogo(height: 18),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
-                ]),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          GlassIconButton('search', label: 'Search', onTap: () => s.go('search')),
-          const SizedBox(width: 10),
-          Pressable(
-            scale: 1,
-            label: 'Profile',
-            onTap: () => s.go('profile'),
-            child: CssBox(
-              radius: 999,
-              width: 50,
-              height: 50,
-              layers: [
-                CssRadial(const Offset(.3, .22), [(c.shine, 0), (c.shine, .09), (null, .36)]),
-                CssLinear(160, [(c.avatarTop, 0), (c.avatarBottom, 1)]),
-              ],
-              border: c.avatarBorder,
-              insets: [sh(0, -5, 8, 0, c.avatarInset)],
-              shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
-              child: Center(child: Text(DemoResidentData.firstName[0], style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+        // The society's line sits under the row, so the three buttons never squeeze it.
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // Each on one line: on a narrow phone or with big text it shrinks beside the buttons.
+                FittedBox(fit: BoxFit.scaleDown, child: Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub))),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(DemoResidentData.firstName, style: Txt.display(c.ink))),
+              ]),
             ),
+            const SizedBox(width: 8),
+            GlassIconButton('search', label: 'Search', onTap: () => s.go('search')),
+            const SizedBox(width: 8),
+            const NotificationBell(),
+            const SizedBox(width: 8),
+            Pressable(
+              scale: 1,
+              label: 'Profile',
+              onTap: () => s.go('profile'),
+              child: CssBox(
+                radius: 999,
+                width: 50,
+                height: 50,
+                layers: [
+                  CssRadial(const Offset(.3, .22), [(c.shine, 0), (c.shine, .09), (null, .36)]),
+                  CssLinear(160, [(c.avatarTop, 0), (c.avatarBottom, 1)]),
+                ],
+                border: c.avatarBorder,
+                insets: [sh(0, -5, 8, 0, c.avatarInset)],
+                shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
+                child: Center(child: Text(DemoResidentData.firstName[0], style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          // The flat, then the society's own logo and name from the ERP.
+          Glass(
+            radius: 999,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('${DemoResidentData.flat} · ', style: Txt.sub(c.sub, w: w600)),
+              const BrandLogo(height: 18),
+              const SizedBox(width: 6),
+              Flexible(child: Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
+            ]),
           ),
         ]),
       ),
