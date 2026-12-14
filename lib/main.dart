@@ -7,6 +7,7 @@ import 'app/app_state.dart';
 import 'core/config/env.dart';
 import 'core/network/erp_api_client.dart';
 import 'tenant/auth.dart';
+import 'tenant/launcher_icon.dart';
 import 'tenant/store.dart';
 import 'tenant/tenants.dart';
 import 'theme/brand.dart';
@@ -25,11 +26,14 @@ Future<void> main() async {
   final (client, session, settings) = await clients.load();
   brand.brand = client?.brand ?? infrasure;
   var bioOn = false; // biometric unlock: with a session, the app opens behind the lock screen
+  var hideRecents = false;
   if (client != null) {
     try {
       bioOn = await clients.bio(client) == 'on';
+      hideRecents = await clients.hideRecents(client);
     } catch (_) {}
   }
-  runApp(CommunityApp(state: AppState(tenants: HttpTenantRepository(ErpApiClient()), brand: brand, clients: clients, client: client, session: session, settings: settings, bioOn: bioOn)));
+  setHideRecents(hideRecents).ignore(); // the phone's copy of the choice follows the society's
+  runApp(CommunityApp(state: AppState(tenants: HttpTenantRepository(ErpApiClient()), brand: brand, clients: clients, client: client, session: session, settings: settings, bioOn: bioOn, hideRecents: hideRecents)));
   brand.ensure(brand.brand); // first launch: read the logo's colours, off the UI isolate
 }

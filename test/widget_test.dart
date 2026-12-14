@@ -767,8 +767,10 @@ void main() {
 
       // Sign out: tokens, the biometric setting and the society go; the old session no longer works on the server.
       final old = r.session!;
+      await r.setHideRecentsOn(true);
+      expect((r.hideRecents, mem.values['hide.greenmeadows']), (true, 'on'));
       await r.leave();
-      expect((mem.values.length, bio.keys.length, r.bioOn, r.locked, r.current), (0, 0, false, false, 'register'));
+      expect((mem.values.length, bio.keys.length, r.bioOn, r.hideRecents, r.locked, r.current), (0, 0, false, false, false, 'register')); // the Recents choice goes with the society
       await expectLater(MockAuthRepository(delay: Duration.zero).refresh(green, old), throwsA(isA<AuthException>()));
       for (final x in [s, again, r]) {
         x.dispose();
@@ -1016,6 +1018,57 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
       }
     });
+
+    testWidgets('"Hide app in Recents": off by default; the Settings switch saves it per society; the cover shows only when on; leaving resets it', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final mem = MemoryStore();
+      final s = app(mem, _FakeBio(has: false), client: green, session: demo());
+      expect((s.hideRecents, await ClientStore(mem).hideRecents(green)), (false, false));
+      await tester.pumpWidget(CommunityApp(state: s));
+      s.endSplash();
+      await _frames(tester);
+      final cover = find.byWidgetPredicate((w) => w is ColoredBox && w.color == s.brand.palette.light.splashTop);
+
+      s.setAway(true); // Android only reports it when hiding is on, but the app must not cover itself either way
+      await _frames(tester);
+      expect(cover, findsNothing);
+      s.setAway(false);
+
+      s.show('settings');
+      await _frames(tester);
+      await tester.drag(find.text('Settings').first, const Offset(0, -600)); // the Security group is below the fold
+      await _frames(tester);
+      expect(find.textContaining('blank card'), findsOneWidget);
+      await tester.tap(find.text('Hide app in Recents'));
+      await _frames(tester);
+      expect((s.hideRecents, mem.values['hide.greenmeadows']), (true, 'on'));
+      s.setAway(true);
+      await _frames(tester);
+      expect(cover, findsOneWidget);
+      s.setAway(false);
+      await _frames(tester);
+
+      // Another society starts off; the first one's choice is still saved.
+      expect(await ClientStore(mem).hideRecents(green), isTrue);
+      expect(await ClientStore(mem).hideRecents(demoClients.firstWhere((c) => c.clientId != green.clientId)), isFalse);
+
+      await tester.tap(find.text('Hide app in Recents'));
+      await _frames(tester);
+      expect((s.hideRecents, mem.values['hide.greenmeadows']), (false, 'off'));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+  });
+
+  test('Recents: Android does nothing by default; hiding (secure window, no screenshot, cover receiver) is behind the switch', () {
+    final a = File('android/app/src/main/kotlin/com/infrasure/community_app/MainActivity.kt').readAsStringSync();
+    expect(a, contains('hideRecents(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("hide", false))')); // default off
+    expect(RegExp(r'FLAG_SECURE|setRecentsScreenshotEnabled|registerReceiver').allMatches(a).length, 5); // all in hideRecents()
+    expect(a, contains('if (on == hide) return'));
+    expect(a, contains('if (hide) launcher?.invokeMethod("away", true)'));
   });
 
   test('home-screen icon: always Infrasure; old society entries kept with its icon and switched off at start', () {

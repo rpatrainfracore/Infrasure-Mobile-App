@@ -72,6 +72,10 @@ class SettingsScreen extends StatelessWidget {
             toggled: s.bioOn,
             child: item('finger', 'Biometric login', sub: 'Fingerprint, face or screen lock', trailing: GlassSwitch(on: s.bioOn), onTap: bio),
           ),
+        Semantics(
+          toggled: s.hideRecents,
+          child: item('lock', 'Hide app in Recents', sub: 'Show a blank card and block screenshots', trailing: GlassSwitch(on: s.hideRecents), onTap: () => s.setHideRecentsOn(!s.hideRecents)),
+        ),
         item('key', 'Change password', chev: true, last: true, onTap: soon),
       ]),
       group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),

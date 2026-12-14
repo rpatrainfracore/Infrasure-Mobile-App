@@ -10,7 +10,17 @@ void onAway(void Function(bool away) f) => const MethodChannel('infrasure/launch
       if (call.method == 'away') f(call.arguments == true);
     });
 
-/// The colour of the app's card in Recents (Android 13+), in place of its content.
+/// "Hide app in Recents": on, Recents shows a blank card (brand colour) and screenshots are blocked, and Android
+/// reports [onAway]; off (the default) none of it is active.
+Future<void> setHideRecents(bool on) async {
+  try {
+    await const MethodChannel('infrasure/launcher').invokeMethod<void>('setHideRecents', {'on': on});
+  } catch (e) {
+    // Not Android, or a test.
+  }
+}
+
+/// The colour of the app's card in Recents when hidden (Android 13+), in place of its content.
 Future<void> setRecentsColor(Color c) async {
   try {
     await const MethodChannel('infrasure/launcher').invokeMethod<void>('setRecentsColor', {'color': c.toARGB32()});

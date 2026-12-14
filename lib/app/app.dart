@@ -61,7 +61,7 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState st) => _state.lifecycle(st);
 
-  /// Recents shows a card in the brand's colour (the same as the cover), never the app.
+  /// With "Hide app in Recents" on, Recents shows a card in the brand's colour (the same as the cover), never the app.
   Color? _recentsSent;
   void _recents() {
     final c = _brand.palette.light.splashTop;
@@ -277,8 +277,8 @@ class _Cover extends StatelessWidget {
     return Stack(fit: StackFit.expand, children: [
       ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
       s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
-      // Paused: the brand's colour hides dues and details in Recents' live card.
-      s.away ? ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
+      // "Hide app in Recents" on, paused: the brand's colour hides dues and details in Recents' live card.
+      s.away && s.hideRecents ?ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
       // Over the status and navigation bars too, like the native splash it follows.
       SplashOverlay(on: s.splash),
     ]);

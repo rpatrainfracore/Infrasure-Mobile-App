@@ -25,7 +25,7 @@ const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         logos = logos ?? LogoCache(),
         lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
@@ -53,6 +53,20 @@ class AppState extends ChangeNotifier {
 
   /// Biometric login is on for the connected society; the phone can do it at all.
   bool bioOn, bioAvailable = false;
+
+  /// Settings > Security > "Hide app in Recents", saved per society (off by default). On: Recents shows a blank card,
+  /// screenshots are blocked and the app covers itself when it goes away.
+  bool hideRecents;
+
+  /// The Settings switch: saves for the connected society and tells Android.
+  Future<void> setHideRecentsOn(bool on) async {
+    final c = client;
+    hideRecents = on;
+    if (!on) away = false;
+    notifyListeners();
+    setHideRecents(on).ignore();
+    if (c != null) await _keep(clients.saveHideRecents(c, on));
+  }
 
   /// The lock screen is up: the session is kept, the app hidden until a fingerprint / face (or the password).
   bool locked;
@@ -461,6 +475,9 @@ class AppState extends ChangeNotifier {
     client = null;
     session = null;
     bioOn = false;
+    hideRecents = false;
+    away = false;
+    setHideRecents(false).ignore();
     locked = false;
     lockMsg = null;
     settings = null;

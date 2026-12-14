@@ -104,6 +104,9 @@ class MainActivity : FlutterFragmentActivity() {
                 getSharedPreferences("launcher", MODE_PRIVATE).edit().putInt("recents", color).apply()
                 applyRecentsColor()
                 result.success(null)
+            } else if (call.method == "setHideRecents") {
+                hideRecents(call.argument<Boolean>("on") == true)
+                result.success(null)
             } else if (call.method == "disableShortcut") {
                 val id = call.argument<String>("id")
                 if (id != null) ShortcutManagerCompat.disableShortcuts(this, listOf("society_$id"), "Sign in again in Infrasure")
@@ -174,19 +177,35 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // Switching launcher components while in front can restart the app on some phones; in the background it cannot be seen.
-    // --- Recents: never the app's content (dues, names), a card in the society's colour instead ---
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         resetLauncher(inFront = true)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         applyRecentsColor()
-        // Sent only by the system (protected broadcast).
-        ContextCompat.registerReceiver(this, systemDialogs, IntentFilter("android.intent.action.CLOSE_SYSTEM_DIALOGS"), ContextCompat.RECEIVER_EXPORTED)
+        // The society's choice as of the last run, in place before Flutter draws anything.
+        hideRecents(getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("hide", false))
     }
 
     override fun onDestroy() {
-        unregisterReceiver(systemDialogs)
+        hideRecents(false, save = false)
         super.onDestroy()
+    }
+
+    // --- Recents: normal by default (the app's own screenshot, screenshots allowed). With "Hide app in Recents" on,
+    // never the app's content (dues, names): a card in the society's colour, and the window is secure. ---
+    private var hide = false
+
+    private fun hideRecents(on: Boolean, save: Boolean = true) {
+        if (save) getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("hide", on).apply()
+        if (on == hide) return
+        hide = on
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
+        if (on) {
+            // Sent only by the system (protected broadcast).
+            ContextCompat.registerReceiver(this, systemDialogs, IntentFilter("android.intent.action.CLOSE_SYSTEM_DIALOGS"), ContextCompat.RECEIVER_EXPORTED)
+        } else {
+            unregisterReceiver(systemDialogs)
+        }
     }
 
     // In Recents the app stays resumed and shows live (only its focus goes, as with the notification shade), so
@@ -201,7 +220,7 @@ class MainActivity : FlutterFragmentActivity() {
     // Back from Recents without leaving: the focus returns, not onResume.
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) launcher?.invokeMethod("away", false)
+        if (hide && hasFocus) launcher?.invokeMethod("away", false)
     }
 
     private fun applyRecentsColor() {
@@ -218,19 +237,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var launcher: MethodChannel? = null
 
-    // Paused (another app, Home; not the notification shade): the app covers itself in the brand's colour.
-    // Before Android 13 the screenshot can't be turned off, so meanwhile the window is secure: Recents shows a blank
-    // card (screenshots inside the app still work).
+    // Hiding on, paused (another app, Home; not the notification shade): the app covers itself in the brand's colour.
     override fun onPause() {
         super.onPause()
-        launcher?.invokeMethod("away", true)
-        if (Build.VERSION.SDK_INT < 33) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (hide) launcher?.invokeMethod("away", true)
     }
 
     override fun onResume() {
         super.onResume()
-        launcher?.invokeMethod("away", false)
-        if (Build.VERSION.SDK_INT < 33) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (hide) launcher?.invokeMethod("away", false)
     }
 
     // True from Home / Recents until the app is back: only then may the launcher icon change.
