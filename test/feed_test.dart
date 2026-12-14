@@ -119,6 +119,24 @@ void main() {
     expect(space(-.1), greaterThan(.15 * 21)); // the fix
   });
 
+  testWidgets('Read more: text that fits shows whole (not one line with "…"); a long one stops at 4 lines and opens fully', (tester) async {
+    Future<double> height(String text) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(fontFamily: 'Plus Jakarta Sans', extensions: [BrandController().palette.light]),
+        home: Material(child: Align(alignment: Alignment.topLeft, child: SizedBox(width: 300, child: ReadMoreText(text, key: ValueKey(text))))),
+      ));
+      return tester.getSize(find.text(text)).height;
+    }
+
+    final one = await height('Short.');
+    expect(await height('A free guided yoga session for all age groups, followed by a talk.'), greaterThan(1.5 * one));
+    final long = List.filled(30, 'water supply').join(' ');
+    expect(await height(long), closeTo(4 * one, 2));
+    await tester.tap(find.text('Read more'));
+    await tester.pump();
+    expect(tester.getSize(find.text(long)).height, greaterThan(6 * one));
+  });
+
   test('filters: Notices include quick notices', () {
     Set<PostType> of(FeedFilter f) => PostType.values.where(f.matches).toSet();
     expect(of(FeedFilter.all), PostType.values.toSet());

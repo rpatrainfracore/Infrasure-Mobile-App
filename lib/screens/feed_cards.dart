@@ -269,7 +269,8 @@ class _ReadMoreTextState extends State<ReadMoreText> {
       final long = p.didExceedMaxLines;
       p.dispose();
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.text, maxLines: _open || !long ? null : widget.maxLines, overflow: TextOverflow.ellipsis, style: style),
+        // Ellipsis only with a line limit: with maxLines null it cuts the text to one line.
+        Text(widget.text, maxLines: _open || !long ? null : widget.maxLines, overflow: _open || !long ? null : TextOverflow.ellipsis, style: style),
         if (long)
           Semantics(
             button: true,
