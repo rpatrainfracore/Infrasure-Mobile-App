@@ -1,4 +1,5 @@
 import 'package:community_app/app/app.dart';
+import 'package:community_app/core/styles.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
@@ -23,6 +24,7 @@ import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 
 import 'demo_societies.dart';
+import 'tracking.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -553,6 +555,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(seconds: 1));
           expect(tester.takeException(), isNull, reason: '$id ${dark ? 'dark' : 'light'}');
+          expect(squeezedTexts(tester), isEmpty, reason: '$id ${dark ? 'dark' : 'light'}: words would run together'); // display, titles, amounts, tab labels...
         }
         await tester.pumpWidget(const SizedBox());
       }
@@ -1149,6 +1152,28 @@ void main() {
       expect(s.brand.brand.logoKey, infrasure.logoAsset);
       s.dispose();
     });
+  });
+
+  test('type: no text is tracked so tightly its words run together (ts() is in em, Txt in px)', () {
+    // The rule is asserted where styles are made...
+    expect(() => ts(21, ls: -.2), throwsAssertionError); // once -4.2px: "Acommunityislikeagarden"
+    expect(() => ts(21, ls: minTracking), returnsNormally);
+    expect(Txt.quote(const Color(0xFF000000)).letterSpacing! / 21, greaterThanOrEqualTo(minTracking));
+    for (final t in [Txt.display, Txt.amount, Txt.title, Txt.body, Txt.sub, Txt.eyebrow, Txt.button, Txt.quote]) {
+      final st = t(const Color(0xFF000000));
+      expect((st.letterSpacing ?? 0) / st.fontSize!, greaterThanOrEqualTo(minTracking));
+      expect(st.wordSpacing, isNull);
+    }
+    // ...and in the source: a literal em value below the floor, or px spacing that big on a text, is refused.
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      final src = f.readAsStringSync();
+      for (final m in RegExp(r'\bts\([^;]*?\bls:\s*(-?[\d.]+)').allMatches(src)) {
+        expect(double.parse(m[1]!), greaterThanOrEqualTo(minTracking), reason: '${f.path}: ${m[0]}');
+      }
+      for (final m in RegExp(r'wordSpacing:\s*(-[\d.]+)').allMatches(src)) {
+        fail('${f.path}: negative wordSpacing ${m[1]}');
+      }
+    }
   });
 
   test('no society is named in lib/: names come only from the ERP; resident demo data only in DemoResidentData', () {

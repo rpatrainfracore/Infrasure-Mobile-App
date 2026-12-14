@@ -166,7 +166,7 @@ class _DateTile extends StatelessWidget {
         border: c.control.withValues(alpha: .5),
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('${at.day}', style: ts(22, w: w800, c: c.controlInk, ls: -.4, h: 1.1)),
+          Text('${at.day}', style: ts(22, w: w800, c: c.controlInk, h: 1.1)),
           Text(monthShort(at), style: Txt.sub(c.controlInk, w: w700)),
         ]),
       ),
@@ -213,9 +213,10 @@ class _ThoughtCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _Header(post, onGradient: true),
         const SizedBox(height: 18),
-        AppIcon('quote', size: 34, color: c.shine.withValues(alpha: .55)),
+        Center(child: AppIcon('quote', size: 34, color: c.shine.withValues(alpha: .55))),
         const SizedBox(height: 8),
-        Text(post.body, style: ts(21, w: w700, c: c.shine, ls: -.2, h: 1.35)),
+        // The quote role's letter-spacing is px (Txt). Passing -.2 to ts(), which is in em, once made it -4.2px and glued the words.
+        Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Text(post.body, textAlign: TextAlign.center, style: Txt.quote(c.shine)))),
         const SizedBox(height: 14),
         ReactionBar(post, fg: c.shine),
       ]),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/feed/feed.dart';
@@ -11,7 +13,11 @@ import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/theme/brand.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'tracking.dart';
 
 const _society = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
 final _now = DateTime(2026, 12, 24, 12);
@@ -20,6 +26,15 @@ FeedPost _post(String id, {PostType type = PostType.notice, int likes = 0, bool 
     FeedPost(id: id, type: type, createdAt: _now, title: 'T$id', likes: likes, liked: liked);
 
 void main() {
+  setUpAll(() async {
+    // The real font: the test font's square glyphs would measure every gap the same.
+    final font = FontLoader('Plus Jakarta Sans');
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
+      font.addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlusJakartaSans-$w.ttf').readAsBytesSync())));
+    }
+    await font.load();
+  });
+
   group('parsing', () {
     test('a full event, forgivingly: images as urls or {url}, reactions, mine, local times', () {
       final p = FeedPost.tryParse({
@@ -99,6 +114,19 @@ void main() {
     expect(eventWhen(DateTime(2026, 12, 25, 18)), 'Fri, 25 Dec · 6:00 PM');
     expect(eventWhen(DateTime(2026, 1, 5, 0, 5)), 'Mon, 5 Jan · 12:05 AM');
     expect(monthShort(DateTime(2026, 12, 25)), 'Dec');
+  });
+
+  testWidgets('the space check tells the old tracking (-4.2px at 21px) from the new one (words glued vs apart)', (tester) async {
+    double space(double ls) {
+      final p = RenderParagraph(
+        TextSpan(text: 'A community is like', style: TextStyle(fontFamily: 'Plus Jakarta Sans', fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: ls)),
+        textDirection: TextDirection.ltr,
+      )..layout(const BoxConstraints(maxWidth: 400));
+      return _spaceGaps(p, 'A community is like').reduce((a, b) => a < b ? a : b);
+    }
+
+    expect(space(-4.2), lessThan(.15 * 21)); // the bug
+    expect(space(-.1), greaterThan(.15 * 21)); // the fix
   });
 
   test('filters: Notices include quick notices', () {
@@ -370,6 +398,35 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    screenTest('every filter: no text on the feed is tracked so tightly its words run together', (tester) async {
+      await open(tester);
+      for (final f in ['All', 'Events', 'Notices', 'Thoughts']) {
+        await tester.ensureVisible(find.text(f));
+        await tester.tap(find.text(f));
+        await _frames(tester);
+        expect(squeezedTexts(tester), isEmpty, reason: f);
+      }
+    });
+
+    screenTest('Daily Thought: the quote is 21px semibold, centred, 1.4 lines, and every space in it shows (the old -4.2px tracking glued the words)', (tester) async {
+      await open(tester);
+      await tester.ensureVisible(find.text('Thoughts'));
+      await tester.tap(find.text('Thoughts'));
+      await _frames(tester);
+      final quote = find.text('A community is like a garden: it grows well only when everyone takes a little care of it.');
+      expect(quote, findsOneWidget);
+      final text = tester.widget<Text>(quote), st = text.style!;
+      expect((st.fontSize, st.fontWeight, st.height, text.textAlign), (21, FontWeight.w600, 1.4, TextAlign.center));
+      expect(st.letterSpacing, inInclusiveRange(-.2, 0));
+      expect(st.wordSpacing, isNull);
+      final para = tester.renderObject<RenderParagraph>(find.descendant(of: quote, matching: find.byType(RichText)));
+      final gaps = _spaceGaps(para, text.data!);
+      expect(gaps.length, greaterThan(10));
+      for (final g in gaps) {
+        expect(g, greaterThan(.15 * 21), reason: 'a space must be at least 15% of the size wide');
+      }
+    });
+
     screenTest('Like and Love toggle with their counts; a refused one goes back', (tester) async {
       final repo = MockFeedRepository(delay: Duration.zero);
       final s = await open(tester, repo: repo);
@@ -501,6 +558,18 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+}
+
+/// The width of each space in [text] as laid out (skipping a space at a line end).
+List<double> _spaceGaps(RenderParagraph para, String text) {
+  final gaps = <double>[];
+  for (var i = 0; i < text.length; i++) {
+    if (text[i] != ' ') continue;
+    final boxes = para.getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1));
+    if (boxes.isEmpty || boxes.first.top != boxes.last.top) continue;
+    gaps.add(boxes.fold(0.0, (a, b) => a + b.right - b.left));
+  }
+  return gaps;
 }
 
 class _EmptyFeed extends MockFeedRepository {
