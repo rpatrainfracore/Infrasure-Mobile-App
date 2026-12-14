@@ -10,6 +10,7 @@ import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
+import 'package:community_app/widgets/tab_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -249,6 +250,30 @@ void main() {
       s.readNotification(0);
       await _frames(tester);
       expect(find.text('9+'), findsWidgets);
+      await close(tester);
+      h.dispose();
+    });
+
+    testWidgets('keyboard up: the tab bar is gone; keyboard down: it slides back', (tester) async {
+      final h = tester.ensureSemantics();
+      final s = await open(tester, 'community');
+      double top() => tester.getTopLeft(find.byType(GlassTabBar)).dy;
+      final rest = top();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 900); // 300dp of keyboard
+      await tester.pump();
+      expect(find.byType(GlassTabBar), findsNothing); // not drawn at all, not merely moved down
+      // Not read out either: the screen reader's tree (not a widget's cached node) no longer has the tab.
+      expect(find.semantics.byLabel('Home'), findsNothing);
+
+      tester.view.resetViewInsets();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(top(), greaterThan(rest)); // on its way
+      await _frames(tester);
+      expect(top(), rest);
+      await tester.tap(find.bySemanticsLabel('Home')); // and it works again
+      await _frames(tester);
+      expect(s.current, 'home');
       await close(tester);
       h.dispose();
     });

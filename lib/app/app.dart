@@ -206,9 +206,12 @@ class Shell extends StatelessWidget {
                 left: 14,
                 right: 14,
                 bottom: 14,
-                child: ListenableBuilder(
-                  listenable: s.tabBar,
-                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && !overlayIds.contains(s.current), squish: s.squish, onTap: s.tab),
+                child: _AwayWhileTyping(
+                  typing: kb > 0,
+                  child: ListenableBuilder(
+                    listenable: s.tabBar,
+                    builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && !overlayIds.contains(s.current), squish: s.squish, onTap: s.tab),
+                  ),
                 ),
               ),
             ],
@@ -291,6 +294,24 @@ class _Cover extends StatelessWidget {
       SplashOverlay(on: s.splash),
     ]);
   }
+}
+
+/// The tab bar leaves at once while the keyboard is up (it would cover what is being typed for), and slides back up
+/// when the keyboard has gone. It slides instead of fading: an opacity layer would switch its glass blur off.
+class _AwayWhileTyping extends StatelessWidget {
+  const _AwayWhileTyping({required this.typing, required this.child});
+  final bool typing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSlide(
+    offset: Offset(0, typing ? 2 : 0), // two bar heights: past the bottom edge
+    duration: typing || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280),
+    curve: Curves.easeOutCubic,
+    // Not drawn at all while typing, not just moved down: the app's layout can lag the system keyboard by a frame,
+    // and the moved bar showed in that gap. Offstage also takes it out of touches and the screen reader.
+    child: Offstage(offstage: typing, child: child),
+  );
 }
 
 /// The tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
