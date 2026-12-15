@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -10,9 +11,16 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import 'notifications_screen.dart';
 
-/// The tiles' sub lines: each tile keeps room for the tallest, so all tiles stay one height.
-const _tileSubs = ['Bills & receipts', 'Pre-approve guests', 'AGM & notices', 'Raise a request'];
+/// The services (icon, name, what for): Home's tiles, and what Search finds. Each tile keeps room for the tallest
+/// sub line, so all tiles stay one height.
+const services = [
+  ('tool', 'Maintenance', 'Bills & receipts'),
+  ('users', 'Visitors', 'Pre-approve guests'),
+  ('cal', 'Meetings', 'AGM & notices'),
+  ('chat', 'Helpdesk', 'Raise a request'),
+];
 
 /// `#home` — greeting, maintenance due card, quick actions, services.
 class HomeScreen extends StatelessWidget {
@@ -29,7 +37,7 @@ class HomeScreen extends StatelessWidget {
     double subHeight(BuildContext context, double width) {
       final style = DefaultTextStyle.of(context).style.merge(subStyle);
       var h = 0.0;
-      for (final t in _tileSubs) {
+      for (final (_, _, t) in services) {
         final p = TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
           ..layout(maxWidth: width);
         h = math.max(h, p.height);
@@ -38,7 +46,9 @@ class HomeScreen extends StatelessWidget {
       return h;
     }
 
-    Widget tile(String icon, String title, String sub, VoidCallback onTap) => Pressable(
+    Widget tile((String, String, String) service, VoidCallback onTap) {
+      final (icon, title, sub) = service;
+      return Pressable(
           onTap: onTap,
           child: Glass(
             padding: const EdgeInsets.all(16),
@@ -56,42 +66,59 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         );
-    final maint = tile('tool', 'Maintenance', _tileSubs[0], () => s.go('maintenance'));
-    final visitor = tile('users', 'Visitors', _tileSubs[1], soon);
+    }
+
+    final maint = tile(services[0], () => s.go('maintenance'));
+    final visitor = tile(services[1], soon);
 
     return MainPage(id: 'home', children: [
       Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 22),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub)),
-              Text('Aditi', style: Txt.display(c.ink)),
-              const SizedBox(height: 10),
-              Glass(
-                radius: 999,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Text('B-1204 · ${s.client?.name ?? 'Skyline Heights'}', style: Txt.sub(c.sub, w: w600)),
-              ),
-            ]),
-          ),
-          Pressable(
-            scale: 1,
-            label: 'Profile',
-            onTap: () => s.go('profile'),
-            child: CssBox(
-              radius: 999,
-              width: 50,
-              height: 50,
-              layers: [
-                CssRadial(const Offset(.3, .22), [(c.shine, 0), (c.shine, .09), (null, .36)]),
-                CssLinear(160, [(c.avatarTop, 0), (c.avatarBottom, 1)]),
-              ],
-              border: c.avatarBorder,
-              insets: [sh(0, -5, 8, 0, c.avatarInset)],
-              shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
-              child: Center(child: Text('A', style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+        // The society's line sits under the row, so the three buttons never squeeze it.
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // Each on one line: on a narrow phone or with big text it shrinks beside the buttons.
+                FittedBox(fit: BoxFit.scaleDown, child: Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub))),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(DemoResidentData.firstName, style: Txt.display(c.ink))),
+              ]),
             ),
+            const SizedBox(width: 8),
+            GlassIconButton('search', label: 'Search', onTap: () => s.go('search')),
+            const SizedBox(width: 8),
+            const NotificationBell(),
+            const SizedBox(width: 8),
+            Pressable(
+              scale: 1,
+              label: 'Profile',
+              onTap: () => s.go('profile'),
+              child: CssBox(
+                radius: 999,
+                width: 50,
+                height: 50,
+                layers: [
+                  CssRadial(const Offset(.3, .22), [(c.shine, 0), (c.shine, .09), (null, .36)]),
+                  CssLinear(160, [(c.avatarTop, 0), (c.avatarBottom, 1)]),
+                ],
+                border: c.avatarBorder,
+                insets: [sh(0, -5, 8, 0, c.avatarInset)],
+                shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
+                child: Center(child: Text(DemoResidentData.firstName[0], style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          // The flat, then the society's own logo and name from the ERP.
+          Glass(
+            radius: 999,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('${DemoResidentData.flat} · ', style: Txt.sub(c.sub, w: w600)),
+              const BrandLogo(height: 18),
+              const SizedBox(width: 6),
+              Flexible(child: Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
+            ]),
           ),
         ]),
       ),
@@ -102,9 +129,9 @@ class HomeScreen extends StatelessWidget {
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: tile('cal', 'Meetings', _tileSubs[2], soon)),
+        Expanded(child: tile(services[2], soon)),
         const SizedBox(width: 12),
-        Expanded(child: tile('chat', 'Helpdesk', _tileSubs[3], soon)),
+        Expanded(child: tile(services[3], soon)),
       ]),
     ]);
   }
@@ -144,14 +171,14 @@ class _DueCard extends StatelessWidget {
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
-          Text((paid ? 'All clear' : 'October maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
+          Text((paid ? 'All clear' : '${DemoResidentData.dueMonth} maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : '₹4,250', style: Txt.amount(ink))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : DemoResidentData.due, style: Txt.amount(ink))),
                 const SizedBox(height: 4),
-                Text(paid ? 'You’re up to date' : 'Due on 5\u00A0Aug', style: Txt.sub(ink, w: w600)),
+                Text(paid ? 'You’re up to date' : 'Due on ${DemoResidentData.dueOn}', style: Txt.sub(ink, w: w600)),
               ]),
             ),
             Pressable(

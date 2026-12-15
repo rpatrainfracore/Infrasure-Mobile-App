@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../widgets/bits.dart';
+import '../widgets/controls.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
@@ -18,12 +19,12 @@ class SettingsScreen extends StatelessWidget {
     final c = context.tokens;
     void soon() => s.toast('Coming soon — we’re working on it');
 
-    Widget item(String icon, String title, {String? sub, bool chev = false, bool last = false, Color? text, required VoidCallback onTap}) => Pressable(
+    Widget item(String icon, String title, {String? sub, bool chev = false, bool last = false, Color? text, Widget? trailing, required VoidCallback onTap}) => Pressable(
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 16),
             decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider, width: borderPx(context)))),
-            child: ItemRow(leading: Ico(icon, size: 40, color: text), title: title, sub: sub, chev: chev, color: text),
+            child: ItemRow(leading: Ico(icon, size: 40, color: text), title: title, sub: sub, chev: chev, color: text, trailing: trailing),
           ),
         );
 
@@ -38,15 +39,46 @@ class SettingsScreen extends StatelessWidget {
           s.sync('$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}');
         });
 
+    // Turning it on asks for a fingerprint / face first.
+    Future<void> bio() async {
+      if (s.bioOn) {
+        await s.disableBio();
+        return s.toast('Biometric login is off');
+      }
+      s.toast(await s.enableBio() ? 'Biometric login is on' : 'Biometric login not turned on');
+    }
+
     return MainPage(id: 'settings', children: [
       const PageHead('Settings', 'Account, data and security'),
+      // The society this app is signed in to: its own logo and name, from the ERP.
+      const Eyebrow('Society', top: 0),
+      group([
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: ItemRow(leading: const Orb(size: 40, child: BrandLogo(height: 24, width: 24)), title: ClientScope.nameOf(context), sub: 'Your society'),
+        ),
+      ]),
+      const Eyebrow('Account and data', top: 12),
       group([
         item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: soon),
         item('sync', 'Sync now', sub: s.synced, onTap: sync),
         item('cal', 'Financial year', sub: '2025–26', last: true, onTap: soon),
       ]),
-      group([item('key', 'Change password', chev: true, last: true, onTap: soon)]),
-      group([item('out', 'Sign out', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
+      const Eyebrow('Security', top: 12),
+      group([
+        // Only on phones with a fingerprint or face set up (or still on, so it can be turned off).
+        if (s.bioAvailable || s.bioOn)
+          Semantics(
+            toggled: s.bioOn,
+            child: item('finger', 'Biometric login', sub: 'Fingerprint, face or screen lock', trailing: GlassSwitch(on: s.bioOn), onTap: bio),
+          ),
+        Semantics(
+          toggled: s.hideRecents,
+          child: item('lock', 'Hide app in Recents', sub: 'Show a blank card and block screenshots', trailing: GlassSwitch(on: s.hideRecents), onTap: () => s.setHideRecentsOn(!s.hideRecents)),
+        ),
+        item('key', 'Change password', chev: true, last: true, onTap: soon),
+      ]),
+      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
     ]);
   }
 }

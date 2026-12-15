@@ -26,7 +26,7 @@ bool _phone(String v) => RegExp(r'^\d{10}$').hasMatch(v.replaceAll(RegExp(r'[\s-
 /// Items: String = `.sec`, Fld = field, (Fld, Fld) = `.row2`, #chips = needs chips.
 final List<Object> form = [
   'Society details',
-  const Fld('cName', 'Society name', ic: 'bld', ph: 'e.g. Skyline Heights', req: true),
+  const Fld('cName', 'Society name', ic: 'bld', ph: 'As registered', req: true),
   const Fld('cType', 'Society type', t: 'select', ic: 'bld', req: true, o: ['Apartments', 'Gated villas', 'Row houses', 'Township', 'Commercial complex', 'Mixed use']),
   const Fld('cSoc', 'Registration number', opt: true, ic: 'hash', ph: 'If already registered'),
   Fld('cUnits', 'Number of flats or units', t: 'number', ic: 'users', ph: 'e.g. 120', req: true, chk: (v) => (double.tryParse(v) ?? 0) > 0 ? null : 'Enter how many flats or units there are.'),
@@ -181,9 +181,10 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
               child: Glass(
                 radius: 20,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                layers: _need.contains(n) ? [CssLinear(0, [(c.accentSoft, 0), (c.accentSoft, 1)])] : null,
-                border: _need.contains(n) ? c.accent : null,
-                child: Text(n, style: Txt.sub(_need.contains(n) ? c.accentInk : c.sub, w: w600)),
+                layers: _need.contains(n) ? [CssLinear(0, [(c.controlTint, 0), (c.controlTint, 1)]), ...glassLayers(c)] : null,
+                border: _need.contains(n) ? c.control : null,
+                shadows: _need.contains(n) ? [sh(0, 0, 0, 1, c.control), ...glassShadows(c)] : null,
+                child: Text(n, style: Txt.sub(_need.contains(n) ? c.controlInk : c.sub, w: _need.contains(n) ? w700 : w600)),
               ),
             ),
         ]),

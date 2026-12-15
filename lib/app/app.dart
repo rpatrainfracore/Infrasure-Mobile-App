@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme/tokens.dart';
 import '../screens/find_community_screen.dart';
 import '../screens/home_screen.dart';
+import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/maintenance_screen.dart';
 import '../screens/notifications_screen.dart';
@@ -13,8 +14,10 @@ import '../screens/otp_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
+import '../screens/community_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../tenant/launcher_icon.dart';
 import '../theme/brand.dart';
 import '../widgets/box.dart';
 import '../widgets/mesh_background.dart';
@@ -36,13 +39,18 @@ class CommunityApp extends StatefulWidget {
   State<CommunityApp> createState() => _CommunityAppState();
 }
 
-class _CommunityAppState extends State<CommunityApp> {
+class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver {
   late final _state = widget.state ?? AppState();
   late final _brand = _state.brand;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _state.addListener(_offer);
+    _brand.addListener(_recents);
+    _recents();
+    onAway(_state.setAway);
     final work = _state.startup(); // starts now, behind the native splash
     // Count the splash time from the first painted frame: a cold start can take seconds to draw it.
     WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) async {
@@ -52,7 +60,30 @@ class _CommunityAppState extends State<CommunityApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState st) => _state.lifecycle(st);
+
+  /// With "Hide app in Recents" on, Recents shows a card in the brand's colour (the same as the cover), never the app.
+  Color? _recentsSent;
+  void _recents() {
+    final c = _brand.palette.light.splashTop;
+    if (c == _recentsSent) return;
+    _recentsSent = c;
+    setRecentsColor(c);
+  }
+
+  /// The first sign-in asks once about biometric unlock.
+  void _offer() {
+    final ctx = _state.navigatorKey.currentContext;
+    if (!_state.bioOffer) return;
+    _state.bioOffer = false;
+    if (ctx != null) showBioOffer(ctx, _state);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _state.removeListener(_offer);
+    _brand.removeListener(_recents);
     _state.dispose(); // and its brand controller
     super.dispose();
   }
@@ -78,13 +109,16 @@ class _CommunityAppState extends State<CommunityApp> {
       child: ListenableBuilder(
         listenable: _brand,
         builder: (context, _) => MaterialApp(
-          title: 'Infrasure',
+          title: _brand.brand.name, // the society's name from the ERP (Recents), Infrasure's with none
           debugShowCheckedModeBanner: false,
           theme: theme(_brand.palette.light),
           darkTheme: theme(_brand.palette.dark),
           themeAnimationDuration: const Duration(milliseconds: 400),
           themeAnimationCurve: Curves.easeInOut,
-          home: AppScope(state: _state, child: const Shell()),
+          navigatorKey: _state.navigatorKey,
+          // Above every route (sheets too): the lock screen, then the splash over everything.
+          builder: (context, child) => AppScope(state: _state, child: _Cover(child: child!)),
+          home: const Shell(),
         ),
       ),
     );
@@ -99,6 +133,7 @@ Widget _screen(String id) => switch (id) {
   'noreg' => const FindCommunityScreen(),
   'regcom' => const RegisterCommunityScreen(),
   'home' => const HomeScreen(),
+  'community' => const CommunityScreen(),
   'search' => const SearchScreen(),
   'notifications' => const NotificationsScreen(),
   'profile' => const ProfileScreen(),
@@ -108,6 +143,10 @@ Widget _screen(String id) => switch (id) {
 
 /// Where Android's back gesture goes: the screen's own Back button, if any.
 void _back(AppState s) {
+  if (s.locked) {
+    if (s.backLeavesLock) SystemNavigator.pop(); // the lock has no back: leave the app
+    return;
+  }
   if (s.busy) return;
   switch (s.current) {
     case 'otplogin' || 'reset':
@@ -116,7 +155,13 @@ void _back(AppState s) {
       s.go('register');
     case 'maintenance':
       s.show(s.origin);
-    case 'search' || 'notifications' || 'profile' || 'settings':
+    case 'search' when s.searchPost != null:
+      s.openSearchPost(null);
+    case 'community' when s.postSearch:
+      s.setPostSearch(false);
+    case 'search' || 'notifications':
+      s.show(s.backTo);
+    case 'community' || 'profile' || 'settings':
       s.show('home');
     default:
       SystemNavigator.pop();
@@ -161,9 +206,12 @@ class Shell extends StatelessWidget {
                 left: 14,
                 right: 14,
                 bottom: 14,
-                child: ListenableBuilder(
-                  listenable: s.tabBar,
-                  builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth, squish: s.squish, badge: s.dots.isNotEmpty, onTap: s.tab),
+                child: _AwayWhileTyping(
+                  typing: kb > 0,
+                  child: ListenableBuilder(
+                    listenable: s.tabBar,
+                    builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && !overlayIds.contains(s.current), squish: s.squish, onTap: s.tab),
+                  ),
                 ),
               ),
             ],
@@ -222,8 +270,6 @@ class Shell extends StatelessWidget {
                 ),
               ),
             ),
-            // Over the status and navigation bars too, like the native splash it follows.
-            SplashOverlay(on: s.splash),
           ],
         ),
       ),
@@ -231,7 +277,44 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The five tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
+/// The app with the lock screen, the Recents cover and the splash over it. Locked, the app below can't be focused or read out.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Stack(fit: StackFit.expand, children: [
+      ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
+      s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
+      // "Hide app in Recents" on, paused: the brand's colour hides dues and details in Recents' live card.
+      s.away && s.hideRecents ?ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
+      // Over the status and navigation bars too, like the native splash it follows.
+      SplashOverlay(on: s.splash),
+    ]);
+  }
+}
+
+/// The tab bar leaves at once while the keyboard is up (it would cover what is being typed for), and slides back up
+/// when the keyboard has gone. It slides instead of fading: an opacity layer would switch its glass blur off.
+class _AwayWhileTyping extends StatelessWidget {
+  const _AwayWhileTyping({required this.typing, required this.child});
+  final bool typing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSlide(
+    offset: Offset(0, typing ? 2 : 0), // two bar heights: past the bottom edge
+    duration: typing || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280),
+    curve: Curves.easeOutCubic,
+    // Not drawn at all while typing, not just moved down: the app's layout can lag the system keyboard by a frame,
+    // and the moved bar showed in that gap. Offstage also takes it out of touches and the screen reader.
+    child: Offstage(offstage: typing, child: child),
+  );
+}
+
+/// The tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
 class _Tabs extends StatelessWidget {
   const _Tabs({required this.typing});
   final bool typing;

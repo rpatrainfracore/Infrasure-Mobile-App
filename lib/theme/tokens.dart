@@ -8,6 +8,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.primary,
     required this.onPrimary,
     required this.primaryInk,
+    required this.control,
+    required this.onControl,
+    required this.controlInk,
+    required this.controlOff,
     required this.accent,
     required this.accentSoft,
     required this.accentInk,
@@ -42,8 +46,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.ok,
     required this.okSoft,
     required this.danger,
-    required this.segTop,
-    required this.segBottom,
     required this.dropTop,
     required this.dropBottom,
     required this.dropBorder,
@@ -58,6 +60,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// Brand: buttons, selection; text on it; primary as readable text/icon colour.
   final Color primary, onPrimary, primaryInk;
+
+  /// Selected / ON controls: radio fill, switch track, chosen card and chip edges. At least 3:1 on the page (WCAG
+  /// 1.4.11) with [onControl] marks (a radio's check) at 3:1 on it; [controlInk] is text on a [controlTint] at 4.5:1.
+  /// [controlOff] is an OFF switch's track.
+  final Color control, onControl, controlInk, controlOff;
 
   /// Brand accent (badges, focus, loader), its soft fill, readable text, light highlight.
   final Color accent, accentSoft, accentInk, accentLight;
@@ -82,8 +89,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   final Color ok, okSoft, danger;
 
-  /// Search segment's chosen pill; the tab bar's active drop.
-  final Color segTop, segBottom, dropTop, dropBottom, dropBorder, dropInsetHi, dropInsetLo, dropShadow;
+  /// The tab bar's active drop.
+  final Color dropTop, dropBottom, dropBorder, dropInsetHi, dropInsetLo, dropShadow;
 
   /// Inner shade at the bottom of icon circles; plain black for shadows.
   final Color orbShade, shade;
@@ -99,9 +106,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get btnInsetLo => _k(0x2E);
   Color get focus => accent;
   Color get focusRing => accent.withValues(alpha: .2);
-  Color get selectRing => primary.withValues(alpha: .14);
+
+  /// A chosen card's or chip's wash: [control] over the page, lightly.
+  Color get controlTint => control.withValues(alpha: dark ? .16 : .09);
   Color get selection => primary.withValues(alpha: .33);
-  Color get radioHi => Color.lerp(primary, shine, .35)!;
   Color get dueInk => shine;
   Color get dueGloss => _w(0x2E);
   Color get dueBorder => _w(0x66);
@@ -117,10 +125,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get heroInsetLo => _k(0x1F);
   Color get heroInsetHi => _w(0xCC);
   Color get pillInset => _w(0xAA);
-  Color get badgeRing => _w(0x99);
   Color get dotGlow => accent.withValues(alpha: .53);
-  Color get segInset => _w(0xFF);
-  Color segShadow(double t) => _k((0x33 * t).round());
   Color get tabInsetLo => _w(0x14);
   Color get tabShadow => _k(0x12);
   Color get scrim => _k(0x33);
@@ -128,8 +133,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get sheetBg => base.withValues(alpha: dark ? .72 : .6);
   Color get orbFill => mix(ink, dark ? .06 : .04);
 
-  /// The native splash colour, so the hand-over never flashes (the splash art is Infrasure's).
-  Color get splashBg => const Color(0xFF5E3F30);
+  /// The native splash's page (colors.xml `base`, light and night), so the hand-over never flashes. Neutral on purpose:
+  /// the system draws the Infrasure launcher icon on it.
+  Color get splashBg => dark ? const Color(0xFF0D0F11) : const Color(0xFFF7F3EE);
 
   /// Tablet frame around the 390px phone.
   Color get frameBg => Color.lerp(const Color(0xFF8A8F93), base, .7)!;
@@ -148,6 +154,10 @@ class AppTokens extends ThemeExtension<AppTokens> {
       primary: l(primary, o.primary),
       onPrimary: l(onPrimary, o.onPrimary),
       primaryInk: l(primaryInk, o.primaryInk),
+      control: l(control, o.control),
+      onControl: l(onControl, o.onControl),
+      controlInk: l(controlInk, o.controlInk),
+      controlOff: l(controlOff, o.controlOff),
       accent: l(accent, o.accent),
       accentSoft: l(accentSoft, o.accentSoft),
       accentInk: l(accentInk, o.accentInk),
@@ -182,8 +192,6 @@ class AppTokens extends ThemeExtension<AppTokens> {
       ok: l(ok, o.ok),
       okSoft: l(okSoft, o.okSoft),
       danger: l(danger, o.danger),
-      segTop: l(segTop, o.segTop),
-      segBottom: l(segBottom, o.segBottom),
       dropTop: l(dropTop, o.dropTop),
       dropBottom: l(dropBottom, o.dropBottom),
       dropBorder: l(dropBorder, o.dropBorder),

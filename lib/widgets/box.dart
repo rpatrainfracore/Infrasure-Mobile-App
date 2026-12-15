@@ -331,6 +331,7 @@ class _RenderFrost extends RenderBox {
     final f = _frost;
     if (f == null) return;
     final at = localToGlobal(Offset.zero) - f.origin;
+    if (!at.isFinite) return; // a kept-alive tab gone past the pager's edge has a zero transform: nothing on screen
     context.canvas.drawImageRect(f.image, at & size, offset & size, Paint()..filterQuality = FilterQuality.low);
   }
 }

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/app_state.dart';
+import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -40,35 +42,44 @@ class ProfileScreen extends StatelessWidget {
               ],
               insets: [sh(0, -8, 14, 0, c.heroInsetLo), sh(0, 2, 3, 0, c.heroInsetHi)],
               shadows: [sh(0, 16, 28, -12, c.accent)],
-              child: Center(child: Text('A', style: ts(34, w: w700, c: c.heroInk))),
+              child: Center(child: Text(DemoResidentData.firstName[0], style: ts(34, w: w700, c: c.heroInk))),
             ),
             const SizedBox(height: 14),
-            Text('Aditi Rao', style: Txt.display(c.ink)),
+            Text(DemoResidentData.fullName, style: Txt.display(c.ink)),
             const SizedBox(height: 8),
             CssBox(
               radius: 20,
               color: c.accentSoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               insets: [sh(0, 1, 0, 0, c.avatarBorder)],
-              child: Text('Owner · B-1204', style: Txt.sub(c.accentInk, w: w700)),
+              child: Text('${DemoResidentData.role} · ${DemoResidentData.flat}', style: Txt.sub(c.accentInk, w: w700)),
             ),
             const SizedBox(height: 10),
-            Text('Block B, 12th floor', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+            Text(DemoResidentData.place, textAlign: TextAlign.center, style: Txt.sub(c.sub)),
           ]),
         ),
+      ),
+      const H3('Society'),
+      // The society's own logo and name, from the ERP.
+      ItemCard(
+        button: false,
+        title: ClientScope.nameOf(context),
+        sub: '${DemoResidentData.role} · ${DemoResidentData.flat}',
+        leading: const Orb(child: BrandLogo(height: 26, width: 26)),
       ),
       const H3('Contact details'),
       Glass(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        child: Column(children: [kv('Phone', '+91 98200 11234'), kv('Owner ID', 'OWN-10482', last: true)]),
+        child: Column(children: [kv('Phone', DemoResidentData.phone), kv('Owner ID', DemoResidentData.ownerId, last: true)]),
       ),
       const H3('Household'),
-      ItemCard(
-        button: false,
-        title: 'Rohan Rao',
-        sub: 'Spouse',
-        leading: Orb(child: Text('R', style: ts(16, w: w700, c: c.ink))),
-      ),
+      for (final (name, relation) in DemoResidentData.household)
+        ItemCard(
+          button: false,
+          title: name,
+          sub: relation,
+          leading: Orb(child: Text(name[0], style: ts(16, w: w700, c: c.ink))),
+        ),
     ]);
   }
 }

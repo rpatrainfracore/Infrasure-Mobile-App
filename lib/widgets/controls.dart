@@ -44,6 +44,46 @@ class PrimaryBtn extends StatelessWidget {
   }
 }
 
+/// An on / off switch on glass (the row around it handles taps and says it is a toggle).
+class GlassSwitch extends StatelessWidget {
+  const GlassSwitch({super.key, required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    final d = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200);
+    return ExcludeSemantics(
+      child: AnimatedContainer(
+        duration: d,
+        curve: Ease.css,
+        width: 50,
+        height: 30,
+        padding: const EdgeInsets.all(3),
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        // ON: a solid track in the control colour; OFF: a neutral grey one. The white thumb gets an outline when OFF,
+        // so it still reads on the light grey.
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(15),
+          color: on ? c.control : c.controlOff,
+        ),
+        child: AnimatedContainer(
+          duration: d,
+          curve: Ease.css,
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: c.shine,
+            border: Border.all(color: on ? c.shine : c.muted.withValues(alpha: .6)),
+            boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 4, offset: Offset(0, 1))],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// `.link` — muted text with an optional bold accent part (`<b>`).
 class LinkBtn extends StatelessWidget {
   const LinkBtn({super.key, this.plain = '', this.bold = '', this.onTap, this.top = 22, this.disabled = false, this.align = Alignment.center});
@@ -239,10 +279,13 @@ class GlassField extends StatefulWidget {
     this.mb = 18,
     this.padH = 18,
     this.textarea = false,
+    this.trailing,
+    this.action,
   });
 
   final TextEditingController controller;
   final String? icon, hint;
+  final TextInputAction? action;
   final FocusNode? focusNode;
   final bool err, obscure, textarea;
   final TextInputType? keyboard;
@@ -252,18 +295,23 @@ class GlassField extends StatefulWidget {
   final Iterable<String>? autofill;
   final double mb, padH;
 
+  /// Shown at the field's end (e.g. the card network mark).
+  final Widget? trailing;
+
   @override
   State<GlassField> createState() => _GlassFieldState();
 }
 
 class _GlassFieldState extends State<GlassField> {
   FocusNode? _own;
+  bool _reveal = false; // an obscured field the user chose to show
   FocusNode get _node => widget.focusNode ?? (_own ??= FocusNode());
 
   @override
   void initState() {
     super.initState();
     _node.addListener(_changed);
+    widget.controller.addListener(_cleared);
   }
 
   @override
@@ -273,13 +321,23 @@ class _GlassFieldState extends State<GlassField> {
       (old.focusNode ?? _own)?.removeListener(_changed);
       _node.addListener(_changed);
     }
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_cleared);
+      widget.controller.addListener(_cleared);
+    }
   }
 
   void _changed() => setState(() {});
 
+  /// A cleared field (signed in, society changed) hides its password again.
+  void _cleared() {
+    if (_reveal && widget.controller.text.isEmpty) setState(() => _reveal = false);
+  }
+
   @override
   void dispose() {
     _node.removeListener(_changed);
+    widget.controller.removeListener(_cleared);
     _own?.dispose();
     super.dispose();
   }
@@ -293,10 +351,10 @@ class _GlassFieldState extends State<GlassField> {
     final input = TextField(
       controller: widget.controller,
       focusNode: _node,
-      obscureText: widget.obscure,
+      obscureText: widget.obscure && !_reveal,
       keyboardType: ta ? TextInputType.multiline : widget.keyboard,
       inputFormatters: widget.formatters,
-      textInputAction: ta ? TextInputAction.newline : (widget.onSubmit != null ? TextInputAction.go : TextInputAction.next),
+      textInputAction: widget.action ?? (ta ? TextInputAction.newline : (widget.onSubmit != null ? TextInputAction.go : TextInputAction.next)),
       onSubmitted: widget.onSubmit == null ? null : (_) => widget.onSubmit!(),
       onChanged: widget.onChanged,
       onTapOutside: (_) => _node.unfocus(),
@@ -327,6 +385,19 @@ class _GlassFieldState extends State<GlassField> {
             ],
             // Chrome's UA padding, which the CSS keeps: input 1px 2px, textarea 2px (inside min-height 80).
             Expanded(child: ta ? SizedBox(height: 80, child: Padding(padding: const EdgeInsets.all(2), child: input)) : Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: input)),
+            if (widget.trailing != null) ...[const SizedBox(width: 8), widget.trailing!],
+            if (widget.obscure)
+              // Show / hide: hidden by default; a 44dp target at the field's end.
+              Semantics(
+                button: true,
+                label: _reveal ? 'Hide password' : 'Show password',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _reveal = !_reveal),
+                  child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(_reveal ? 'eyeoff' : 'eye', color: fg))),
+                ),
+              ),
           ],
         ),
       ),
@@ -450,8 +521,8 @@ class _OptionSheet extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         child: Row(children: [
-                          Expanded(child: Text(o, style: Txt.body(o == selected ? c.accentInk : c.ink, w: o == selected ? w700 : w500))),
-                          if (o == selected) AppIcon('ok', size: 18, color: c.accentInk),
+                          Expanded(child: Text(o, style: Txt.body(o == selected ? c.controlInk : c.ink, w: o == selected ? w700 : w500))),
+                          if (o == selected) AppIcon('ok', size: 18, color: c.controlInk),
                         ]),
                       ),
                     ),
