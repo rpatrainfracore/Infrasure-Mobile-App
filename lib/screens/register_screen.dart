@@ -23,7 +23,7 @@ class RegisterScreen extends StatelessWidget {
       GlassField(
         controller: s.reg,
         icon: 'hash',
-        hint: 'e.g. 12345',
+        hint: 'e.g. 48210',
         keyboard: TextInputType.number,
         formatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(regMaxLen)],
         err: s.regErr != null,

@@ -41,9 +41,6 @@ dependencies:
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
   package_info_plus: ^10.2.2
-  local_auth: ^3.0.2
-  dio: ^5.11.1
-  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -71,6 +68,7 @@ flutter:
   # Put infrasure-logo.png here to replace the wordmark on auth screens.
   assets:
     - assets/branding/
+    - assets/branding/demo/
 
   # Bundled, never downloaded at runtime. Has ₹ (U+20B9) and tabular figures (tnum).
   fonts:
@@ -125,3 +123,10 @@ flutter_launcher_icons:
   adaptive_icon_foreground: assets/branding/app_icon_foreground.png
   adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground_inset: 0 # the foreground image already has its own safe-zone padding
+
+flutter_native_splash:
+  color: "#5E3F30"
+  image: assets/branding/splash_logo_white.png
+  android_12:
+    image: assets/branding/splash_logo_white.png
+    color: "#5E3F30"

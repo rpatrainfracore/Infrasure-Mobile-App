@@ -9,8 +9,9 @@ import '../theme/brand.dart';
 import '../theme/tokens.dart';
 import 'bits.dart';
 
-/// The in-app splash. Its first frame is the native splash's neutral page (Android 12+ draws the Infrasure icon on it), so the hand-over never flashes; then it turns into the brand's gradient with its
-/// logo, name and a progress line. It stays while startup runs ([on]) and fades out after.
+/// The in-app splash. Its first frame is the native splash (same colour, same white logo in Android's 288dp icon
+/// box), so the hand-over never flashes; then it turns into the brand's gradient with its logo, name and a progress
+/// line. It stays while startup runs ([on]) and fades out after.
 class SplashOverlay extends StatefulWidget {
   const SplashOverlay({super.key, required this.on});
   final bool on;
@@ -19,6 +20,7 @@ class SplashOverlay extends StatefulWidget {
 }
 
 class _SplashOverlayState extends State<SplashOverlay> {
+  static const _native = AssetImage('assets/branding/splash_logo_white.png');
   bool _asked = false, _ready = false;
 
   @override
@@ -26,8 +28,8 @@ class _SplashOverlayState extends State<SplashOverlay> {
     super.didChangeDependencies();
     if (_asked) return;
     _asked = true;
-    // The native splash stays until the logo can paint; precacheImage completes on errors too, so it always goes.
-    precacheImage(BrandScope.of(context).brand.logo, context).then((_) {
+    // The native splash stays until both logos can paint; precacheImage completes on errors too, so it always goes.
+    Future.wait([precacheImage(_native, context), precacheImage(AssetImage(BrandScope.of(context).brand.logoAsset), context)]).then((_) {
       FlutterNativeSplash.remove();
       if (mounted) setState(() => _ready = true);
     });
@@ -106,7 +108,8 @@ class _SplashArtState extends State<_SplashArt> with TickerProviderStateMixin {
         builder: (context, _) {
           final ms = _intro.value * _introMs;
           double at(double from, double to, [Curve curve = Curves.easeOutCubic]) => curve.transform(((ms - from) / (to - from)).clamp(0.0, 1.0));
-          final bg = at(0, 380, Curves.easeInOut), logo = at(60, 660), name = at(300, 750), tag = at(380, 830), foot = at(450, 900);
+          // The native logo stays until the brand logo is half in: there is always a logo on screen.
+          final bg = at(0, 380, Curves.easeInOut), native = 1 - at(160, 460, Curves.easeOut), logo = at(60, 660), name = at(300, 750), tag = at(380, 830), foot = at(450, 900);
           Widget rise(double t, Widget child) => Opacity(opacity: t, child: Transform.translate(offset: Offset(0, 10 * (1 - t)), child: child));
           final mid = box.maxHeight / 2;
           return Stack(fit: StackFit.expand, children: [
@@ -115,6 +118,7 @@ class _SplashArtState extends State<_SplashArt> with TickerProviderStateMixin {
               opacity: bg,
               child: CustomPaint(painter: _Backdrop(c.splashTop, c.splashBottom, c.accentLight, white, _calm ? 0 : _loop.value)),
             ),
+            Center(child: Opacity(opacity: native, child: const Image(image: _SplashOverlayState._native, width: 288, height: 288))),
             Center(
               child: Opacity(
                 opacity: logo,

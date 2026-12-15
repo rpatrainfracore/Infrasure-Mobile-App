@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:ui';
 
 import '../theme/brand.dart';
 
@@ -18,8 +18,8 @@ String? regNoError(String v) {
 /// The central Infrasure server: society lookup and client settings.
 const centralBaseUrl = 'https://erp.infracore-tech.com';
 
-/// Hosts a society's server may be on: these domains and their subdomains, over https. Anything else is refused.
-const allowedClientDomains = ['infracore-tech.com', 'infrasure-tech.com'];
+/// Hosts the app may call: these domains and their subdomains, over https. Nothing else is ever called.
+const allowedClientDomains = ['infracore-tech.com'];
 
 /// True only for an https URL on an allowed domain, with no user info or odd port.
 bool isAllowedBaseUrl(String url) {
@@ -42,84 +42,27 @@ class ClientConfig {
     required this.name,
     required this.baseUrl,
     this.area,
-    this.projectName,
-    this.projectId,
+    this.logoAsset,
     this.logoUrl,
-    this.logoPath,
-    this.logoFile,
+    this.primary,
+    this.accent,
     this.isActive = true,
-    this.status = 'Active',
-    this.isVerified = true,
-    this.amcStatus,
-    this.amcDueDate,
   });
-
-  /// From the central ERP's `GET /api/mobile-app/client` `data`. [regNo] is the number the resident typed. Any field
-  /// may be missing or null; ids may come as strings or numbers. Its contact details and mobile_token are not kept.
-  factory ClientConfig.fromErp(Map<String, Object?> d, {required String regNo}) {
-    String? str(String k) => switch (d[k]) { null => null, final v => '$v'.trim().isEmpty ? null : '$v'.trim() };
-    bool one(String k, String alt) => '${d[k] ?? d[alt]}' == '1' || (d[k] ?? d[alt]) == true;
-    return ClientConfig(
-      clientId: str('client_id') ?? (throw const FormatException('client_id missing')),
-      regNo: regNo,
-      name: str('client_name') ?? (throw const FormatException('client_name missing')),
-      baseUrl: str('client_url') ?? '',
-      projectName: str('project_name'),
-      projectId: str('project_id'),
-      logoUrl: str('logo_url'),
-      logoPath: str('logo_path'),
-      isActive: one('isActive', 'is_active'),
-      status: str('status') ?? '',
-      isVerified: one('isVerified', 'is_verified'),
-      amcStatus: str('amc_status'),
-      amcDueDate: str('amc_due_date'),
-    );
-  }
 
   final String clientId, regNo, name, baseUrl;
 
-  /// Where the society is, shown in search results; the ERP's project name.
-  final String? area, projectName;
+  /// Where the society is, shown in search results.
+  final String? area;
 
-  /// The ERP project this client belongs to (3 = Infrasure); the app serves only [Env.projectId]'s clients.
-  final String? projectId;
+  /// A bundled logo; [logoUrl] is for logos served by the backend (not loaded yet, see [brand]).
+  final String? logoAsset, logoUrl;
 
-  /// The logo the ERP serves at [logoUrl] (its file [logoPath] names the version), downloaded once to [logoFile] on
-  /// this phone. The only logo a society has: none of its own is bundled. [logoUrl] carries the ERP token, so it is
-  /// never saved or logged: each check with the ERP brings a fresh one.
-  final String? logoUrl, logoPath, logoFile;
+  /// Brand colours that override what the logo gives.
+  final Color? primary, accent;
+  final bool isActive;
 
-  /// The ERP's account state: in use only when active, status "Active" and verified.
-  final bool isActive, isVerified;
-  final String status;
-  final String? amcStatus, amcDueDate;
-
-  /// Its look: its downloaded ERP logo and the colours read from it; Infrasure's while it has none.
-  BrandConfig get brand => BrandConfig(name: name, logoAsset: infrasure.logoAsset, logoFile: logoFile);
-
-  /// The same society on the same server, even if the ERP has since changed its name or logo.
-  @override
-  bool operator ==(Object other) => other is ClientConfig && other.clientId == clientId && other.baseUrl == baseUrl;
-  @override
-  int get hashCode => Object.hash(clientId, baseUrl);
-
-  ClientConfig withLogoFile(String? f) => ClientConfig(
-        clientId: clientId,
-        regNo: regNo,
-        name: name,
-        baseUrl: baseUrl,
-        area: area,
-        projectName: projectName,
-        projectId: projectId,
-        logoUrl: logoUrl,
-        logoPath: logoPath,
-        logoFile: f,
-        isActive: isActive,
-        status: status,
-        isVerified: isVerified,
-        amcStatus: amcStatus,
-        amcDueDate: amcDueDate,
-      );
+  // shortcut: a logoUrl-only client wears Infrasure's logo; download and cache logoUrl when the real backend sends one.
+  BrandConfig get brand => BrandConfig(name: name, logoAsset: logoAsset ?? infrasure.logoAsset, primary: primary, accent: accent);
 
   Map<String, Object?> toJson() => {
         'clientId': clientId,
@@ -127,33 +70,26 @@ class ClientConfig {
         'name': name,
         'baseUrl': baseUrl,
         'area': area,
-        'projectName': projectName,
-        'projectId': projectId,
-        'logoPath': logoPath,
-        'logoFile': logoFile,
+        'logoAsset': logoAsset,
+        'logoUrl': logoUrl,
+        'primary': primary?.toARGB32(),
+        'accent': accent?.toARGB32(),
         'isActive': isActive,
-        'status': status,
-        'isVerified': isVerified,
-        'amcStatus': amcStatus,
-        'amcDueDate': amcDueDate,
       };
 
   factory ClientConfig.fromJson(Map<String, Object?> j) {
+    Color? color(Object? v) => v is int ? Color(v) : null;
     return ClientConfig(
       clientId: j['clientId']! as String,
       regNo: j['regNo']! as String,
       name: j['name']! as String,
       baseUrl: j['baseUrl']! as String,
       area: j['area'] as String?,
-      projectName: j['projectName'] as String?,
-      projectId: j['projectId'] as String?,
-      logoPath: j['logoPath'] as String?,
-      logoFile: j['logoFile'] as String?,
+      logoAsset: j['logoAsset'] as String?,
+      logoUrl: j['logoUrl'] as String?,
+      primary: color(j['primary']),
+      accent: color(j['accent']),
       isActive: j['isActive'] != false,
-      status: j['status'] as String? ?? 'Active',
-      isVerified: j['isVerified'] != false,
-      amcStatus: j['amcStatus'] as String?,
-      amcDueDate: j['amcDueDate'] as String?,
     );
   }
 
@@ -162,10 +98,7 @@ class ClientConfig {
     if (s == null) return null;
     try {
       final c = ClientConfig.fromJson(jsonDecode(s) as Map<String, Object?>);
-      if (!isAllowedBaseUrl(c.baseUrl)) return null;
-      // A downloaded logo that has gone wears Infrasure's until the next check fetches it again.
-      final f = c.logoFile;
-      return f != null && !File(f).existsSync() ? c.withLogoFile(null) : c;
+      return isAllowedBaseUrl(c.baseUrl) ? c : null;
     } catch (_) {
       return null;
     }

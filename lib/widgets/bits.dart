@@ -10,23 +10,19 @@ import 'pressable.dart';
 
 /// `.ico`: neutral glass circle with an ink icon.
 class Ico extends StatelessWidget {
-  const Ico(this.icon, {super.key, this.size = 46, this.color, this.tint});
+  const Ico(this.icon, {super.key, this.size = 46, this.color});
   final String icon;
   final double size;
   final Color? color;
 
-  /// A wash over the glass circle (a chosen item's).
-  final Color? tint;
-
   @override
-  Widget build(BuildContext context) => Orb(size: size, tint: tint, child: AppIcon(icon, color: color ?? context.tokens.ink));
+  Widget build(BuildContext context) => Orb(size: size, child: AppIcon(icon, color: color ?? context.tokens.ink));
 }
 
 /// Neutral glass circle behind icons and avatar letters: the cards' glass with no tint.
 class Orb extends StatelessWidget {
-  const Orb({super.key, this.size = 46, this.tint, required this.child});
+  const Orb({super.key, this.size = 46, required this.child});
   final double size;
-  final Color? tint;
   final Widget child;
 
   @override
@@ -37,32 +33,13 @@ class Orb extends StatelessWidget {
       width: size,
       height: size,
       color: c.orbFill,
-      layers: [if (tint != null) CssLinear(0, [(tint!, 0), (tint!, 1)]), ...glassLayers(c)],
+      layers: glassLayers(c),
       border: c.glassBorder,
       insets: [sh(0, -5, 8, 0, c.orbShade), ...glassInsets(c)],
       shadows: [sh(0, 6, 12, -6, c.glassShadow)],
       child: Center(child: child),
     );
   }
-}
-
-/// A round glass button with one icon, the size of Home's avatar.
-class GlassIconButton extends StatelessWidget {
-  const GlassIconButton(this.icon, {super.key, required this.label, required this.onTap});
-  final String icon, label;
-  final VoidCallback onTap;
-
-  @override
-  // A node of its own: beside a title it would otherwise be read out as part of the heading.
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Pressable(
-      label: label,
-      scale: .94,
-      onTap: onTap,
-      child: Glass(radius: 999, width: 50, height: 50, child: Center(child: AppIcon(icon, color: context.tokens.ink))),
-    ),
-  );
 }
 
 /// `.dot` unread marker.
@@ -86,14 +63,13 @@ class Dot extends StatelessWidget {
 /// `.card.item` row: leading, title/subtitle, trailing. [inButton] mirrors
 /// that text inside `<button>` gets `letter-spacing: normal`.
 class ItemCard extends StatelessWidget {
-  const ItemCard({super.key, required this.leading, required this.title, this.sub, this.trailing, this.onTap, this.button = true, this.chev = false, this.titleLines});
+  const ItemCard({super.key, required this.leading, required this.title, this.sub, this.trailing, this.onTap, this.button = true, this.chev = false});
   final Widget leading;
   final String title;
   final String? sub;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool button, chev;
-  final int? titleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -102,7 +78,7 @@ class ItemCard extends StatelessWidget {
       button: button,
       child: Glass(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev, titleLines: titleLines),
+        child: ItemRow(leading: leading, title: title, sub: sub, trailing: trailing, chev: chev),
       ),
     );
   }
@@ -110,14 +86,13 @@ class ItemCard extends StatelessWidget {
 
 /// The inside of an `.item`: gap 14, body-bold title, sub line.
 class ItemRow extends StatelessWidget {
-  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.color, this.titleLines});
+  const ItemRow({super.key, required this.leading, required this.title, this.sub, this.trailing, this.chev = false, this.color});
   final Widget leading;
   final String title;
   final String? sub;
   final Widget? trailing;
   final bool chev;
   final Color? color;
-  final int? titleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +105,7 @@ class ItemRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: titleLines, overflow: titleLines == null ? null : TextOverflow.ellipsis, style: Txt.body(color ?? c.ink, w: w700)),
+              Text(title, style: Txt.body(color ?? c.ink, w: w700)),
               if (sub != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -146,11 +121,10 @@ class ItemRow extends StatelessWidget {
   }
 }
 
-/// `.title` + `.sub` (margins collapse: 6 / 4 / 22); [trailing] sits at the title's right.
+/// `.title` + `.sub` (margins collapse: 6 / 4 / 22).
 class PageHead extends StatelessWidget {
-  const PageHead(this.title, this.sub, {super.key, this.trailing});
+  const PageHead(this.title, this.sub, {super.key});
   final String title, sub;
-  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
@@ -159,11 +133,7 @@ class PageHead extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (trailing == null)
-            Text(title, style: Txt.display(c.ink))
-          else
-            // Beside buttons the title stays on one line, shrinking if it has to.
-            Row(children: [Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(title, style: Txt.display(c.ink)))), const SizedBox(width: 10), trailing!]),
+          Text(title, style: Txt.display(c.ink)),
           const SizedBox(height: 4),
           Text(noOrphan(sub), style: Txt.body(c.sub)),
         ],
@@ -195,8 +165,7 @@ class H3 extends StatelessWidget {
   );
 }
 
-/// A brand's logo: as it is in light mode; on dark (dark mode or [onDark]) a two-tone mark gets its light version
-/// (the dark-mode filter), while a logo with its own background (a tile, see [solidLogo]) stays as it is.
+/// A brand's logo: two-tone in light mode, its light version (dark-mode filter) in dark mode or when [onDark].
 /// [brand] defaults to the one the app wears.
 class BrandLogo extends StatelessWidget {
   const BrandLogo({super.key, this.brand, required this.height, this.width, this.onDark = false, this.alignment = Alignment.center});
@@ -211,18 +180,9 @@ class BrandLogo extends StatelessWidget {
     final ctl = BrandScope.of(context);
     final b = brand ?? ctl.brand;
     ctl.ensure(b); // reads this logo's colours once (async), for its dark-mode filter
-    // A downloaded logo that cannot be shown falls back to Infrasure's.
-    final img = Image(
-      image: b.logo,
-      height: height,
-      width: width,
-      fit: BoxFit.contain,
-      alignment: alignment,
-      semanticLabel: b.name,
-      errorBuilder: (_, _, _) => Image.asset(infrasure.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name),
-    );
+    final img = Image.asset(b.logoAsset, height: height, width: width, fit: BoxFit.contain, alignment: alignment, semanticLabel: b.name);
     final dark = onDark || MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return dark && !ctl.isSolid(b) ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
+    return dark ? ColorFiltered(colorFilter: ColorFilter.matrix(ctl.paletteFor(b).logoOnDark), child: img) : img;
   }
 }
 

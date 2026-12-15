@@ -5,16 +5,9 @@ const w600 = FontWeight.w600;
 const w700 = FontWeight.w700;
 const w800 = FontWeight.w800;
 
-/// The tightest letter-spacing any text may have, as a fraction of its size (em). Beyond this the words run together:
-/// a real font's space is only about .27em wide. [ts] and [Txt] assert it; a test checks every rendered text.
-const minTracking = -.04;
-
-/// Text style with CSS-like letter-spacing in **em** (`ls: -.02` is 2% of the size, not 0.02px: it is multiplied by
-/// [size]); used for the avatar letters outside the type scale.
-TextStyle ts(double size, {FontWeight w = FontWeight.w400, Color? c, double ls = -.011, double? h}) {
-  assert(ls >= minTracking, 'ts(ls: $ls) is in em and below $minTracking: words would run together. Use Txt for px.');
-  return TextStyle(fontSize: size, fontWeight: w, color: c, letterSpacing: ls * size, height: h, leadingDistribution: TextLeadingDistribution.even);
-}
+/// Text style with CSS-like letter-spacing in em; used for the avatar letters outside the type scale.
+TextStyle ts(double size, {FontWeight w = FontWeight.w400, Color? c, double ls = -.011, double? h}) =>
+    TextStyle(fontSize: size, fontWeight: w, color: c, letterSpacing: ls * size, height: h, leadingDistribution: TextLeadingDistribution.even);
 
 /// The app's type scale (Plus Jakarta Sans, the theme font). Every screen takes its text from these roles.
 /// Letter-spacing here is in logical px.
@@ -39,14 +32,8 @@ abstract final class Txt {
 
   static TextStyle button(Color c) => _r(15.5, w700, c, 0);
 
-  /// A quote (Daily Thought): large, semibold, open lines.
-  static TextStyle quote(Color c) => _r(21, w600, c, -.1, h: 1.4);
-
-  /// Letter-spacing here is in px; [_r] refuses a value that squeezes the words together.
-  static TextStyle _r(double size, FontWeight w, Color c, double ls, {double? h}) {
-    assert(ls / size >= minTracking, 'letterSpacing $ls on size $size is tighter than $minTracking em');
-    return TextStyle(fontSize: size, fontWeight: w, color: c, letterSpacing: ls, height: h, leadingDistribution: TextLeadingDistribution.even);
-  }
+  static TextStyle _r(double size, FontWeight w, Color c, double ls, {double? h}) =>
+      TextStyle(fontSize: size, fontWeight: w, color: c, letterSpacing: ls, height: h, leadingDistribution: TextLeadingDistribution.even);
 }
 
 /// Glues the last two words with a no-break space, so wrapped text never ends on one lone word.

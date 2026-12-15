@@ -41,8 +41,11 @@ class MockClientSettingsRepository implements ClientSettingsRepository {
   MockClientSettingsRepository({this.delay = const Duration(milliseconds: 400)});
   final Duration delay;
 
-  /// clientId -> its sign-in methods, for societies that have more than a password (tests add them).
-  static final demo = <String, ClientSettings>{};
+  static const demo = {
+    'skyline': ClientSettings(authMethods: AuthMethod.values, params: {'otpLength': 6}),
+    'greenmeadows': ClientSettings(authMethods: [AuthMethod.password, AuthMethod.otp], params: {'otpLength': 6}),
+    'lakeview': ClientSettings(authMethods: [AuthMethod.password, AuthMethod.google]),
+  };
 
   /// Unknown societies get password sign-in only.
   @override

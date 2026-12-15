@@ -3,16 +3,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/css.dart';
-import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
-import '../feed/feed.dart';
-import '../feed/feed_controller.dart';
-import '../tenant/biometrics.dart';
 import '../tenant/client.dart';
-import '../tenant/demo_resident.dart';
-import '../tenant/launcher_icon.dart';
-import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
 import '../tenant/store.dart';
 import '../tenant/tenants.dart';
@@ -20,25 +13,15 @@ import '../theme/brand.dart';
 import '../widgets/box.dart';
 
 /// Section ids in DOM order (later ones paint on top).
-const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'profile', 'settings', 'search', 'notifications', 'maintenance'];
-const tabIds = ['home', 'community', 'profile', 'settings'];
-
-/// Full screens opened from a header icon: no tab bar, and Back returns to where they were opened from.
-const overlayIds = ['search', 'notifications'];
+const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'search', 'notifications', 'profile', 'settings', 'maintenance'];
+const tabIds = ['home', 'search', 'notifications', 'profile', 'settings'];
 const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
 
 /// The `<script>` state and navigation of Community_2.html.
 class AppState extends ChangeNotifier {
   /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, this.client, this.session, this.settings})
       : tenants = tenants ?? MockTenantRepository(),
-        feed = FeedController(feedRepo ?? MockFeedRepository()),
-        logos = logos ?? LogoCache(),
-        lockAfter = lockAfter ?? const Duration(seconds: int.fromEnvironment('LOCK_AFTER_SECONDS', defaultValue: 300)),
-        bio = bio ?? DeviceBiometrics(),
-        // A saved session with biometric unlock on opens behind the lock screen.
-        locked = bioOn && client != null && session != null,
-        gateway = gateway ?? MockPaymentGateway(),
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
@@ -46,91 +29,29 @@ class AppState extends ChangeNotifier {
         current = client == null ? 'register' : (session == null ? 'login' : 'home');
 
   final TenantRepository tenants;
-
-  /// The Community tab's posts for the connected society.
-  final FeedController feed;
-
-  /// Societies' logos from the ERP, kept on the phone.
-  final LogoCache logos;
-
-  /// Card and net banking payments (test mode until a real gateway is wired in).
-  final PaymentGateway gateway;
   final ClientSettingsRepository settingsRepo;
   final AuthRepository auth;
   final ClientStore clients;
-  final BiometricService bio;
-
-  /// Biometric login is on for the connected society; the phone can do it at all.
-  bool bioOn, bioAvailable = false;
-
-  /// Settings > Security > "Hide app in Recents", saved per society (off by default). On: Recents shows a blank card,
-  /// screenshots are blocked and the app covers itself when it goes away.
-  bool hideRecents;
-
-  /// The Settings switch: saves for the connected society and tells Android.
-  Future<void> setHideRecentsOn(bool on) async {
-    final c = client;
-    hideRecents = on;
-    if (!on) away = false;
-    notifyListeners();
-    setHideRecents(on).ignore();
-    if (c != null) await _keep(clients.saveHideRecents(c, on));
-  }
-
-  /// The lock screen is up: the session is kept, the app hidden until a fingerprint / face (or the password).
-  bool locked;
-
-  /// Why the last check on the lock screen did not unlock (it then offers "Try again" and "Use phone PIN"); null before one fails.
-  String? lockMsg;
-
-  /// Offline or no answer from the server: the session is checked again after this long.
-  static const retryAfter = Duration(minutes: 1);
-  Timer? _retry;
-
-  /// Set after a first sign-in when the phone can do biometrics and the resident was never asked; the app shows the offer.
-  bool bioOffer = false;
-
-  /// Lets the app open sheets from here (the biometric offer).
-  final navigatorKey = GlobalKey<NavigatorState>();
-
-  /// Back after this long in the background, the app locks again (5 minutes; shorter for testing with --dart-define).
-  final Duration lockAfter;
-  DateTime? _bgAt;
-  bool _unlocking = false;
-  DateTime? _checkEnded;
-
-  /// Back on the lock screen leaves the app, except while the fingerprint prompt is up or just closed: closing the
-  /// system prompt with Back can deliver that same Back to the app, and then the lock screen (Try again) must stay.
-  bool get backLeavesLock => !_unlocking && (_checkEnded == null || DateTime.now().difference(_checkEnded!) > const Duration(seconds: 1));
   final BrandController brand;
 
   /// The connected society and the signed-in session with it.
   ClientConfig? client;
   Session? session;
 
-  /// The connected society's name from the ERP, wherever the app says who it is; Infrasure's with none.
-  String get clientName => client?.name ?? infrasure.name;
-
   /// The connected society's settings (sign-in methods and more), cached and refreshed at startup.
   ClientSettings? settings;
 
   String current, origin = 'home';
-
-  /// The tab Search or Notifications was opened from.
-  String backTo = 'home';
   int squish = 0;
   bool splash = true, busy = false;
 
   bool paid = false;
 
-  /// The last payment: its ref, what it went through ("GPay", "Visa •• 1111", "HDFC Bank"), the bank's ref;
-  /// pending until confirmed.
-  String? payRef, payVia, payBankRef;
+  /// The last UPI payment: our transaction ref, the app it went through, the bank's ref; pending until confirmed.
+  String? payRef, payApp, payBankRef;
   bool payPending = false;
-  String method = 'UPI'; // 'card', 'net banking' or 'UPI'
-  /// The resident's notifications (demo until the ERP serves them) and the ids still unread.
-  final notices = DemoResidentData.notices(DateTime.now());
-  final unread = {...DemoResidentData.unreadNotices};
+  String method = 'UPI'; // shown in the toast: 'card', 'net banking' or 'UPI'
+  final dots = <int>{0, 1};
   String synced = 'Last synced at 8:14 AM';
 
   String toastMsg = '';
@@ -146,76 +67,10 @@ class AppState extends ChangeNotifier {
 
   final _timers = <Timer>{};
 
-  /// The Home search's recent queries (newest first, at most [maxRecent]), saved per society.
-  List<String> recent = [];
-  static const maxRecent = 5;
-
-  Future<void> loadRecent() async {
-    final c = client;
-    if (c == null) return;
-    try {
-      final saved = await clients.recentSearches(c);
-      if (client != c || session == null) return;
-      recent = saved;
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Recent searches not read: $e');
-    }
-  }
-
-  void addRecent(String q) {
-    final t = q.trim();
-    if (t.isEmpty) return;
-    _saveRecent([t, ...recent.where((x) => x.toLowerCase() != t.toLowerCase())].take(maxRecent).toList());
-  }
-
-  void clearRecent() => _saveRecent([]);
-
-  void _saveRecent(List<String> l) {
-    recent = l;
-    notifyListeners();
-    final c = client;
-    if (c != null) _keep(clients.saveRecentSearches(c, l));
-  }
-
-  /// The post a search result opened, shown inside the Search screen; null on the results.
-  String? searchPost;
-  void openSearchPost(String? id) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    searchPost = id;
-    final sc = scrolls['search']!;
-    if (sc.hasClients) sc.jumpTo(0);
-    notifyListeners();
-  }
-
-  /// Community's own search (posts only): open, and what is typed in it.
-  bool postSearch = false;
-  final postQuery = TextEditingController();
-  void setPostSearch(bool on) {
-    postSearch = on;
-    if (on) {
-      feed.loadAll(client).ignore();
-    } else {
-      postQuery.clear();
-      FocusManager.instance.primaryFocus?.unfocus();
-    }
-    notifyListeners();
-  }
-
-  /// Everything typed, found or read, gone with the session.
-  void _dropPersonal() {
-    unread.addAll(DemoResidentData.unreadNotices);
-    recent = [];
-    searchPost = null;
-    postSearch = false;
-    postQuery.clear();
-    feed.reset();
-  }
-
   final ol = OtpFlow(), rs = OtpFlow();
   final scrolls = {for (final v in viewIds) v: ScrollController()};
 
-  /// The tabs side by side: swiped by the user, or moved here when a tab is shown.
+  /// The five tabs side by side: swiped by the user, or moved here when a tab is shown.
   final pages = PageController();
 
   /// True while the pager is between tabs (swiped or sliding). Neither of these notifies the app:
@@ -232,11 +87,7 @@ class AppState extends ChangeNotifier {
   final tabBar = ValueNotifier(0);
 
   bool get onAuth => authIds.contains(current);
-  String get activeTab => switch (current) {
-    'maintenance' => origin,
-    'search' || 'notifications' => backTo, // the tab bar is hidden there
-    _ => current,
-  };
+  String get activeTab => current == 'maintenance' ? origin : current;
 
   void show(String id) {
     FocusManager.instance.primaryFocus?.unfocus(); // hidden inputs lose focus
@@ -260,9 +111,6 @@ class AppState extends ChangeNotifier {
     if (id == 'otplogin') ol.reset();
     if (id == 'reset') rs.reset();
     if (id == 'maintenance' && tabIds.contains(current)) origin = current;
-    if (id == 'maintenance' && overlayIds.contains(current)) origin = backTo;
-    if (overlayIds.contains(id) && tabIds.contains(current)) backTo = current;
-    if (id == 'search') searchPost = null;
     show(id);
   }
 
@@ -320,7 +168,7 @@ class AppState extends ChangeNotifier {
     final ClientSettings st;
     try {
       (c, st) = await busyWhile(() async {
-        final c = await logos.attach(await connectClient(tenants, v));
+        final c = await connectClient(tenants, v);
         return (c, await settingsRepo.fetch(c.clientId));
       });
     } on TenantException catch (e) {
@@ -337,14 +185,10 @@ class AppState extends ChangeNotifier {
     go('login');
   }
 
-  /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the cached
-  /// ones stay if this fails), and check an open session with the server (a locked one is checked after the fingerprint).
+  /// Startup work behind the splash: refresh the saved society's settings (the cached ones stay if this fails).
   Future<void> startup() async {
-    bioAvailable = await bio.available();
     final c = client;
     if (c == null) return;
-    recheckClient().ignore();
-    if (!locked && session != null) checkSession().ignore();
     try {
       final st = await settingsRepo.fetch(c.clientId);
       if (client != c) return; // left meanwhile
@@ -356,40 +200,9 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Asks the ERP about the saved society again, quietly: its name or logo may have changed. Offline (or an app
-  /// token the ERP refuses) keeps what is saved; a society the ERP no longer has, or has switched off, is left.
-  /// One at a time (start, resume and a retry can overlap): a second call gets the check already running.
-  Future<void> recheckClient() => _rechecking ??= _recheckClient().whenComplete(() => _rechecking = null);
-  Future<void>? _rechecking;
-
-  Future<void> _recheckClient() async {
-    final c = client;
-    if (c == null) return;
-    ClientConfig fresh;
-    try {
-      fresh = await connectClient(tenants, c.regNo);
-    } on TenantException catch (e) {
-      if (client != c || e.error == TenantError.network || e.error == TenantError.update) return;
-      await leave();
-      return setRegErr(e.error.message);
-    } catch (e) {
-      return;
-    }
-    if (client != c) return;
-    fresh = await logos.attach(fresh); // the same logo_path is already on the phone: no download
-    if (client != c) return;
-    final old = client!;
-    client = fresh;
-    await _keep(clients.saveClient(fresh));
-    await brand.select(fresh.brand);
-    if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
-    if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
-    notifyListeners();
-  }
-
   /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.
   /// Returns why it failed, or null.
-  Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f, {String? username}) async {
+  Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f) async {
     final c = client;
     if (busy) return null;
     if (c == null) {
@@ -402,9 +215,7 @@ class AppState extends ChangeNotifier {
       loginPw.clear();
       loginErr = null;
       await _keep(clients.saveSession(c, s));
-      if (username != null && username.isNotEmpty) await _keep(clients.saveUser(c, username));
       go('home');
-      _offerBiometric(c).ignore();
       return null;
     } on AuthException catch (e) {
       return e.error;
@@ -413,166 +224,15 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// After the first sign-in: offer biometric unlock once, if the phone can do it.
-  Future<void> _offerBiometric(ClientConfig c) async {
-    bioAvailable = await bio.available();
-    if (bioOn || !bioAvailable) return;
-    String? asked;
-    try {
-      asked = await clients.bio(c);
-    } catch (_) {}
-    if (asked != null || client != c) return; // asked before: Settings has the switch
-    bioOffer = true;
-    notifyListeners();
-  }
-
-  /// Turns biometric unlock on after one successful check. False if the check did not pass.
-  Future<bool> enableBio() async {
-    final c = client;
-    if (c == null) return false;
-    if (await bio.authenticate('Confirm it’s you to turn on biometric login') != BioOutcome.success) return false;
-    bioOn = true;
-    await _keep(clients.saveBio(c, true));
-    await bio.createKey(c.clientId);
-    notifyListeners();
-    return true;
-  }
-
-  /// "Not now", or the Settings switch turned off.
-  Future<void> disableBio() async {
-    final c = client;
-    bioOn = false;
-    notifyListeners();
-    if (c == null) return;
-    await _keep(clients.saveBio(c, false));
-    await bio.deleteKey(c.clientId);
-  }
-
-  /// Asks the society's server whether the saved session still stands, and renews it, so a resident who opens the app
-  /// daily never meets an expired session. Only the server refusing it (deactivated, role changed, signed out, token
-  /// invalid) asks for the password again; offline, a timeout or a server error keeps the saved session and tries again
-  /// after [retryAfter]. False when the session ended.
-  Future<bool> checkSession() async {
-    final c = client, s = session;
-    if (c == null || s == null) return true;
-    _retry?.cancel();
-    try {
-      final fresh = await auth.refresh(c, s);
-      if (client != c || session != s) return true; // left or signed in again meanwhile
-      session = fresh;
-      await _keep(clients.saveSession(c, fresh));
-      return true;
-    } catch (e) {
-      if (client != c || session != s) return true;
-      if (e is AuthException && e.error == AuthError.sessionEnded) {
-        await usePassword(message: e.error.message);
-        return false;
-      }
-      debugPrint('Session not checked, trying again later: $e');
-      _retry = Timer(retryAfter, () => checkSession().ignore());
-      return true;
-    }
-  }
-
-  /// The lock screen's check: fingerprint / face (the prompt also offers the phone's PIN / pattern), or with [pin] the
-  /// phone's PIN / pattern screen alone. Passed: Home at once, the session checked with the server in the background.
-  /// Not passed: the lock screen stays, with "Try again" and "Use phone PIN"; only "Use password instead" signs out.
-  /// A changed set of fingerprints / faces turns the feature off and asks for the password (someone else's finger
-  /// may have been added).
-  Future<void> unlock({bool pin = false}) async {
-    final c = client;
-    if (!locked || _unlocking || c == null) return;
-    _unlocking = true;
-    try {
-      if (await bio.changed(c.clientId)) {
-        await disableBio();
-        await usePassword(message: 'Fingerprints or face changed on this phone. Sign in with your password, then turn biometric unlock on again in Settings.');
-        return;
-      }
-      final r = pin ? await bio.devicePin('Sign in to ${c.name}') : await bio.authenticate('Sign in to ${c.name}');
-      if (!locked || client != c) return; // "Use password instead" meanwhile
-      if (r != BioOutcome.success) {
-        lockMsg = switch (r) {
-          BioOutcome.lockedOut => 'Too many tries. Use your phone PIN, or wait a moment and try again.',
-          BioOutcome.lockedOutLong => 'Fingerprint and face are locked for now. Use your phone PIN.',
-          BioOutcome.unavailable when pin => 'This phone has no screen lock. Try your fingerprint or face again.',
-          BioOutcome.unavailable => 'Fingerprint or face isn’t available right now. Use your phone PIN.',
-          _ => 'Not unlocked. Try again, or use your phone PIN.',
-        };
-        notifyListeners();
-        return;
-      }
-      locked = false;
-      lockMsg = null;
-      notifyListeners();
-      checkSession().ignore(); // a slow or offline server never holds up Home
-    } finally {
-      _unlocking = false;
-      _checkEnded = DateTime.now();
-    }
-  }
-
-  /// "Use password instead": end this session; the login screen has the username filled in.
-  Future<void> usePassword({String? message}) async {
-    final c = client, s = session;
-    locked = false;
-    lockMsg = null;
-    session = null;
-    _dropPersonal();
-    if (c != null) {
-      if (s != null) auth.logout(c, s).ignore(); // best effort, as in leave()
-      await _keep(clients.dropSession(c));
-      String? u;
-      try {
-        u = await clients.user(c);
-      } catch (_) {}
-      loginId.text = u ?? '';
-    }
-    loginErr = message;
-    go('login');
-  }
-
-  /// In Recents, or paused for another app or Home (not under the notification shade): covered in the brand's colour.
-  bool away = false;
-  void setAway(bool v) {
-    if (away == v) return;
-    away = v;
-    notifyListeners();
-  }
-
-  /// App lifecycle: back from the background after [lockAfter], a signed-in app with biometrics locks again.
-  void lifecycle(AppLifecycleState st) {
-    if (st == AppLifecycleState.hidden || st == AppLifecycleState.paused) {
-      _bgAt ??= DateTime.now();
-    } else if (st == AppLifecycleState.resumed) {
-      final at = _bgAt;
-      _bgAt = null;
-      if (at != null) recheckClient().ignore(); // back from the background: a new logo or a switched-off society shows
-      if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
-        locked = true;
-        lockMsg = null;
-        notifyListeners();
-        later(300, unlock);
-      }
-    }
-  }
-
-  /// "Change society" and Sign out: forget this society's tokens, biometric setting and the society; back to Infrasure and Register.
+  /// "Change society" and Sign out: forget this society's tokens and the society, back to Infrasure and Register.
   Future<void> leave() async {
     final c = client, s = session;
     client = null;
     session = null;
-    bioOn = false;
-    hideRecents = false;
-    away = false;
-    setHideRecents(false).ignore();
-    locked = false;
-    lockMsg = null;
     settings = null;
-    _dropPersonal();
     paid = false;
     payPending = false;
-    payRef = payVia = payBankRef = null;
+    payRef = payApp = payBankRef = null;
     reg.clear();
     regErr = null;
     loginId.clear();
@@ -583,12 +243,8 @@ class AppState extends ChangeNotifier {
     if (c != null) {
       if (s != null) auth.logout(c, s).ignore(); // best effort: the tokens go from this phone either way
       await clients.forget(c);
-      await bio.deleteKey(c.clientId);
-      await logos.clear(c.clientId);
-      disableShortcut(c.clientId).ignore();
     }
     await brand.select(infrasure);
-    if (c != null) await brand.forget(c.brand); // its logo's colours go with it
     go('register');
   }
 
@@ -620,7 +276,6 @@ class AppState extends ChangeNotifier {
   void endSplash() {
     splash = false;
     notifyListeners();
-    if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
   }
 
   void setMethod(String m) {
@@ -631,27 +286,23 @@ class AppState extends ChangeNotifier {
   /// What a UPI app reported for October's dues ([ref] is the app's transaction ref). Failures change nothing.
   void upiResult(String app, String ref, UpiResult r) {
     if (r.status == UpiStatus.failed) return;
-    recordPayment(via: app, ref: ref, bankRef: r.approvalRef ?? r.txnId, pending: r.status == UpiStatus.pending);
-  }
-
-  /// October's dues paid (or pending) through [via]: the receipt shows [ref]; paying again stays blocked.
-  void recordPayment({required String via, required String ref, String? bankRef, bool pending = false}) {
     payRef = ref;
-    payVia = via;
-    payBankRef = bankRef;
-    payPending = pending;
-    paid = !pending;
+    payApp = app;
+    payBankRef = r.approvalRef ?? r.txnId;
+    payPending = r.status == UpiStatus.pending;
+    paid = r.status == UpiStatus.success;
     notifyListeners();
-    toast(paid ? '${DemoResidentData.due} paid to $clientName via $via' : 'Payment pending — we’ll update once confirmed');
+    toast(paid ? '₹4,250 paid via $app' : 'Payment pending — we’ll update once confirmed');
   }
 
-  void readNotification(int id) {
-    if (unread.remove(id)) notifyListeners();
+  void pay() {
+    paid = true;
+    notifyListeners();
+    toast('₹4,250 paid via $method');
   }
 
-  void readAllNotifications() {
-    unread.clear();
-    notifyListeners();
+  void readNotification(int i) {
+    if (dots.remove(i)) notifyListeners();
   }
 
   void sync(String time) {
@@ -669,14 +320,11 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _toastTimer?.cancel();
-    _retry?.cancel();
     for (final t in _timers) {
       t.cancel();
     }
     brand.dispose();
-    feed.dispose();
     reg.dispose();
-    postQuery.dispose();
     loginId.dispose();
     loginPw.dispose();
     pages.dispose();
@@ -754,14 +402,6 @@ class OtpFlow extends ChangeNotifier {
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
-}
-
-/// The connected society for every screen, all from the ERP's ClientConfig: its name here; its logo ([BrandLogo]) and
-/// colours (`context.tokens`) through [BrandScope], from the same config. With none, Infrasure's. Screens never name a
-/// society themselves.
-abstract final class ClientScope {
-  static ClientConfig? of(BuildContext context) => AppScope.of(context).client;
-  static String nameOf(BuildContext context) => AppScope.of(context).clientName;
 }
 
 /// `mask()` from the HTML: "ab***@mail.com" or a generic phrase.
