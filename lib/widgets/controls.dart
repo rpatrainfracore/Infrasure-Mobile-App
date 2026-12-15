@@ -428,6 +428,7 @@ class _SelectFieldState extends State<SelectField> {
     setState(() => _open = true);
     final v = await showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       barrierColor: context.tokens.scrim,
       isScrollControlled: true,

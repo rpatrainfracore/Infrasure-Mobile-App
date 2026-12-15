@@ -5,6 +5,7 @@ import '../app/app_state.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
@@ -131,7 +132,9 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
           _need.clear();
         });
       }
-      s.later(900, () => s.go('register'));
+      s.later(900, () {
+        if (mounted) goBack(context);
+      });
     });
   }
 
@@ -213,8 +216,8 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
         kids.add(_chips(c));
       }
     }
-    return AuthPage(id: 'regcom', children: [
-      BackBtn(onTap: () => s.go('register')),
+    return AuthPage(children: [
+      BackBtn(onTap: () => goBack(context)),
       const Brand(),
       const AuthHead('Bring your society on board', 'Tell us about your society and we’ll get in touch.'),
       ...kids,

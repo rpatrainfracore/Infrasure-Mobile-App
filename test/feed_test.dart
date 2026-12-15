@@ -1,5 +1,6 @@
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
+import 'package:community_app/app/routes.dart';
 import 'package:community_app/feed/feed.dart';
 import 'package:community_app/feed/feed_controller.dart';
 import 'package:community_app/screens/feed_cards.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'nav.dart';
 import 'tracking.dart';
 
 const _society = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
@@ -330,9 +332,8 @@ void main() {
       addTearDown(tester.view.reset);
       final s = app(repo: repo);
       await tester.pumpWidget(CommunityApp(state: s));
-      s
-        ..endSplash()
-        ..show('community');
+      s.endSplash();
+      await goTo(tester, Paths.community);
       await _frames(tester);
       return s;
     }
@@ -356,7 +357,6 @@ void main() {
     screenTest('the tab bar has Community (no Search); the screen says what is happening in the society', (tester) async {
       final s = await open(tester);
       expect(tabItems.map((t) => t.$3), ['Home', 'Community', 'Profile', 'Settings']);
-      expect(tabIds, ['home', 'community', 'profile', 'settings']);
       final t = shown(tester);
       expect(t, contains('Community'));
       expect(t, contains('What’s happening in Zephyr Court Residents'));
@@ -559,9 +559,8 @@ void main() {
       addTearDown(tester.view.reset);
       final s = app(repo: repo);
       await tester.pumpWidget(CommunityApp(state: s));
-      s
-        ..endSplash()
-        ..show('community');
+      s.endSplash();
+      routerOf(tester).go(Paths.community);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(SkeletonCard), findsNWidgets(3));

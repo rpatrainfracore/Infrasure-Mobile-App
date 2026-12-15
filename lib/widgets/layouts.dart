@@ -3,27 +3,27 @@ import 'package:flutter/widgets.dart';
 import '../app/app_state.dart';
 import '../theme/tokens.dart';
 import '../core/styles.dart';
+import 'app_page.dart';
 
 /// `.auth`: flex column, vertically centred, min-height 100%, padding 28 24.
 class AuthPage extends StatelessWidget {
-  const AuthPage({super.key, required this.id, required this.children});
-  final String id;
+  const AuthPage({super.key, required this.children});
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        controller: s.scrolls[id],
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: Padding(
-            padding: authPad,
-            child: Center(
-              child: SizedBox(
-                width: double.infinity,
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    return AppPage(
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: Padding(
+              padding: authPad,
+              child: Center(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+                ),
               ),
             ),
           ),
@@ -33,7 +33,7 @@ class AuthPage extends StatelessWidget {
   }
 }
 
-/// `.page`: scrolling block with room for the floating tab bar.
+/// `.page`: a tab's scrolling block, with room for the floating tab bar; [id] is the tab (its scroll is kept).
 class MainPage extends StatelessWidget {
   const MainPage({super.key, required this.id, required this.children});
   final String id;

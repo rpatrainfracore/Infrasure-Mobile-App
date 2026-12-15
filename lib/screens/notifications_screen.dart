@@ -1,13 +1,15 @@
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app/app_state.dart';
+import '../app/routes.dart';
 import '../core/styles.dart';
 import '../feed/feed.dart';
 import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
-import '../widgets/layouts.dart';
 
 /// The number on the bell: 1 to 9, then "9+".
 String badgeLabel(int n) => n > 9 ? '9+' : '$n';
@@ -22,7 +24,7 @@ class NotificationBell extends StatelessWidget {
     final c = context.tokens;
     final n = s.unread.length;
     return Stack(clipBehavior: Clip.none, children: [
-      GlassIconButton('bell', label: n == 0 ? 'Notifications' : 'Notifications, $n unread', onTap: () => s.go('notifications')),
+      GlassIconButton('bell', label: n == 0 ? 'Notifications' : 'Notifications, $n unread', onTap: () => context.push(Paths.notifications)),
       if (n > 0)
         Positioned(
           top: -3,
@@ -45,7 +47,7 @@ class NotificationBell extends StatelessWidget {
   }
 }
 
-/// `#notifications` — full screen, from the bell: today's and earlier ones. A tap marks one read.
+/// `/notifications` — full screen, from the bell: today's and earlier ones. A tap marks one read.
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
@@ -66,8 +68,7 @@ class NotificationsScreen extends StatelessWidget {
             ),
         ];
 
-    return MainPage(id: 'notifications', children: [
-      BackBtn(onTap: () => s.show(s.backTo)),
+    return InnerPage(title: 'Notifications', children: [
       PageHead('Notifications', 'Updates from ${ClientScope.nameOf(context)}'),
       if (s.unread.isNotEmpty) LinkBtn(bold: 'Mark all as read', top: 0, align: Alignment.centerRight, onTap: s.readAllNotifications),
       ...group('Today', today, top: 8),

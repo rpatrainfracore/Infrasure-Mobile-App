@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../app/routes.dart';
 import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
@@ -68,7 +70,7 @@ class HomeScreen extends StatelessWidget {
         );
     }
 
-    final maint = tile(services[0], () => s.go('maintenance'));
+    final maint = tile(services[0], () => context.push(Paths.maintenance));
     final visitor = tile(services[1], soon);
 
     return MainPage(id: 'home', children: [
@@ -85,14 +87,14 @@ class HomeScreen extends StatelessWidget {
               ]),
             ),
             const SizedBox(width: 8),
-            GlassIconButton('search', label: 'Search', onTap: () => s.go('search')),
+            GlassIconButton('search', label: 'Search', onTap: () => context.push(Paths.search)),
             const SizedBox(width: 8),
             const NotificationBell(),
             const SizedBox(width: 8),
             Pressable(
               scale: 1,
               label: 'Profile',
-              onTap: () => s.go('profile'),
+              onTap: () => context.go(Paths.profile),
               child: CssBox(
                 radius: 999,
                 width: 50,
@@ -122,7 +124,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ]),
       ),
-      _DueCard(paid: s.paid, onTap: () => s.go('maintenance')),
+      _DueCard(paid: s.paid, onTap: () => context.push(Paths.maintenance)),
       const H3('Quick actions'),
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
       const H3('Services'),

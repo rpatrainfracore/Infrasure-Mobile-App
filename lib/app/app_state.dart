@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../core/css.dart';
 import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
@@ -17,19 +16,11 @@ import '../tenant/settings.dart';
 import '../tenant/store.dart';
 import '../tenant/tenants.dart';
 import '../theme/brand.dart';
-import '../widgets/box.dart';
 
-/// Section ids in DOM order (later ones paint on top).
-const viewIds = ['login', 'otplogin', 'reset', 'register', 'noreg', 'regcom', 'home', 'community', 'profile', 'settings', 'search', 'notifications', 'maintenance'];
-const tabIds = ['home', 'community', 'profile', 'settings'];
-
-/// Full screens opened from a header icon: no tab bar, and Back returns to where they were opened from.
-const overlayIds = ['search', 'notifications'];
-const authIds = ['login', 'register', 'noreg', 'regcom', 'otplogin', 'reset'];
-
-/// The `<script>` state and navigation of Community_2.html.
+/// The app's state: society, session, lock, payments, feed, notifications. Where the app is (which screen) is the
+/// router's: see routes.dart.
 class AppState extends ChangeNotifier {
-  /// Starts where the saved state allows: Home with a valid session, Login with only a society, else Register.
+  /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
   AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
@@ -42,8 +33,7 @@ class AppState extends ChangeNotifier {
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
-        brand = brand ?? BrandController(),
-        current = client == null ? 'register' : (session == null ? 'login' : 'home');
+        brand = brand ?? BrandController();
 
   final TenantRepository tenants;
 
@@ -90,7 +80,7 @@ class AppState extends ChangeNotifier {
   /// Set after a first sign-in when the phone can do biometrics and the resident was never asked; the app shows the offer.
   bool bioOffer = false;
 
-  /// Lets the app open sheets from here (the biometric offer).
+  /// The root navigator: screens pushed over the tabs, sheets, and the biometric offer open on it.
   final navigatorKey = GlobalKey<NavigatorState>();
 
   /// Back after this long in the background, the app locks again (5 minutes; shorter for testing with --dart-define).
@@ -114,11 +104,6 @@ class AppState extends ChangeNotifier {
   /// The connected society's settings (sign-in methods and more), cached and refreshed at startup.
   ClientSettings? settings;
 
-  String current, origin = 'home';
-
-  /// The tab Search or Notifications was opened from.
-  String backTo = 'home';
-  int squish = 0;
   bool splash = true, busy = false;
 
   bool paid = false;
@@ -178,16 +163,6 @@ class AppState extends ChangeNotifier {
     if (c != null) _keep(clients.saveRecentSearches(c, l));
   }
 
-  /// The post a search result opened, shown inside the Search screen; null on the results.
-  String? searchPost;
-  void openSearchPost(String? id) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    searchPost = id;
-    final sc = scrolls['search']!;
-    if (sc.hasClients) sc.jumpTo(0);
-    notifyListeners();
-  }
-
   /// Community's own search (posts only): open, and what is typed in it.
   bool postSearch = false;
   final postQuery = TextEditingController();
@@ -206,75 +181,14 @@ class AppState extends ChangeNotifier {
   void _dropPersonal() {
     unread.addAll(DemoResidentData.unreadNotices);
     recent = [];
-    searchPost = null;
     postSearch = false;
     postQuery.clear();
     feed.reset();
   }
 
   final ol = OtpFlow(), rs = OtpFlow();
-  final scrolls = {for (final v in viewIds) v: ScrollController()};
-
-  /// The tabs side by side: swiped by the user, or moved here when a tab is shown.
-  final pages = PageController();
-
-  /// True while the pager is between tabs (swiped or sliding). Neither of these notifies the app:
-  /// only the glass, the background and the tab bar listen, so a swipe rebuilds nothing else.
-  final moving = ValueNotifier(false);
-
-  /// During a finger swipe, the tab the page is mostly over (the tab bar shows it right away); else null.
-  final swipeTab = ValueNotifier<String?>(null);
-
-  /// The background's still glass backdrop while [moving]: the glass in the tabs shows it instead of blurring live.
-  final frost = ValueNotifier<Frost?>(null);
-
-  /// Bumped instead of notifying the app when only the tab changed: then just the tab bar has anything to show.
-  final tabBar = ValueNotifier(0);
-
-  bool get onAuth => authIds.contains(current);
-  String get activeTab => switch (current) {
-    'maintenance' => origin,
-    'search' || 'notifications' => backTo, // the tab bar is hidden there
-    _ => current,
-  };
-
-  void show(String id) {
-    FocusManager.instance.primaryFocus?.unfocus(); // hidden inputs lose focus
-    final from = current;
-    current = id;
-    if (!authIds.contains(id)) squish++;
-    final i = tabIds.indexOf(id), p = pages.hasClients ? pages.page : null;
-    if (i >= 0 && p != null && (p - i).abs() > .001) {
-      // Slide between visible tabs; from anywhere else the tabs are hidden, so just jump.
-      if (tabIds.contains(from)) {
-        pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Ease.css);
-      } else {
-        pages.jumpToPage(i);
-      }
-    }
-    // A whole-app rebuild here costs frames just as a swipe lands.
-    tabIds.contains(from) && tabIds.contains(id) ? tabBar.value++ : notifyListeners();
-  }
-
-  void go(String id) {
-    if (id == 'otplogin') ol.reset();
-    if (id == 'reset') rs.reset();
-    if (id == 'maintenance' && tabIds.contains(current)) origin = current;
-    if (id == 'maintenance' && overlayIds.contains(current)) origin = backTo;
-    if (overlayIds.contains(id) && tabIds.contains(current)) backTo = current;
-    if (id == 'search') searchPost = null;
-    show(id);
-  }
-
-  void tab(String id) {
-    if (current == id || (current == 'maintenance' && origin == id && id == 'home')) {
-      final s = scrolls[id]!;
-      if (s.hasClients) s.animateTo(0, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
-      if (current != id) show(id);
-      return;
-    }
-    show(id);
-  }
+  /// Each tab's scroll position, kept while it is swiped away.
+  final scrolls = {for (final v in ['home', 'community', 'profile', 'settings']) v: ScrollController()};
 
   void toast(String m) {
     toastMsg = m;
@@ -333,8 +247,7 @@ class AppState extends ChangeNotifier {
     await _keep(clients.saveClient(c));
     await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
-    toast('Connected to ${c.name}');
-    go('login');
+    toast('Connected to ${c.name}'); // the router moves to Login now that there is a society
   }
 
   /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the cached
@@ -392,18 +305,15 @@ class AppState extends ChangeNotifier {
   Future<AuthError?> signIn(Future<Session> Function(ClientConfig c) f, {String? username}) async {
     final c = client;
     if (busy) return null;
-    if (c == null) {
-      go('register');
-      return null;
-    }
+    if (c == null) return null; // no society: the router has sent the resident to Register
     try {
       final s = await busyWhile(() => f(c));
       session = s;
       loginPw.clear();
       loginErr = null;
+      notifyListeners(); // the router opens Home
       await _keep(clients.saveSession(c, s));
       if (username != null && username.isNotEmpty) await _keep(clients.saveUser(c, username));
-      go('home');
       _offerBiometric(c).ignore();
       return null;
     } on AuthException catch (e) {
@@ -529,7 +439,7 @@ class AppState extends ChangeNotifier {
       loginId.text = u ?? '';
     }
     loginErr = message;
-    go('login');
+    notifyListeners(); // the router moves to Login now that there is no session
   }
 
   /// In Recents, or paused for another app or Home (not under the notification shade): covered in the brand's colour.
@@ -589,7 +499,7 @@ class AppState extends ChangeNotifier {
     }
     await brand.select(infrasure);
     if (c != null) await brand.forget(c.brand); // its logo's colours go with it
-    go('register');
+    notifyListeners(); // the router moves to Register
   }
 
   /// Saves to secure storage; if the keystore fails, the app carries on for this run (next launch asks again).
@@ -679,11 +589,6 @@ class AppState extends ChangeNotifier {
     postQuery.dispose();
     loginId.dispose();
     loginPw.dispose();
-    pages.dispose();
-    moving.dispose();
-    swipeTab.dispose();
-    frost.dispose();
-    tabBar.dispose();
     ol.dispose();
     rs.dispose();
     for (final s in scrolls.values) {

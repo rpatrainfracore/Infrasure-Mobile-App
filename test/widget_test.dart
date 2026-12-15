@@ -1,6 +1,7 @@
 import 'package:community_app/app/app.dart';
 import 'package:community_app/core/styles.dart';
 import 'package:community_app/app/app_state.dart';
+import 'package:community_app/app/routes.dart';
 import 'package:community_app/screens/register_community_screen.dart';
 import 'package:community_app/widgets/app_icon.dart';
 import 'package:community_app/payments/card.dart';
@@ -24,6 +25,7 @@ import 'package:community_app/theme/palette.dart';
 import 'package:community_app/widgets/tab_bar.dart';
 
 import 'demo_societies.dart';
+import 'nav.dart';
 import 'tracking.dart';
 
 import 'dart:async';
@@ -173,7 +175,7 @@ void main() {
   testWidgets('app starts on the registration screen after the splash', (tester) async {
     await tester.pumpWidget(const CommunityApp());
     // The splash timer waits for the first rasterized frame, which a test never reports; end it directly.
-    AppScope.of(tester.element(find.byType(Shell))).endSplash();
+    AppScope.of(tester.element(find.byType(Navigator).first)).endSplash();
     await tester.pump(const Duration(milliseconds: 2500));
     expect(find.textContaining('Let’s find your'), findsOneWidget);
     await tester.tap(find.text('Continue'));
@@ -181,44 +183,38 @@ void main() {
     expect(find.text('Enter your registration number'), findsOneWidget);
   });
 
-  testWidgets('tabs swipe, tap and keep their scroll; Back goes maintenance -> tab -> Home -> exit', (tester) async {
+  testWidgets('tabs swipe, tap and keep their scroll; a screen over them goes back to the tab, Back goes tab -> Home -> exit', (tester) async {
     final calls = <String>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
       calls.add(c.method);
       return null;
     });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(const CommunityApp());
-    final s = AppScope.of(tester.element(find.byType(Shell)))
+    final s = AppScope.of(tester.element(find.byType(Navigator).first))
       ..endSplash()
-      ..show('home');
-    Future<void> settle() async {
-      await tester.pump(); // a new animation starts its clock on this frame
-      await tester.pump(const Duration(seconds: 1));
-    }
-
-    Future<void> back() async {
-      await tester.binding.handlePopRoute();
-      await settle();
-    }
-
-    await settle();
+      ..client = demoClients[0]
+      ..session = Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100))
+      ..notifyListeners();
+    await settle(tester);
+    expect(where(tester), Paths.home);
+    PageController pager() => tester.widget<PageView>(find.byType(PageView)).controller!;
     s.scrolls['home']!.jumpTo(120); // must survive the trip to Settings and back
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
-    await settle();
-    expect((s.current, s.pages.page), ('community', 1.0));
+    await settle(tester);
+    expect((where(tester), pager().page), (Paths.community, 1.0));
 
     await tester.tap(find.descendant(of: find.byType(GlassTabBar), matching: find.byType(AppIcon)).at(3));
-    await settle();
-    expect((s.current, s.pages.page), ('settings', 3.0));
+    await settle(tester);
+    expect((where(tester), pager().page), (Paths.settings, 3.0));
 
-    s.go('maintenance');
-    await settle();
-    await back();
-    expect((s.current, s.pages.page), ('settings', 3.0));
-    await back();
-    expect((s.current, s.pages.page, s.scrolls['home']!.offset), ('home', 0.0, 120.0));
+    await pushTo(tester, Paths.maintenance);
+    await back(tester);
+    expect((where(tester), pager().page), (Paths.settings, 3.0));
+    await back(tester);
+    expect((where(tester), pager().page, s.scrolls['home']!.offset), (Paths.home, 0.0, 120.0));
     expect(calls, isNot(contains('SystemNavigator.pop')));
-    await back();
+    await back(tester);
     expect(calls, contains('SystemNavigator.pop'));
   });
 
@@ -494,7 +490,7 @@ void main() {
         auth: MockAuthRepository(delay: Duration.zero),
         clients: ClientStore(mem),
       );
-      expect(s.current, 'register');
+      expect(at(s), 'register');
       s.reg.text = '123';
       await s.connect();
       expect(s.regErr, 'Registration number must be 4–5 digits');
@@ -503,22 +499,22 @@ void main() {
       expect(s.regErr, 'We couldn’t find a society with this number');
       s.reg.text = '51375';
       await s.connect();
-      expect((s.current, s.client?.name, s.brand.brand.name), ('login', 'Green Meadows Society', 'Green Meadows Society'));
+      expect((at(s), s.client?.name, s.brand.brand.name), ('login', 'Green Meadows Society', 'Green Meadows Society'));
       // Green Meadows' settings: password and OTP, no SSO.
       expect([for (final m in AuthMethod.values) s.settings!.allows(m)], [true, true, false, false]);
       expect(await s.signIn((c) => s.auth.login(c, 'demo', 'wrong')), AuthError.invalid);
       expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123')), isNull);
-      expect(s.current, 'home');
+      expect(at(s), 'home');
       expect(mem.values.keys, containsAll(['client', 'session.greenmeadows', 'settings.greenmeadows']));
 
       // A restart with this storage opens Home; with only the society, Login.
       final (client, session, settings) = await ClientStore(mem).load();
       expect(settings!.allows(AuthMethod.google), isFalse);
-      expect(AppState(client: client, session: session).current, 'home');
-      expect(AppState(client: client).current, 'login');
+      expect(at(AppState(client: client, session: session)), 'home');
+      expect(at(AppState(client: client)), 'login');
 
       await s.leave();
-      expect((s.current, s.client, s.session, s.brand.brand.name), ('register', null, null, 'Infrasure'));
+      expect((at(s), s.client, s.session, s.brand.brand.name), ('register', null, null, 'Infrasure'));
       expect(mem.values, isEmpty);
       s.dispose();
     });
@@ -543,21 +539,27 @@ void main() {
       final skyline = demoClients[0];
       for (final dark in [false, true]) {
         tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
-        final s = AppState(
-          client: skyline,
-          session: Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100)),
-          settings: MockClientSettingsRepository.demo['skyline'], // every sign-in button, the most to fit
-        );
-        await tester.pumpWidget(CommunityApp(state: s));
-        s.endSplash();
-        for (final id in [...viewIds.where((v) => v != 'maintenance'), 'maintenance']) {
-          id == 'maintenance' ? s.go(id) : s.show(id);
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(tester.takeException(), isNull, reason: '$id ${dark ? 'dark' : 'light'}');
-          expect(squeezedTexts(tester), isEmpty, reason: '$id ${dark ? 'dark' : 'light'}: words would run together'); // display, titles, amounts, tab labels...
+        final signedIn = Session(accessToken: 'a', refreshToken: 'r', expiresAt: DateTime(2100));
+        // Each group of screens needs its own state: the router keeps the others out of reach.
+        final groups = <(AppState, List<String>)>[
+          (AppState(), [Paths.register, Paths.findCommunity, Paths.registerCommunity]),
+          (AppState(client: skyline, settings: MockClientSettingsRepository.demo['skyline']), [Paths.login, Paths.otp, Paths.reset]), // every sign-in button, the most to fit
+          (
+            AppState(client: skyline, session: signedIn),
+            [Paths.home, Paths.community, Paths.profile, Paths.settings, Paths.search, Paths.notifications, Paths.maintenance, Paths.password, Paths.post('p1')],
+          ),
+        ];
+        for (final (s, paths) in groups) {
+          await tester.pumpWidget(CommunityApp(state: s));
+          s.endSplash();
+          for (final id in paths) {
+            await goTo(tester, id);
+            expect(where(tester), id);
+            expect(tester.takeException(), isNull, reason: '$id ${dark ? 'dark' : 'light'}');
+            expect(squeezedTexts(tester), isEmpty, reason: '$id ${dark ? 'dark' : 'light'}: words would run together'); // display, titles, amounts, tab labels...
+          }
+          await tester.pumpWidget(const SizedBox());
         }
-        await tester.pumpWidget(const SizedBox());
       }
     });
   });
@@ -761,10 +763,10 @@ void main() {
 
       final r = await restart();
       final before = r.session!.refreshToken;
-      expect((r.locked, r.current), (true, 'home'));
+      expect((r.locked, at(r)), (true, 'home'));
       await r.unlock();
       await pumpEventQueue(); // renewed in the background
-      expect((r.locked, r.current, r.session!.refreshToken != before, mem.values['session.greenmeadows'] == r.session!.encode()), (false, 'home', true, true));
+      expect((r.locked, at(r), r.session!.refreshToken != before, mem.values['session.greenmeadows'] == r.session!.encode()), (false, 'home', true, true));
       expect(mem.values.values.any((v) => v.contains('green123')), isFalse); // the password is never kept
 
       // Sign out: tokens, the biometric setting and the society go; the old session no longer works on the server.
@@ -772,7 +774,7 @@ void main() {
       await r.setHideRecentsOn(true);
       expect((r.hideRecents, mem.values['hide.greenmeadows']), (true, 'on'));
       await r.leave();
-      expect((mem.values.length, bio.keys.length, r.bioOn, r.hideRecents, r.locked, r.current), (0, 0, false, false, false, 'register')); // the Recents choice goes with the society
+      expect((mem.values.length, bio.keys.length, r.bioOn, r.hideRecents, r.locked, at(r)), (0, 0, false, false, false, 'register')); // the Recents choice goes with the society
       await expectLater(MockAuthRepository(delay: Duration.zero).refresh(green, old), throwsA(isA<AuthException>()));
       for (final x in [s, again, r]) {
         x.dispose();
@@ -786,7 +788,7 @@ void main() {
         await ClientStore(mem).saveSession(green, session);
         final s = app(mem, bio, client: green, session: session, bioOn: true);
         await s.unlock();
-        expect((s.locked, s.current, s.session, s.bioOn, mem.values.containsKey('session.greenmeadows')), (true, 'home', session, true, true));
+        expect((s.locked, at(s), s.session, s.bioOn, mem.values.containsKey('session.greenmeadows')), (true, 'home', session, true, true));
         expect(s.lockMsg, contains(msg));
         // The phone's PIN screen: a cancel there too keeps the lock screen; a confirmed PIN opens Home.
         bio.next.add(BioOutcome.cancelled);
@@ -794,7 +796,7 @@ void main() {
         expect((s.locked, bio.pins), (true, 1));
         await s.unlock(pin: true);
         await pumpEventQueue();
-        expect((s.locked, s.current, s.lockMsg, bio.pins, bio.asked), (false, 'home', null, 2, 1));
+        expect((s.locked, at(s), s.lockMsg, bio.pins, bio.asked), (false, 'home', null, 2, 1));
         s.dispose();
       }
       // "Try again" with the fingerprint works the same.
@@ -802,7 +804,7 @@ void main() {
       final s = app(MemoryStore(), bio, client: green, session: demo(), bioOn: true);
       await s.unlock();
       await s.unlock();
-      expect((s.locked, s.current, bio.asked), (false, 'home', 2));
+      expect((s.locked, at(s), bio.asked), (false, 'home', 2));
       s.dispose();
     });
 
@@ -813,7 +815,7 @@ void main() {
         change();
         await s.unlock();
         await pumpEventQueue(); // the server's answer comes in the background
-        expect((s.locked, s.current, s.session, bio.asked), (false, 'login', null, 1));
+        expect((s.locked, at(s), s.session, bio.asked), (false, 'login', null, 1));
         expect(s.loginErr, contains('session has ended'));
         expect(await s.signIn((c) => s.auth.login(c, 'demo', 'green123')), MockAuthRepository.deactivated.isEmpty ? isNull : AuthError.invalid);
         MockAuthRepository.deactivated.clear();
@@ -827,11 +829,11 @@ void main() {
       MockAuthRepository.deactivated.add('demo');
       await s.startup();
       await pumpEventQueue();
-      expect((s.current, s.session), ('login', null));
+      expect((at(s), s.session), ('login', null));
       s.dispose();
       final off = AppState(auth: _OfflineAuth(), bio: _FakeBio(), client: green, session: demo(), clients: ClientStore(MemoryStore()), settingsRepo: MockClientSettingsRepository(delay: Duration.zero));
       expect(await off.checkSession(), isTrue);
-      expect(off.current, 'home');
+      expect(at(off), 'home');
       off.dispose();
     });
 
@@ -843,7 +845,7 @@ void main() {
         final s = AppState(auth: auth, bio: _FakeBio(), client: green, session: session, bioOn: true, clients: ClientStore(mem), settingsRepo: MockClientSettingsRepository(delay: Duration.zero));
         await s.unlock();
         await pumpEventQueue();
-        expect((s.locked, s.current, s.session, mem.values['session.greenmeadows'], auth.tries), (false, 'home', session, session.encode(), 1));
+        expect((s.locked, at(s), s.session, mem.values['session.greenmeadows'], auth.tries), (false, 'home', session, session.encode(), 1));
         s.dispose();
       }
     });
@@ -856,7 +858,7 @@ void main() {
       auth.error = null;
       await tester.pump(AppState.retryAfter);
       await tester.pump();
-      expect((auth.tries, s.session != before, s.current), (2, true, 'home'));
+      expect((auth.tries, s.session != before, at(s)), (2, true, 'home'));
       s.dispose();
     });
 
@@ -899,7 +901,7 @@ void main() {
       final s = app(mem, bio, client: green, session: session, bioOn: true);
       expect(s.locked, isTrue);
       await s.usePassword();
-      expect((s.locked, s.current, s.session, s.loginId.text, s.bioOn), (false, 'login', null, 'demo', true));
+      expect((s.locked, at(s), s.session, s.loginId.text, s.bioOn), (false, 'login', null, 'demo', true));
       expect((mem.values.containsKey('session.greenmeadows'), mem.values['bio.greenmeadows']), (false, 'on'));
       s.dispose();
     });
@@ -909,7 +911,7 @@ void main() {
       final s = app(mem, bio, client: green, session: demo(), bioOn: true);
       bio.isChanged = true;
       await s.unlock();
-      expect((s.locked, s.current, s.bioOn, mem.values['bio.greenmeadows'], bio.keys.length, bio.asked), (false, 'login', false, 'off', 0, 0));
+      expect((s.locked, at(s), s.bioOn, mem.values['bio.greenmeadows'], bio.keys.length, bio.asked), (false, 'login', false, 'off', 0, 0));
       expect(s.loginErr, contains('changed'));
       s.dispose();
     });
@@ -968,16 +970,16 @@ void main() {
         expect(bio.asked, 1);
         expect(tester.takeException(), isNull, reason: 'lock ${dark ? 'dark' : 'light'}');
         // Cancelled: still locked, with Try again and the phone PIN; the password only on its own link.
-        expect((s.locked, s.current), (true, 'home'));
+        expect((s.locked, at(s), where(tester)), (true, 'home', Paths.lock));
         expect(find.text('Try again'), findsOneWidget);
         expect(find.textContaining(RegExp(r'^Use phone.PIN$')), findsOneWidget);
         await tester.tap(find.text('Try again'));
         await _frames(tester);
         expect(bio.asked, 2);
-        expect(s.locked, isFalse);
+        expect((s.locked, where(tester)), (false, Paths.home));
         expect(find.text('Unlock Infrasure'), findsNothing);
 
-        s.show('settings');
+        await goTo(tester, Paths.settings);
         await _frames(tester);
         await tester.tap(find.text('Biometric login'));
         await _frames(tester);
@@ -1003,6 +1005,7 @@ void main() {
         final signedIn = s.signIn((c) => s.auth.login(c, 'demo', 'green123'), username: 'demo'); // in the test's own clock
         await _frames(tester);
         expect(await signedIn, isNull);
+        await _frames(tester); // the offer opens once the router has shown Home
         expect(find.textContaining('Enable fingerprint'), findsOneWidget);
         if (enable) {
           bio.next.add(BioOutcome.cancelled);
@@ -1038,7 +1041,7 @@ void main() {
       expect(cover, findsNothing);
       s.setAway(false);
 
-      s.show('settings');
+      await goTo(tester, Paths.settings);
       await _frames(tester);
       await tester.drag(find.text('Settings').first, const Offset(0, -600)); // the Security group is below the fold
       await _frames(tester);
@@ -1205,16 +1208,16 @@ void main() {
       logos: LogoCache(dir: () async => throw const FileSystemException('no files in this test'), download: (_) async => Uint8List(0)),
       brand: brand..brand = erp.brand, // as main loads a saved society
       client: erp,
+      auth: MockAuthRepository(delay: Duration.zero),
+      session: MockAuthRepository.sessionFor(erp, 'demo'),
     );
     await tester.pumpWidget(CommunityApp(state: s));
-    s
-      ..endSplash()
-      ..show('home');
+    s.endSplash();
     await _frames(tester);
     String shown() => tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText() ?? '').join('\n').replaceAll('\u00A0', ' ');
 
     for (final id in ['home', 'community', 'notifications', 'profile', 'settings', 'maintenance']) {
-      s.show(id);
+      await goTo(tester, id == 'home' ? Paths.home : '/$id');
       await _frames(tester);
       for (final other in ['Infrasure', 'Skyline', 'Green Meadows', 'Lakeview', 'Sunrise']) {
         expect(shown().contains(other), isFalse, reason: '$id shows "$other"');
@@ -1233,7 +1236,7 @@ void main() {
     await s.leave();
     await _frames(tester);
     await tester.pump(const Duration(seconds: 2)); // the toast's timer
-    expect((s.current, s.clientName, s.brand.brand.name), ('register', 'Infrasure', 'Infrasure'));
+    expect((at(s), s.clientName, s.brand.brand.name), ('register', 'Infrasure', 'Infrasure'));
     expect(s.toastOn, isFalse); // the faded toast keeps its last text, unseen
     expect(shown().split('\n').where((l) => l.contains('Zephyr') && l != s.toastMsg), isEmpty);
   });

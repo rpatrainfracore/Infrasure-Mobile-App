@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app/app_state.dart';
+import '../app/routes.dart';
 import '../core/icons.dart';
 import '../tenant/client.dart';
 import '../widgets/app_icon.dart';
@@ -36,7 +38,7 @@ class LoginScreen extends StatelessWidget {
     void edited(String _) => s.setLoginErr(null);
 
     final google = has(AuthMethod.google), microsoft = has(AuthMethod.microsoft);
-    return AuthPage(id: 'login', children: [
+    return AuthPage(children: [
       const Brand(),
       AuthHead('Welcome back', client == null ? 'Sign in to manage your home, visitors and dues.' : 'Signing in to ${client.name}'),
       if (has(AuthMethod.password)) ...[
@@ -46,13 +48,19 @@ class LoginScreen extends StatelessWidget {
         GlassField(controller: s.loginPw, icon: 'lock', hint: 'Enter your password', obscure: true, mb: 10, autofill: const ['password'], onChanged: edited, onSubmit: signIn),
         Padding(
           padding: const EdgeInsets.only(right: 4, bottom: 18),
-          child: LinkBtn(bold: 'Forgot password?', top: 0, align: Alignment.centerRight, onTap: () => s.go('reset')),
+          child: LinkBtn(bold: 'Forgot password?', top: 0, align: Alignment.centerRight, onTap: () {
+            s.rs.reset();
+            context.push(Paths.reset);
+          }),
         ),
         ErrMsg(s.loginErr ?? '', show: s.loginErr != null, top: 0),
         PrimaryBtn('Sign in', onTap: signIn),
         const SizedBox(height: 12),
       ],
-      if (has(AuthMethod.otp)) SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () => s.go('otplogin')),
+      if (has(AuthMethod.otp)) SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () {
+        s.ol.reset();
+        context.push(Paths.otp);
+      }),
       if (google || microsoft) ...[
         const OrDivider('or continue with'),
         Row(children: [

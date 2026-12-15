@@ -5,6 +5,7 @@ import '../theme/tokens.dart';
 import '../core/styles.dart';
 import '../tenant/client.dart';
 import '../tenant/tenants.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
@@ -48,8 +49,8 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
     final s = AppScope.of(context);
     final c = context.tokens;
     final found = _found;
-    return AuthPage(id: 'noreg', children: [
-      BackBtn(onTap: () => s.go('register')),
+    return AuthPage(children: [
+      BackBtn(onTap: () => goBack(context)),
       const Brand(),
       const AuthHead('Search your society', 'Type its name and pick it to fill in your registration number.'),
       GlassField(
@@ -77,7 +78,7 @@ class _FindCommunityScreenState extends State<FindCommunityScreen> {
               onTap: () {
                 s.reg.text = m.regNo;
                 s.setRegErr(null);
-                s.go('register');
+                goBack(context);
                 s.toast('Registration number added');
               },
             ),

@@ -53,11 +53,10 @@ class _TabAnim {
 
 /// `.tabbar` with the liquid `.drop` that follows the active tab and squishes.
 class GlassTabBar extends StatefulWidget {
-  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.visible, required this.squish, required this.onTap});
+  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.squish, required this.onTap});
   final String active;
   final ValueListenable<String?> swipe; // during a finger swipe, the tab to show as active already
   final PageController pages; // the tabs' pager: the drop follows its offset live
-  final bool visible; // false = display:none (auth screens)
   final int squish; // bump to replay the squish keyframes
   final ValueChanged<String> onTap;
 
@@ -98,7 +97,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
   }
 
   void _swiped() {
-    if (!widget.visible || _target == _shown) return;
+    if (_target == _shown) return;
     setState(() => _show(false));
     _wake();
   }
@@ -110,10 +109,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
       old.swipe.removeListener(_swiped);
       widget.swipe.addListener(_swiped);
     }
-    // Transitions never run while (or right after being) display:none.
-    final snap = !widget.visible || !old.visible;
-    if (_target != _shown || snap) _show(snap);
-    if (widget.visible && old.squish != widget.squish) _squishAt = _now;
+    if (_target != _shown) _show(false);
+    if (old.squish != widget.squish) _squishAt = _now;
     _wake();
   }
 
@@ -157,7 +154,6 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible) return const SizedBox.shrink();
     final c = context.tokens;
     return CssBox(
       radius: 38,

@@ -6,15 +6,15 @@ import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
-import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
 import 'pay_sheets.dart';
 import 'upi_sheet.dart';
 
-/// `#maintenance` — dues list and payment: UPI opens the resident's UPI app; card and net banking go through the gateway.
+/// `/maintenance` — dues list and payment: UPI opens the resident's UPI app; card and net banking go through the gateway.
 class MaintenanceScreen extends StatelessWidget {
   const MaintenanceScreen({super.key});
 
@@ -74,8 +74,7 @@ class MaintenanceScreen extends StatelessWidget {
       );
     }
 
-    return MainPage(id: 'maintenance', children: [
-      BackBtn(onTap: () => s.show(s.origin)),
+    return InnerPage(title: 'Maintenance', children: [
       const PageHead('Maintenance', 'Your dues and payment history'),
       row(DemoResidentData.dueBill, s.paid, pending: s.payPending),
       if (s.payRef != null) ...[

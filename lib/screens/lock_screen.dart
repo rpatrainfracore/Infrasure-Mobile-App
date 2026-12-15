@@ -12,24 +12,23 @@ import '../widgets/mesh_background.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 
-/// Covers the whole app while [AppState.locked]: the society's logo and a fingerprint / face check
+/// The lock route, over the app while [AppState.locked]: the society's logo and a fingerprint / face check
 /// (it opens by itself once per lock), or the password instead.
 class LockScreen extends StatelessWidget {
-  const LockScreen({super.key, required this.state});
-  final AppState state;
+  const LockScreen({super.key});
 
-  /// Its own background never pauses, so never makes a glass backdrop (the app's one keeps [AppState.frost]).
+  /// Its own background never pauses, so never makes a glass backdrop.
   static final _noFrost = ValueNotifier<Frost?>(null);
 
   @override
   Widget build(BuildContext context) {
-    final s = state, c = context.tokens;
+    final s = AppScope.of(context), c = context.tokens;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: Colors.transparent,
         systemNavigationBarColor: Colors.transparent,
       ),
-      // Opaque, above every route and sheet: nothing of the app shows through.
+      // Opaque: nothing of the app shows through.
       child: ColoredBox(
         color: c.base,
         child: Material(

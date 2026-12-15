@@ -16,6 +16,7 @@ Future<void> showGlassSheet(BuildContext context, WidgetBuilder builder) async {
   try {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true, // over the tab bar, not inside a tab
       backgroundColor: Colors.transparent,
       barrierColor: context.tokens.scrim,
       isScrollControlled: true,

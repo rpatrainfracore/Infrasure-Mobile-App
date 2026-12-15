@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
 
 import '../app/app_state.dart';
+import '../app/routes.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../widgets/bits.dart';
@@ -17,7 +19,6 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.tokens;
-    void soon() => s.toast('Coming soon — we’re working on it');
 
     Widget item(String icon, String title, {String? sub, bool chev = false, bool last = false, Color? text, Widget? trailing, required VoidCallback onTap}) => Pressable(
           onTap: onTap,
@@ -60,9 +61,9 @@ class SettingsScreen extends StatelessWidget {
       ]),
       const Eyebrow('Account and data', top: 12),
       group([
-        item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: soon),
+        item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: () => context.push(Paths.linkedAccounts)),
         item('sync', 'Sync now', sub: s.synced, onTap: sync),
-        item('cal', 'Financial year', sub: '2025–26', last: true, onTap: soon),
+        item('cal', 'Financial year', sub: '2025–26', chev: true, last: true, onTap: () => context.push(Paths.financialYear)),
       ]),
       const Eyebrow('Security', top: 12),
       group([
@@ -76,7 +77,7 @@ class SettingsScreen extends StatelessWidget {
           toggled: s.hideRecents,
           child: item('lock', 'Hide app in Recents', sub: 'Show a blank card and block screenshots', trailing: GlassSwitch(on: s.hideRecents), onTap: () => s.setHideRecentsOn(!s.hideRecents)),
         ),
-        item('key', 'Change password', chev: true, last: true, onTap: soon),
+        item('key', 'Change password', chev: true, last: true, onTap: () => context.push(Paths.password)),
       ]),
       group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
     ]);

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../app/shell.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../feed/feed.dart';
@@ -23,35 +24,23 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  AppState? _s;
   final _searchFocus = FocusNode();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final s = AppScope.of(context);
-    if (!identical(s, _s)) {
-      _s?.tabBar.removeListener(_open);
-      _s = s;
-      s.tabBar.addListener(_open); // a tab change does not notify the app, only the tab bar
-    }
-    _open();
-  }
-
-  @override
-  void dispose() {
-    _s?.tabBar.removeListener(_open);
-    _searchFocus.dispose();
-    super.dispose();
-  }
-
-  void _open() {
-    final s = _s!;
-    if (s.current != 'community' || s.client == null || s.session == null) return;
+    if (TabIndex.of(context) != 1 || s.client == null || s.session == null) return; // not the tab showing
     final c = s.client!;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) s.feed.open(c);
     });
+  }
+
+  @override
+  void dispose() {
+    _searchFocus.dispose();
+    super.dispose();
   }
 
   @override

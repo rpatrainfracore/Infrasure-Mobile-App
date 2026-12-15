@@ -52,6 +52,10 @@ android {
         release {
             signingConfig = signingConfigs.getByName("release")
         }
+        // Profile builds (for measuring) are signed like release, so they install over it without losing the session.
+        getByName("profile") {
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
 }
 

@@ -1,31 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/tokens.dart';
-import '../screens/find_community_screen.dart';
-import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
-import '../screens/login_screen.dart';
-import '../screens/maintenance_screen.dart';
-import '../screens/notifications_screen.dart';
-import '../screens/otp_screen.dart';
-import '../screens/profile_screen.dart';
-import '../screens/register_community_screen.dart';
-import '../screens/register_screen.dart';
-import '../screens/community_screen.dart';
-import '../screens/search_screen.dart';
-import '../screens/settings_screen.dart';
 import '../tenant/launcher_icon.dart';
 import '../theme/brand.dart';
-import '../widgets/box.dart';
-import '../widgets/mesh_background.dart';
 import '../widgets/overlays.dart';
 import '../widgets/splash.dart';
-import '../widgets/tab_bar.dart';
-import '../widgets/view_slot.dart';
 import 'app_state.dart';
+import 'routes.dart';
+import 'shell.dart';
 
 /// The splash shows while startup runs: at least long enough for its animation, never longer than this.
 const minSplash = Duration(milliseconds: 900), maxSplash = Duration(seconds: 3);
@@ -42,12 +28,19 @@ class CommunityApp extends StatefulWidget {
 class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver {
   late final _state = widget.state ?? AppState();
   late final _brand = _state.brand;
+  late final _gate = RouteGate(_state);
+  late final _router = buildRouter(_state, _gate);
+
+  /// The lock screen is a route. Opened with the app it is where the router starts; locking again later pushes it over
+  /// whatever is open, and unlocking takes it away: the resident finds the screen as they left it.
+  late var _lockUp = _state.locked;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _state.addListener(_offer);
+    _state.addListener(_lock);
     _brand.addListener(_recents);
     _recents();
     onAway(_state.setAway);
@@ -71,19 +64,44 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
     setRecentsColor(c);
   }
 
-  /// The first sign-in asks once about biometric unlock.
+  /// The first sign-in asks once about biometric unlock. The router moves to Home a frame after signing in, and a sheet
+  /// opened before that screen is up would go with the Login screen: wait for Home, then for a frame.
   void _offer() {
-    final ctx = _state.navigatorKey.currentContext;
     if (!_state.bioOffer) return;
+    if (_router.topPath != Paths.home) {
+      _router.routerDelegate
+        ..removeListener(_offer)
+        ..addListener(_offer);
+      return;
+    }
+    _router.routerDelegate.removeListener(_offer);
     _state.bioOffer = false;
-    if (ctx != null) showBioOffer(ctx, _state);
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final ctx = _state.navigatorKey.currentState?.overlay?.context; // inside the navigator, so it finds it
+        if (ctx != null) showBioOffer(ctx, _state);
+      })
+      ..scheduleFrame();
+  }
+
+  void _lock() {
+    if (_state.locked == _lockUp) return;
+    _lockUp = _state.locked;
+    if (_lockUp) {
+      _router.push(Paths.lock);
+    } else {
+      _router.canPop() ? _router.pop() : _router.go(Paths.home);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _state.removeListener(_offer);
+    _state.removeListener(_lock);
     _brand.removeListener(_recents);
+    _router.dispose();
+    _gate.dispose();
     _state.dispose(); // and its brand controller
     super.dispose();
   }
@@ -108,176 +126,77 @@ class _CommunityAppState extends State<CommunityApp> with WidgetsBindingObserver
       controller: _brand,
       child: ListenableBuilder(
         listenable: _brand,
-        builder: (context, _) => MaterialApp(
+        builder: (context, _) => MaterialApp.router(
           title: _brand.brand.name, // the society's name from the ERP (Recents), Infrasure's with none
           debugShowCheckedModeBanner: false,
           theme: theme(_brand.palette.light),
           darkTheme: theme(_brand.palette.dark),
           themeAnimationDuration: const Duration(milliseconds: 400),
           themeAnimationCurve: Curves.easeInOut,
-          navigatorKey: _state.navigatorKey,
-          // Above every route (sheets too): the lock screen, then the splash over everything.
-          builder: (context, child) => AppScope(state: _state, child: _Cover(child: child!)),
-          home: const Shell(),
+          routerConfig: _router,
+          // Above every route (sheets too): the toast and loader, then the Recents cover and the splash over everything.
+          builder: (context, child) => AppScope(state: _state, child: _Cover(child: _Frame(router: _router, child: child!))),
         ),
       ),
     );
   }
 }
 
-Widget _screen(String id) => switch (id) {
-  'login' => const LoginScreen(),
-  'otplogin' => const OtpScreen(reset: false),
-  'reset' => const OtpScreen(reset: true),
-  'register' => const RegisterScreen(),
-  'noreg' => const FindCommunityScreen(),
-  'regcom' => const RegisterCommunityScreen(),
-  'home' => const HomeScreen(),
-  'community' => const CommunityScreen(),
-  'search' => const SearchScreen(),
-  'notifications' => const NotificationsScreen(),
-  'profile' => const ProfileScreen(),
-  'settings' => const SettingsScreen(),
-  _ => const MaintenanceScreen(),
-};
-
-/// Where Android's back gesture goes: the screen's own Back button, if any.
-void _back(AppState s) {
-  if (s.locked) {
-    if (s.backLeavesLock) SystemNavigator.pop(); // the lock has no back: leave the app
-    return;
-  }
-  if (s.busy) return;
-  switch (s.current) {
-    case 'otplogin' || 'reset':
-      s.go('login');
-    case 'noreg' || 'regcom':
-      s.go('register');
-    case 'maintenance':
-      s.show(s.origin);
-    case 'search' when s.searchPost != null:
-      s.openSearchPost(null);
-    case 'community' when s.postSearch:
-      s.setPostSearch(false);
-    case 'search' || 'notifications':
-      s.show(s.backTo);
-    case 'community' || 'profile' || 'settings':
-      s.show('home');
-    default:
-      SystemNavigator.pop();
-  }
-}
-
-/// `body` > `.phone` > `.app`.
-class Shell extends StatelessWidget {
-  const Shell({super.key});
+/// `body` > `.phone` > `.app`: the routes with the toast and the loader over them; on a wide screen (`@media(min-width:600px)`)
+/// all of it in a framed 390px phone on a tinted page.
+class _Frame extends StatelessWidget {
+  const _Frame({required this.router, required this.child});
+  final GoRouter router;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.tokens;
     final mq = MediaQuery.of(context);
-    final kb = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom);
-
-    final phone = Stack(
-      children: [
-        Positioned.fill(child: MeshBackground(pause: s.moving, frost: s.frost)),
-        Positioned.fill(
-          bottom: kb,
-          child: Stack(
-            children: [
-              // The tabs share one slot (in Home's place) and page sideways inside it.
-              for (final id in viewIds)
-                if (id == 'home')
-                  Positioned.fill(
-                    child: ViewSlot(
-                      active: tabIds.contains(s.current),
-                      child: _Tabs(typing: kb > 0),
-                    ),
-                  )
-                else if (!tabIds.contains(id))
-                  Positioned.fill(
-                    child: ViewSlot(
-                      active: s.current == id,
-                      child: _Group(child: _screen(id)),
-                    ),
-                  ),
-              Positioned(
-                left: 14,
-                right: 14,
-                bottom: 14,
-                child: _AwayWhileTyping(
-                  typing: kb > 0,
-                  child: ListenableBuilder(
-                    listenable: s.tabBar,
-                    builder: (context, _) => GlassTabBar(active: s.activeTab, swipe: s.swipeTab, pages: s.pages, visible: !s.onAuth && !overlayIds.contains(s.current), squish: s.squish, onTap: s.tab),
-                  ),
-                ),
-              ),
-            ],
+    final phone = DefaultTextStyle(
+      style: Theme.of(context).textTheme.bodyMedium!,
+      child: Stack(
+        children: [
+          Positioned.fill(child: child),
+          // The toast sits above the tab bar when there is one in view.
+          ListenableBuilder(
+            listenable: router.routerDelegate,
+            builder: (context, _) => ToastView(msg: s.toastMsg, on: s.toastOn, auth: !tabPaths.contains(router.topPath)),
           ),
-        ),
-        ToastView(msg: s.toastMsg, on: s.toastOn, auth: s.onAuth),
-        Positioned.fill(child: LoaderOverlay(on: s.busy)),
-      ],
+          Positioned.fill(child: LoaderOverlay(on: s.busy)),
+        ],
+      ),
     );
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-      ),
-      child: PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back(s);
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Scaffold(
-              resizeToAvoidBottomInset: false,
-              backgroundColor: c.base,
-              body: SafeArea(
-                maintainBottomViewPadding: true,
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    if (box.maxWidth < 600) return phone;
-                    // @media(min-width:600px): framed 390px phone on a tinted page.
-                    return ColoredBox(
-                      color: c.frameBg,
-                      child: Center(
-                        child: Container(
-                          width: 390,
-                          height: math.min(844, box.maxHeight - 40),
-                          decoration: BoxDecoration(
-                            color: c.base,
-                            borderRadius: BorderRadius.circular(46),
-                            boxShadow: [
-                              BoxShadow(color: c.bezel, spreadRadius: 10),
-                              BoxShadow(color: c.frameShadow, offset: const Offset(0, 40), blurRadius: 80, spreadRadius: -20),
-                            ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: MediaQuery(
-                            data: mq.copyWith(size: Size(390, math.min(844, box.maxHeight - 40))),
-                            child: phone,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 600) return phone;
+        final h = math.min(844.0, box.maxHeight - 40);
+        return ColoredBox(
+          color: c.frameBg,
+          child: Center(
+            child: Container(
+              width: 390,
+              height: h,
+              decoration: BoxDecoration(
+                color: c.base,
+                borderRadius: BorderRadius.circular(46),
+                boxShadow: [
+                  BoxShadow(color: c.bezel, spreadRadius: 10),
+                  BoxShadow(color: c.frameShadow, offset: const Offset(0, 40), blurRadius: 80, spreadRadius: -20),
+                ],
               ),
+              clipBehavior: Clip.antiAlias,
+              child: MediaQuery(data: mq.copyWith(size: Size(390, h)), child: phone),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-/// The app with the lock screen, the Recents cover and the splash over it. Locked, the app below can't be focused or read out.
+/// The app with the Recents cover and the splash over it.
 class _Cover extends StatelessWidget {
   const _Cover({required this.child});
   final Widget child;
@@ -286,90 +205,11 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     return Stack(fit: StackFit.expand, children: [
-      ExcludeSemantics(excluding: s.locked, child: ExcludeFocus(excluding: s.locked, child: child)),
-      s.locked ? LockScreen(state: s) : const SizedBox.shrink(), // same slot either way: the splash keeps its state
+      child,
       // "Hide app in Recents" on, paused: the brand's colour hides dues and details in Recents' live card.
-      s.away && s.hideRecents ?ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
+      s.away && s.hideRecents ? ColoredBox(color: BrandScope.of(context).palette.light.splashTop) : const SizedBox.shrink(),
       // Over the status and navigation bars too, like the native splash it follows.
       SplashOverlay(on: s.splash),
     ]);
-  }
-}
-
-/// The tab bar leaves at once while the keyboard is up (it would cover what is being typed for), and slides back up
-/// when the keyboard has gone. It slides instead of fading: an opacity layer would switch its glass blur off.
-class _AwayWhileTyping extends StatelessWidget {
-  const _AwayWhileTyping({required this.typing, required this.child});
-  final bool typing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSlide(
-    offset: Offset(0, typing ? 2 : 0), // two bar heights: past the bottom edge
-    duration: typing || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280),
-    curve: Curves.easeOutCubic,
-    // Not drawn at all while typing, not just moved down: the app's layout can lag the system keyboard by a frame,
-    // and the moved bar showed in that gap. Offstage also takes it out of touches and the screen reader.
-    child: Offstage(offstage: typing, child: child),
-  );
-}
-
-/// The tabs in a [PageView]: swiping settles on a tab, and [AppState.show] moves the page.
-class _Tabs extends StatelessWidget {
-  const _Tabs({required this.typing});
-  final bool typing;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.depth != 0) return false; // a page's own vertical scroll, not the pager
-        final p = s.pages.page;
-        final onTabs = p != null && tabIds.contains(s.current);
-        if (n is ScrollStartNotification) {
-          s.moving.value = true;
-          if (n.dragDetails != null && onTabs) s.swipeTab.value = s.current;
-        } else if (n is ScrollUpdateNotification) {
-          if (s.swipeTab.value != null && onTabs) s.swipeTab.value = tabIds[p.round().clamp(0, tabIds.length - 1)]; // iOS overscroll goes past the ends
-        } else if (n is ScrollEndNotification) {
-          if (onTabs && tabIds[p.round()] != s.current) s.show(tabIds[p.round()]);
-          s.swipeTab.value = null;
-          s.moving.value = false;
-        }
-        return false;
-      },
-      child: ValueListenableBuilder(
-        valueListenable: s.frost,
-        builder: (context, frost, pager) => FrostScope(frost: frost, ticks: s.pages, child: pager!),
-        child: PageView(
-          controller: s.pages,
-          // The keyboard is up: a sideways drag must not change the tab while typing.
-          physics: typing ? const NeverScrollableScrollPhysics() : null,
-          allowImplicitScrolling: true,
-          children: [for (final id in tabIds) _Group(child: _screen(id))],
-        ),
-      ),
-    );
-  }
-}
-
-/// One shared backdrop per view so its non-overlapping glass blurs in one pass.
-/// Kept alive, so a tab keeps its scroll and state when swiped away.
-class _Group extends StatefulWidget {
-  const _Group({required this.child});
-  final Widget child;
-  @override
-  State<_Group> createState() => _GroupState();
-}
-
-class _GroupState extends State<_Group> with AutomaticKeepAliveClientMixin {
-  final _key = BackdropKey();
-  @override
-  bool get wantKeepAlive => true;
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return BackdropGroup(backdropKey: _key, child: widget.child);
   }
 }

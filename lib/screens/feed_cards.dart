@@ -438,7 +438,7 @@ class _TilePainter extends CustomPainter {
 }
 
 /// Full-screen pictures: swipe between them, pinch or double-tap to zoom, X (or Back) to close.
-Future<void> showImageViewer(BuildContext context, List<String> urls, int index) => Navigator.of(context).push(PageRouteBuilder<void>(
+Future<void> showImageViewer(BuildContext context, List<String> urls, int index) => Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
       opaque: true,
       transitionDuration: const Duration(milliseconds: 200),
       reverseTransitionDuration: const Duration(milliseconds: 160),

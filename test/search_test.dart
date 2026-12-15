@@ -1,5 +1,6 @@
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
+import 'package:community_app/app/routes.dart';
 import 'package:community_app/feed/feed.dart';
 import 'package:community_app/feed/feed_controller.dart';
 import 'package:community_app/screens/feed_cards.dart';
@@ -14,6 +15,7 @@ import 'package:community_app/widgets/tab_bar.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'nav.dart';
 import 'tracking.dart';
 
 const _society = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
@@ -92,9 +94,8 @@ void main() {
       addTearDown(tester.view.reset);
       final s = _app(repo: repo);
       await tester.pumpWidget(CommunityApp(state: s));
-      s
-        ..endSplash()
-        ..show(screen);
+      s.endSplash();
+      await goTo(tester, {'home': Paths.home, 'community': Paths.community, 'search': Paths.search}[screen]!);
       await _frames(tester);
       return s;
     }
@@ -118,22 +119,22 @@ void main() {
 
     testWidgets('Home\'s magnifier opens Search with the field focused and no tab bar; Back goes Home', (tester) async {
       final h = tester.ensureSemantics();
-      final s = await open(tester, 'home');
+      await open(tester, 'home');
       await tester.tap(find.bySemanticsLabel('Search'));
       await _frames(tester);
-      expect(s.current, 'search');
+      expect(where(tester), Paths.search);
       expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
       expect(find.textContaining('Search your'), findsOneWidget);
-      expect(find.text('Profile'), findsNothing); // the tab bar is gone
+      expect(find.byType(GlassTabBar), findsNothing); // the tab bar is gone
       expect(squeezedTexts(tester), isEmpty);
       await tester.tap(find.text('Back'));
       await _frames(tester);
-      expect(s.current, 'home');
+      expect(where(tester), Paths.home);
       await close(tester);
       h.dispose();
     });
 
-    testWidgets('results in groups; a post opens inside Search, with its comments; recents fill the field again', (tester) async {
+    testWidgets('results in groups; a post opens over Search, with its comments; recents fill the field again', (tester) async {
       final s = await open(tester, 'search');
       await type(tester, 'a');
       expect(find.text('SERVICES'), findsOneWidget);
@@ -145,7 +146,7 @@ void main() {
       expect(find.text('SERVICES'), findsNothing);
       expect(find.text('PEOPLE'), findsNothing);
       await tap(tester, find.text('Inter-block Cricket Final'));
-      expect(s.searchPost, 'p1');
+      expect(where(tester), Paths.post('p1'));
       expect(find.byType(FeedCard), findsOneWidget);
       await tap(tester, find.textContaining('Comments ('));
       expect(find.text('Block B is ready! 🏏'), findsOneWidget);
@@ -153,7 +154,7 @@ void main() {
       await _frames(tester);
       await tester.binding.handlePopRoute(); // Android Back: the results again, the words kept
       await _frames(tester);
-      expect((s.current, s.searchPost), ('search', null));
+      expect(where(tester), Paths.search);
       expect(find.text('Inter-block Cricket Final'), findsOneWidget);
 
       await type(tester, 'zzzz');
@@ -171,16 +172,19 @@ void main() {
     });
 
     testWidgets('a service and a person open their screens; reopening starts empty', (tester) async {
-      final s = await open(tester, 'search');
+      await open(tester, 'search');
       await type(tester, 'maint');
       await tap(tester, find.text('Maintenance').first);
-      expect((s.current, s.origin), ('maintenance', 'home'));
-      s.show('search');
+      expect(where(tester), Paths.maintenance);
+      await back(tester);
+      expect(where(tester), Paths.search);
+      await back(tester);
+      await pushTo(tester, Paths.search);
       await _frames(tester);
       expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '');
       await type(tester, 'rohan');
       await tap(tester, find.text('Rohan Rao'));
-      expect(s.current, 'profile');
+      expect(where(tester), Paths.profile);
       await close(tester);
     });
 
@@ -193,11 +197,10 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       final s = _app();
       await tester.pumpWidget(CommunityApp(state: s));
-      s
-        ..endSplash()
-        ..show('home');
+      s.endSplash();
+      await goTo(tester, Paths.home);
       await _frames(tester);
-      final search = tester.getRect(find.bySemanticsLabel('Search'));
+      final search =  tester.getRect(find.bySemanticsLabel('Search'));
       final bell = tester.getRect(find.bySemanticsLabel('Notifications, 2 unread'));
       final avatar = tester.getRect(find.bySemanticsLabel(RegExp('^Profile')).first);
       for (final r in [search, bell, avatar]) {
@@ -216,11 +219,11 @@ void main() {
       expect(find.text('2'), findsOneWidget); // the badge
       await tester.tap(find.bySemanticsLabel('Notifications, 2 unread'));
       await _frames(tester);
-      expect((s.current, s.backTo), ('notifications', 'community'));
+      expect(where(tester), Paths.notifications);
       expect(find.text('TODAY'), findsOneWidget);
       expect(find.text('EARLIER'), findsOneWidget);
       expect(find.text('Yesterday'), findsOneWidget);
-      expect(find.text('Profile'), findsNothing); // no tab bar
+      expect(find.byType(GlassTabBar), findsNothing); // no tab bar
       expect(find.bySemanticsLabel(RegExp('Unread')), findsNWidgets(2));
       expect(squeezedTexts(tester), isEmpty);
 
@@ -233,20 +236,20 @@ void main() {
 
       await tester.binding.handlePopRoute(); // Android Back
       await _frames(tester);
-      expect((s.current, s.pages.page), ('community', 1.0));
+      expect(where(tester), Paths.community);
       expect(find.bySemanticsLabel('Notifications'), findsOneWidget);
       expect(find.text('2'), findsNothing); // the badge is gone
 
-      s.show('home');
+      await goTo(tester, Paths.home);
       await _frames(tester);
       await tester.tap(find.bySemanticsLabel('Notifications'));
       await _frames(tester);
       await tester.tap(find.text('Back'));
       await _frames(tester);
-      expect(s.current, 'home');
+      expect(where(tester), Paths.home);
 
       s.unread.addAll(List.generate(12, (i) => i));
-      s.show('community'); // a tab change alone does not rebuild the screen: ask for one
+      await goTo(tester, Paths.community);
       s.readNotification(0);
       await _frames(tester);
       expect(find.text('9+'), findsWidgets);
@@ -256,7 +259,7 @@ void main() {
 
     testWidgets('keyboard up: the tab bar is gone; keyboard down: it slides back', (tester) async {
       final h = tester.ensureSemantics();
-      final s = await open(tester, 'community');
+      await open(tester, 'community');
       double top() => tester.getTopLeft(find.byType(GlassTabBar)).dy;
       final rest = top();
       tester.view.viewInsets = const FakeViewPadding(bottom: 900); // 300dp of keyboard
@@ -273,21 +276,21 @@ void main() {
       expect(top(), rest);
       await tester.tap(find.bySemanticsLabel('Home')); // and it works again
       await _frames(tester);
-      expect(s.current, 'home');
+      expect(where(tester), Paths.home);
       await close(tester);
       h.dispose();
     });
 
     testWidgets('a failed post search offers Retry, not "No results"', (tester) async {
       final repo = MockFeedRepository(delay: Duration.zero)..failing = true;
-      final s = await open(tester, 'search', repo: repo);
+      await open(tester, 'search', repo: repo);
       await type(tester, 'cricket');
       expect(find.textContaining('Couldn’t search the posts'), findsOneWidget);
       expect(find.textContaining('No results'), findsNothing);
       repo.failing = false;
       await tap(tester, find.textContaining('Couldn’t search the posts'));
       expect(find.text('Inter-block Cricket Final'), findsOneWidget);
-      expect(s.current, 'search');
+      expect(where(tester), Paths.search);
       await close(tester);
     });
 
@@ -311,7 +314,7 @@ void main() {
 
       await tester.binding.handlePopRoute(); // Back closes the search first
       await _frames(tester);
-      expect((s.current, s.postSearch, s.postQuery.text), ('community', false, ''));
+      expect((where(tester), s.postSearch, s.postQuery.text), (Paths.community, false, ''));
       expect(find.byType(TextField), findsNothing);
       expect(s.feed.filter, FeedFilter.events);
       expect(find.byType(FeedCard), findsWidgets);

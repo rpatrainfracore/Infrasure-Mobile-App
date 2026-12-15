@@ -30,20 +30,18 @@ class MeshBackground extends StatefulWidget {
 class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStateMixin {
   late final _a = AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat(reverse: true);
   late final _b = AnimationController(vsync: this, duration: const Duration(seconds: 31))..repeat(reverse: true);
-  ui.Image? _before, _after;
-  (Size, AppTokens)? _baked;
+  _Art? _art;
 
   /// A new brand or mode fades the old blobs out over the new ones.
   late final _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 400), value: 1)
     ..addStatusListener((s) {
-      if (s == AnimationStatus.completed && _oldBefore != null) setState(_dropOld);
+      if (s == AnimationStatus.completed && _old != null) setState(_dropOld);
     });
-  ui.Image? _oldBefore, _oldAfter;
+  _Art? _old;
 
   void _dropOld() {
-    _oldBefore?.dispose();
-    _oldAfter?.dispose();
-    _oldBefore = _oldAfter = null;
+    _old?.release();
+    _old = null;
   }
 
   @override
@@ -63,7 +61,7 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
 
   void _hold() {
     final old = widget.frost.value;
-    widget.frost.value = widget.pause.value && _baked != null ? _frost() : null;
+    widget.frost.value = widget.pause.value && _art != null ? _frost() : null;
     old?.image.dispose(); // frames already drawn keep their own reference
     for (final c in [_a, _b]) {
       if (widget.pause.value) {
@@ -78,11 +76,11 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
   /// The glass backdrop (`blur(26px) saturate(1.8)`) of the background as it stands now.
   Frost _frost() {
     final box = context.findRenderObject()! as RenderBox;
-    final (art, c) = _baked!;
+    final (art, c) = (_art!.size, _art!.tokens);
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..saveLayer(Offset.zero & box.size, Paint()..imageFilter = backdrop(26, 1.8));
     canvas.drawColor(c.base, BlendMode.src); // the Scaffold colour under the blobs
-    for (final (ctl, img, rev) in [(_a, _before!, false), (_b, _after!, true)]) {
+    for (final (ctl, img, rev) in [(_a, _art!.before, false), (_b, _art!.after, true)]) {
       final m = _drift(ctl, art, rev);
       canvas
         ..save()
@@ -114,11 +112,97 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
     widget.frost.value?.image.dispose();
     _dropOld();
     _fade.dispose();
-    _before?.dispose();
-    _after?.dispose();
+    _art?.release();
     _a.dispose();
     _b.dispose();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The brand's settled tokens, not the theme's in-between ones: the blobs bake once per brand and mode.
+    final c = BrandScope.of(context).tokens(MediaQuery.platformBrightnessOf(context));
+    return RepaintBoundary(
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth, h = box.maxHeight, art = Size(w * 1.5, h * 1.5);
+        if (_art == null || _art!.size != art || _art!.tokens != c) {
+          final restyle = _art != null && _art!.size == art;
+          _dropOld();
+          if (restyle) {
+            _old = _art;
+          } else {
+            _art?.release();
+          }
+          _art = _Art.take(art, c);
+          if (restyle) _fade.forward(from: 0);
+        }
+        final (before, after) = (_art!.before, _art!.after);
+        Widget layer(AnimationController ctl, ui.Image img, {bool reversed = false}) => Positioned(
+              left: -w * .25,
+              top: -h * .25,
+              width: art.width,
+              height: art.height,
+              child: AnimatedBuilder(
+                animation: ctl,
+                child: RawImage(image: img, width: art.width, height: art.height, fit: BoxFit.fill, filterQuality: FilterQuality.low),
+                builder: (context, child) => Transform(alignment: Alignment.center, transform: _drift(ctl, art, reversed), child: child),
+              ),
+            );
+
+        return ClipRect(
+          child: Stack(children: [
+            Positioned.fill(child: FadeTransition(opacity: _fade, child: Stack(children: [layer(_a, before), layer(_b, after, reversed: true)]))),
+            if (_old != null)
+              Positioned.fill(
+                child: FadeTransition(
+                  opacity: ReverseAnimation(_fade),
+                  child: Stack(children: [layer(_a, _old!.before), layer(_b, _old!.after, reversed: true)]),
+                ),
+              ),
+          ]),
+        );
+      }),
+    );
+  }
+}
+
+/// The blobs of one size and look, baked once and shared by every background showing them: the tabs' and each screen
+/// pushed over them, so a push does not bake again. Freed when the last one lets go.
+class _Art {
+  _Art._(this.size, this.tokens, this.before, this.after);
+  final Size size;
+  final AppTokens tokens;
+  final ui.Image before, after;
+  int _users = 0;
+  static final _all = <_Art>[];
+
+  static _Art take(Size size, AppTokens c) {
+    var a = _all.where((x) => x.size == size && x.tokens == c).firstOrNull;
+    if (a == null) {
+      a = _Art._(
+        size,
+        c,
+        _bake([
+          CssRadial(const Offset(.82, .14), [(c.blob1, 0), (null, .7)], rx: .34, ry: .22),
+          CssRadial(const Offset(.12, .50), [(c.blob2, 0), (null, .7)], rx: .36, ry: .26),
+          CssRadial(const Offset(.85, .88), [(c.blob3, 0), (null, .7)], rx: .34, ry: .24),
+        ], size, 1),
+        _bake([
+          CssRadial(const Offset(.14, .08), [(c.blob4, 0), (null, .7)], rx: .26, ry: .18),
+          CssRadial(const Offset(.60, .60), [(c.blob1, 0), (null, .72)], rx: .22, ry: .16),
+        ], size, .8),
+      );
+      _all.add(a);
+    }
+    a._users++;
+    return a;
+  }
+
+  void release() {
+    if (--_users > 0) return;
+    _all.remove(this);
+    before.dispose();
+    after.dispose();
   }
 
   /// One blurred layer (`filter: blur(60px)`, sigma 30) at logical resolution: it is smooth, so scaling it up shows nothing.
@@ -137,62 +221,5 @@ class _MeshBackgroundState extends State<MeshBackground> with TickerProviderStat
     final img = pic.toImageSync(size.width.ceil(), size.height.ceil());
     pic.dispose();
     return img;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // The brand's settled tokens, not the theme's in-between ones: the blobs bake once per brand and mode.
-    final c = BrandScope.of(context).tokens(MediaQuery.platformBrightnessOf(context));
-    return RepaintBoundary(
-      child: LayoutBuilder(builder: (context, box) {
-        final w = box.maxWidth, h = box.maxHeight, art = Size(w * 1.5, h * 1.5);
-        if (_baked != (art, c)) {
-          final restyle = _baked != null && _baked!.$1 == art;
-          _dropOld();
-          if (restyle) {
-            _oldBefore = _before;
-            _oldAfter = _after;
-          } else {
-            _before?.dispose();
-            _after?.dispose();
-          }
-          _before = _bake([
-            CssRadial(const Offset(.82, .14), [(c.blob1, 0), (null, .7)], rx: .34, ry: .22),
-            CssRadial(const Offset(.12, .50), [(c.blob2, 0), (null, .7)], rx: .36, ry: .26),
-            CssRadial(const Offset(.85, .88), [(c.blob3, 0), (null, .7)], rx: .34, ry: .24),
-          ], art, 1);
-          _after = _bake([
-            CssRadial(const Offset(.14, .08), [(c.blob4, 0), (null, .7)], rx: .26, ry: .18),
-            CssRadial(const Offset(.60, .60), [(c.blob1, 0), (null, .72)], rx: .22, ry: .16),
-          ], art, .8);
-          _baked = (art, c);
-          if (restyle) _fade.forward(from: 0);
-        }
-        Widget layer(AnimationController ctl, ui.Image img, {bool reversed = false}) => Positioned(
-              left: -w * .25,
-              top: -h * .25,
-              width: art.width,
-              height: art.height,
-              child: AnimatedBuilder(
-                animation: ctl,
-                child: RawImage(image: img, width: art.width, height: art.height, fit: BoxFit.fill, filterQuality: FilterQuality.low),
-                builder: (context, child) => Transform(alignment: Alignment.center, transform: _drift(ctl, art, reversed), child: child),
-              ),
-            );
-
-        return ClipRect(
-          child: Stack(children: [
-            Positioned.fill(child: FadeTransition(opacity: _fade, child: Stack(children: [layer(_a, _before!), layer(_b, _after!, reversed: true)]))),
-            if (_oldBefore != null)
-              Positioned.fill(
-                child: FadeTransition(
-                  opacity: ReverseAnimation(_fade),
-                  child: Stack(children: [layer(_a, _oldBefore!), layer(_b, _oldAfter!, reversed: true)]),
-                ),
-              ),
-          ]),
-        );
-      }),
-    );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../app/app_state.dart';
 import '../tenant/auth.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
@@ -27,10 +28,7 @@ class OtpScreen extends StatelessWidget {
     /// Asks the society's server for an OTP; false (with a toast) when it could not.
     Future<bool> sendOtp(String v) async {
       final c = s.client;
-      if (c == null) {
-        s.go('register');
-        return false;
-      }
+      if (c == null) return false; // no society: the router has sent the resident to Register
       try {
         await s.busyWhile(() => s.auth.sendOtp(c, v));
         return true;
@@ -66,7 +64,7 @@ class OtpScreen extends StatelessWidget {
       });
       if (m != null) return;
       final id = f.id.text.trim(), code = f.code.text, c = s.client;
-      if (c == null) return s.go('register');
+      if (c == null) return;
       if (reset) {
         try {
           await s.busyWhile(() => s.auth.resetPassword(c, id, code, f.pw.text));
@@ -76,7 +74,7 @@ class OtpScreen extends StatelessWidget {
           return showErr(AuthError.network.message);
         }
         s.toast('Password updated — please sign in');
-        s.go('login');
+        if (context.mounted) goBack(context);
       } else {
         final e = await s.signIn((c) => s.auth.verifyOtp(c, id, code));
         e == null ? s.toast('You’re signed in') : showErr(e.message);
@@ -89,8 +87,8 @@ class OtpScreen extends StatelessWidget {
 
     return ListenableBuilder(
       listenable: f,
-      builder: (context, _) => AuthPage(id: reset ? 'reset' : 'otplogin', children: [
-        BackBtn(onTap: () => s.go('login')),
+      builder: (context, _) => AuthPage(children: [
+        BackBtn(onTap: () => goBack(context)),
         const Brand(),
         reset
             ? const AuthHead('Reset your password', 'Enter your username or email. We’ll send an OTP to confirm it’s you.')
