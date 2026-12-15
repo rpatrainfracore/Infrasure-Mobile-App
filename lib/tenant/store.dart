@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -43,10 +41,6 @@ class ClientStore {
   static const _clientKey = 'client';
   static String _sessionKey(ClientConfig c) => 'session.${c.clientId}';
   static String _settingsKey(ClientConfig c) => 'settings.${c.clientId}';
-  static String _bioKey(ClientConfig c) => 'bio.${c.clientId}';
-  static String _userKey(ClientConfig c) => 'user.${c.clientId}';
-  static String _hideKey(ClientConfig c) => 'hide.${c.clientId}';
-  static String _searchKey(ClientConfig c) => 'search.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
@@ -66,48 +60,12 @@ class ClientStore {
 
   Future<void> saveClient(ClientConfig c) => _s.write(_clientKey, c.encode());
   Future<void> saveSession(ClientConfig c, Session s) => _s.write(_sessionKey(c), s.encode());
-
-  /// [c]'s saved session, valid or not.
-  Future<Session?> session(ClientConfig c) async => Session.tryParse(await _s.read(_sessionKey(c)));
   Future<void> saveSettings(ClientConfig c, ClientSettings s) => _s.write(_settingsKey(c), s.encode());
 
-  /// Biometric unlock for [c]: 'on', 'off' (turned off or declined), or null (never asked).
-  Future<String?> bio(ClientConfig c) => _s.read(_bioKey(c));
-  Future<void> saveBio(ClientConfig c, bool on) => _s.write(_bioKey(c), on ? 'on' : 'off');
-
-  /// "Hide app in Recents" for [c]: on only when saved 'on' (off by default).
-  Future<bool> hideRecents(ClientConfig c) async => await _s.read(_hideKey(c)) == 'on';
-  Future<void> saveHideRecents(ClientConfig c, bool on) => _s.write(_hideKey(c), on ? 'on' : 'off');
-
-  /// The username last signed in with, to fill in when the password is needed again.
-  Future<String?> user(ClientConfig c) => _s.read(_userKey(c));
-  Future<void> saveUser(ClientConfig c, String name) => _s.write(_userKey(c), name);
-
-  /// The Home search's recent queries, newest first.
-  Future<List<String>> recentSearches(ClientConfig c) async {
-    try {
-      return (jsonDecode(await _s.read(_searchKey(c)) ?? '[]') as List).whereType<String>().toList();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  Future<void> saveRecentSearches(ClientConfig c, List<String> q) => _s.write(_searchKey(c), jsonEncode(q));
-
-  /// Ends the session (tokens) but keeps the society. The searches go too: the next sign-in may be someone else.
-  Future<void> dropSession(ClientConfig c) async {
-    await _s.delete(_searchKey(c));
-    await _s.delete(_sessionKey(c));
-  }
-
-  /// Forgets [c]'s tokens, biometric setting, username and the society itself.
+  /// Forgets [c]'s tokens and the society itself.
   Future<void> forget(ClientConfig c) async {
     await _s.delete(_sessionKey(c));
     await _s.delete(_settingsKey(c));
-    await _s.delete(_bioKey(c));
-    await _s.delete(_userKey(c));
-    await _s.delete(_hideKey(c));
-    await _s.delete(_searchKey(c));
     await _s.delete(_clientKey);
   }
 }
