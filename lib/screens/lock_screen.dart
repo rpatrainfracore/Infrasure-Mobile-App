@@ -5,6 +5,7 @@ import '../app/app_state.dart';
 import '../core/styles.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
@@ -24,10 +25,7 @@ class LockScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context), c = context.tokens;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-      ),
+      value: systemBars(lightIcons: c.dark || s.splash),
       // Opaque: nothing of the app shows through.
       child: ColoredBox(
         color: c.base,

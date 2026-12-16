@@ -130,7 +130,7 @@ class _TabShellState extends State<TabShell> {
             Positioned(
               left: 14,
               right: 14,
-              bottom: 14,
+              bottom: 14 + mq.padding.bottom,
               child: _AwayWhileTyping(
                 typing: typing,
                 child: ListenableBuilder(

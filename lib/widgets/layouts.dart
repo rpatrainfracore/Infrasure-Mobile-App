@@ -18,7 +18,7 @@ class AuthPage extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: box.maxHeight),
             child: Padding(
-              padding: authPad,
+              padding: authPad + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
               child: Center(
                 child: SizedBox(
                   width: double.infinity,
@@ -42,7 +42,7 @@ class MainPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
         controller: AppScope.of(context).scrolls[id],
-        padding: pagePad,
+        padding: pagePad + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 }

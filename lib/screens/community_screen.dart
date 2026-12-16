@@ -77,7 +77,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
-                  padding: pagePad,
+                  padding: pagePad + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                   sliver: SliverList.builder(
                     itemCount: 1 + n + (footer ? 1 : 0),
                     itemBuilder: (context, i) {

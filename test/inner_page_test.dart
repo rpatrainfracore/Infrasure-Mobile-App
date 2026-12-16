@@ -7,7 +7,9 @@ import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/widgets/box.dart';
 import 'package:community_app/widgets/controls.dart';
+import 'package:community_app/widgets/mesh_background.dart';
 import 'package:community_app/widgets/pressable.dart';
+import 'package:community_app/widgets/tab_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,6 +84,24 @@ void main() {
     await settle(tester);
     expect(tester.widget<PrimaryBtn>(find.byType(PrimaryBtn)).disabled, isTrue);
     expect(find.text('All paid'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('edge to edge: the background reaches the bottom; what floats or scrolls there keeps above the navigation bar and the keyboard', (tester) async {
+    await _open(tester, Paths.home);
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90, bottom: 72); // a 24dp gesture bar
+    await settle(tester);
+    expect(tester.getRect(find.byType(MeshBackground)), const Rect.fromLTWH(0, 0, 360, 800));
+    expect(tester.getRect(find.byType(GlassTabBar)).bottom, 800 - 24 - 14);
+    await goTo(tester, Paths.maintenance);
+    expect(tester.getRect(find.byType(MeshBackground)).bottom, 800);
+    expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 24 - 12);
+    // The keyboard (300dp): the content ends at its top, with no gap for the bar it covers.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    tester.view.padding = const FakeViewPadding(top: 90);
+    await settle(tester);
+    expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 300 - 12);
     expect(tester.takeException(), isNull);
     await _close(tester);
   });

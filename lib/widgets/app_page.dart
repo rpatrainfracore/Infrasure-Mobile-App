@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
@@ -13,9 +12,24 @@ import 'bits.dart';
 import 'box.dart';
 import 'mesh_background.dart';
 
-/// A full screen of the app: the drifting background, the safe area, the status bar's colours and the keyboard.
-/// Every route sits on one (the tab shell, the sign-in screens, pushed screens); the content ends above the keyboard
-/// instead of being pushed up by it.
+/// The system bars: both see-through, with no scrim of Android's own, and icons that read on the page.
+SystemUiOverlayStyle systemBars({required bool lightIcons}) {
+  final icons = lightIcons ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: lightIcons ? Brightness.dark : Brightness.light, // iOS names the bar, not the icons
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
+/// A full screen of the app: the drifting background edge to edge, the system bars' look, and the keyboard. Every
+/// route sits on one (the tab shell, the sign-in screens, pushed screens). The child keeps below the status bar and
+/// above the keyboard; it reaches the bottom edge, so whatever scrolls or floats there adds the bottom padding itself
+/// (`MediaQuery.paddingOf`, which is 0 while the keyboard is up).
 class AppPage extends StatefulWidget {
   const AppPage({super.key, required this.child, this.pause, this.frost, this.underStatusBar = false});
   final Widget child;
@@ -42,24 +56,24 @@ class _AppPageState extends State<AppPage> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.tokens;
-    final mq = MediaQuery.of(context);
-    final kb = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (c.dark || s.splash ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-      ),
+      value: systemBars(lightIcons: c.dark || s.splash),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: c.base,
-        body: SafeArea(
-          top: !widget.underStatusBar,
-          maintainBottomViewPadding: true,
-          child: Stack(children: [
-            Positioned.fill(child: MeshBackground(pause: widget.pause ?? _never, frost: widget.frost ?? _noFrost)),
-            Positioned.fill(bottom: kb, child: BackdropGroup(backdropKey: _key, child: widget.child)),
-          ]),
-        ),
+        body: Stack(children: [
+          Positioned.fill(child: MeshBackground(pause: widget.pause ?? _never, frost: widget.frost ?? _noFrost)),
+          Positioned.fill(
+            child: SafeArea(
+              top: !widget.underStatusBar,
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+                child: BackdropGroup(backdropKey: _key, child: widget.child),
+              ),
+            ),
+          ),
+        ]),
       ),
     );
   }
@@ -116,7 +130,7 @@ class _InnerPageState extends State<InnerPage> {
         underStatusBar: true,
         child: Builder(builder: (context) {
           final c = context.tokens;
-          final top = MediaQuery.paddingOf(context).top;
+          final EdgeInsets(:top, :bottom) = MediaQuery.paddingOf(context);
           final sub = widget.sub, footer = widget.footer;
           return Stack(children: [
             Positioned.fill(
@@ -127,7 +141,7 @@ class _InnerPageState extends State<InnerPage> {
                 },
                 child: SingleChildScrollView(
                   controller: _scroll,
-                  padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, footer == null ? 32 : _foot + 16),
+                  padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, bottom + (footer == null ? 32 : _foot + 16)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (sub != null)
                       ListenableBuilder(
@@ -182,10 +196,10 @@ class _InnerPageState extends State<InnerPage> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: _foot,
+                height: _foot + bottom, // the blur runs on behind the navigation bar
                 child: ValueListenableBuilder(
                   valueListenable: _under,
-                  child: Padding(padding: const EdgeInsets.fromLTRB(20, 10, 20, 12), child: footer),
+                  child: Padding(padding: EdgeInsets.fromLTRB(20, 10, 20, 12 + bottom), child: footer),
                   builder: (context, under, child) => _Strip(t: under ? 1 : 0, edge: AxisDirection.up, child: child!),
                 ),
               ),
