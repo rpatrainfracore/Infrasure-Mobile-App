@@ -18,6 +18,7 @@ Future<void> main() async {
   // The native splash stays up until SplashOverlay's image is ready to paint.
   FlutterNativeSplash.preserve(widgetsBinding: binding);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]); // turning the phone keeps the app upright
   // The saved society, its session and its brand's cached colours, so the first frame is already right:
   // Home when signed in, Login with only a society, else Register.
   final brand = await BrandController.load();
