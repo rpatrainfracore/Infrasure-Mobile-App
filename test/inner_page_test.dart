@@ -123,21 +123,24 @@ void main() {
       await tester.drag(page, const Offset(0, -200));
       await settle(tester);
       expect(blur(), isNotEmpty, reason: path);
-      // While the page scrolls or the tabs slide the blur is off (the tint stays); it is back once all is still.
+      // While the page scrolls or the tabs slide the blur is off (the tint stays, and the cards show the frost); it is
+      // back once all is still.
       bool live() => blur().every((e) => (e.widget as BackdropFilter).enabled);
+      bool glassLive() => find.descendant(of: find.byType(PageView), matching: find.byType(BackdropFilter)).evaluate().any((e) => (e.widget as BackdropFilter).enabled);
       expect(live(), isTrue, reason: path);
       for (final way in const [Offset(40, 0), Offset(0, 40)]) {
         final finger = await tester.startGesture(const Offset(180, 400));
         await finger.moveBy(way);
         await finger.moveBy(way);
         await tester.pump();
-        expect(blur().any((e) => (e.widget as BackdropFilter).enabled), isFalse, reason: '$path $way');
+        expect(glassLive(), isFalse, reason: '$path $way');
         await finger.moveBy(-way * 2);
         await finger.up();
         await settle(tester);
         if (blur().isEmpty) await tester.drag(page, const Offset(0, -200));
         await settle(tester);
         expect(live(), isTrue, reason: '$path $way');
+        expect(glassLive(), isTrue, reason: '$path $way');
       }
       await tester.drag(page, const Offset(0, 600));
       await settle(tester);

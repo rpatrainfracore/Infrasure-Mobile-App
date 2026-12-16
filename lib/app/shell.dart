@@ -35,9 +35,13 @@ class _TabShellState extends State<TabShell> {
   late final pages = PageController(initialPage: widget.shell.currentIndex);
   late final index = ValueNotifier(widget.shell.currentIndex);
 
-  /// True while the pager is between tabs (swiped or sliding). Neither of these rebuilds anything: only the glass,
-  /// the background and the tab bar listen, so a swipe costs the screens nothing.
+  /// True while the pager is between tabs or a tab's page scrolls. Neither of these rebuilds anything: only the glass,
+  /// the background and the tab bar listen, so a swipe or a scroll costs the screens nothing.
   final moving = ValueNotifier(false);
+  bool _paging = false, _scrolling = false;
+
+  /// What moves the glass over the still background: the pager, and each tab's own scroll.
+  late final _ticks = Listenable.merge([pages, ...AppScope.of(context).scrolls.values]);
 
   /// During a finger swipe, the tab the page is mostly over (the tab bar shows it right away); else null.
   final swipeTab = ValueNotifier<String?>(null);
@@ -81,19 +85,39 @@ class _TabShellState extends State<TabShell> {
     widget.shell.goBranch(i, initialLocation: i == widget.shell.currentIndex);
   }
 
+  void _hold() => moving.value = _paging || _scrolling;
+
+  void _pageScrolled(ScrollNotification n) {
+    if (n is ScrollStartNotification) {
+      _scrolling = true;
+      _hold();
+    } else if (n is ScrollEndNotification) {
+      _scrolling = false;
+      // After the frame: an end can come during layout, and a touch on a flinging list ends it only to drag it again.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) _hold();
+        })
+        ..scheduleFrame();
+    }
+  }
+
   bool _scrolled(ScrollNotification n) {
-    if (n.depth != 0) return false; // a page's own vertical scroll, not the pager
+    if (n.depth == 1 && n.metrics.axis == Axis.vertical) _pageScrolled(n);
+    if (n.depth != 0) return false; // from here on, the pager
     final p = pages.page;
     final cur = widget.shell.currentIndex;
     if (n is ScrollStartNotification) {
-      moving.value = true;
+      _paging = true;
+      _hold();
       if (n.dragDetails != null && p != null) swipeTab.value = tabItems[cur].$1;
     } else if (n is ScrollUpdateNotification) {
       if (swipeTab.value != null && p != null) swipeTab.value = tabItems[p.round().clamp(0, tabItems.length - 1)].$1; // iOS overscroll goes past the ends
     } else if (n is ScrollEndNotification) {
       if (p != null && p.round() != cur) widget.shell.goBranch(p.round());
       swipeTab.value = null;
-      moving.value = false;
+      _paging = false;
+      _hold();
     }
     return false;
   }
@@ -117,7 +141,7 @@ class _TabShellState extends State<TabShell> {
                 onNotification: _scrolled,
                 child: ValueListenableBuilder(
                   valueListenable: frost,
-                  builder: (context, frost, pager) => FrostScope(frost: frost, ticks: pages, child: pager!),
+                  builder: (context, frost, pager) => FrostScope(frost: frost, ticks: _ticks, child: pager!),
                   child: PageView(
                     controller: pages,
                     // The keyboard is up: a sideways drag must not change the tab while typing.

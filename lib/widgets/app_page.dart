@@ -37,7 +37,7 @@ class AppPage extends StatefulWidget {
   /// The child reaches the top edge and keeps clear of the status bar itself (a header the page scrolls under).
   final bool underStatusBar;
 
-  /// Only the tab shell has tabs that slide: its background holds still then and hands the glass a still copy.
+  /// Only the tab shell: while its tabs slide or scroll the background holds still and hands the glass a still copy.
   final ValueListenable<bool>? pause;
   final ValueNotifier<Frost?>? frost;
 
@@ -264,7 +264,8 @@ class _Strip extends StatelessWidget {
 }
 
 /// A tab's page runs up under the status bar: once it is scrolled, what passes there fades out, and blurs once the
-/// page is still. A live blur costs about 3 ms a frame on the test phone, which a scroll or a swipe cannot spare.
+/// page is still. A live blur costs about 3 ms a frame on the test phone, which a scroll or a swipe cannot spare: the
+/// shell hands out a frost while either goes on.
 class StatusFade extends StatefulWidget {
   const StatusFade({super.key, required this.child});
   final Widget child; // one vertical scroll view
@@ -276,12 +277,10 @@ class StatusFade extends StatefulWidget {
 class _StatusFadeState extends State<StatusFade> {
   static const _tail = 24.0; // the soft end, below the status bar
   final _t = ValueNotifier(0.0);
-  final _scrolling = ValueNotifier(false);
 
   @override
   void dispose() {
     _t.dispose();
-    _scrolling.dispose();
     super.dispose();
   }
 
@@ -290,25 +289,17 @@ class _StatusFadeState extends State<StatusFade> {
     return false;
   }
 
-  bool _onScroll(ScrollNotification n) {
-    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
-      if (n is ScrollStartNotification) _scrolling.value = true;
-      if (n is ScrollEndNotification) _scrolling.value = false;
-    }
-    return _measure(n.metrics, n.depth);
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
     final top = MediaQuery.paddingOf(context).top;
-    final sliding = FrostScope.maybeOf(context)?.frost != null;
+    final moving = FrostScope.maybeOf(context)?.frost != null;
     Color tint(double a) => c.base.withValues(alpha: a);
     return Stack(children: [
       Positioned.fill(
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: (n) => _measure(n.metrics, n.depth),
-          child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: widget.child),
+          child: NotificationListener<ScrollNotification>(onNotification: (n) => _measure(n.metrics, n.depth), child: widget.child),
         ),
       ),
       Positioned(
@@ -317,42 +308,39 @@ class _StatusFadeState extends State<StatusFade> {
         right: 0,
         height: top + _tail,
         child: IgnorePointer(
-          child: ListenableBuilder(
-            listenable: Listenable.merge([_t, _scrolling]),
-            builder: (context, _) {
-              final t = _t.value;
-              return t == 0
-                  ? const SizedBox()
-                  : Stack(children: [
-                      // Two light blurs, the stronger one higher up: the blur grows towards the top with no line where it starts.
-                      for (final (height, sigma) in [(top + 8, 3.0), (top * .6, 7.0)])
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: height,
-                          child: ClipRect(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.mirror),
-                              enabled: !sliding && !_scrolling.value,
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        ),
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [tint(.94 * t), tint(.8 * t), tint(.4 * t), tint(0)],
-                              stops: const [0, .5, .75, 1],
-                            ),
+          child: ValueListenableBuilder(
+            valueListenable: _t,
+            builder: (context, t, _) => t == 0
+                ? const SizedBox()
+                : Stack(children: [
+                    // Two light blurs, the stronger one higher up: the blur grows towards the top with no line where it starts.
+                    for (final (height, sigma) in [(top + 8, 3.0), (top * .6, 7.0)])
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: height,
+                        child: ClipRect(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.mirror),
+                            enabled: !moving,
+                            child: const SizedBox.expand(),
                           ),
                         ),
                       ),
-                    ]);
-            },
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [tint(.94 * t), tint(.8 * t), tint(.4 * t), tint(0)],
+                            stops: const [0, .5, .75, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
           ),
         ),
       ),

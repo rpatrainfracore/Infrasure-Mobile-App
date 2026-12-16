@@ -356,11 +356,18 @@ class FeedImage extends StatelessWidget {
     if (url == 'mock://broken') return ImageUnavailable(onDark: onDark);
     if (url.startsWith('mock://tile/')) return _MockTile(int.tryParse(url.substring(12)) ?? 0);
     // TODO(backend): the society ERP may need the resident's token on image requests; add the header here if so.
-    return Image.network(
-      url,
-      fit: fit,
-      errorBuilder: (_, _, _) => ImageUnavailable(onDark: onDark),
-      loadingBuilder: (context, child, p) => p == null ? child : _ImageLoading(onDark: onDark),
+    return LayoutBuilder(
+      builder: (context, box) => Image.network(
+        url,
+        fit: fit,
+        // A feed tile decodes at the size shown (wide enough to cover it with a 16:9 picture), not at the camera's;
+        // the full-screen viewer (contain) keeps every pixel for zooming.
+        cacheWidth: fit == BoxFit.cover && box.hasBoundedWidth && box.hasBoundedHeight
+            ? (math.max(box.maxWidth, box.maxHeight * 16 / 9) * MediaQuery.devicePixelRatioOf(context)).round()
+            : null,
+        errorBuilder: (_, _, _) => ImageUnavailable(onDark: onDark),
+        loadingBuilder: (context, child, p) => p == null ? child : _ImageLoading(onDark: onDark),
+      ),
     );
   }
 }

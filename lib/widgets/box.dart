@@ -42,7 +42,7 @@ class CssBox extends StatelessWidget {
   final double blur, sat;
   final bool grouped; // share the backdrop with sibling glass in a BackdropGroup
   final bool clip; // overflow:hidden
-  final bool cache; // keep blurred inset shadows as images; false when the size animates (the tab drop)
+  final bool cache; // keep blurred shadows as images; false when the size animates (the tab drop)
   final EdgeInsetsGeometry? padding;
   final double? width, height;
   final Widget? child;
@@ -57,7 +57,7 @@ class CssBox extends StatelessWidget {
       child: pad == null ? child : Padding(padding: pad, child: child),
     );
     if (blur > 0) {
-      // In sliding tabs the live blur pauses; glass made like the frost shows the frost instead.
+      // While the tabs slide or scroll the live blur pauses; glass made like the frost shows the frost instead.
       final scope = FrostScope.maybeOf(context);
       final frost = scope?.frost;
       if (scope != null) {
@@ -71,7 +71,7 @@ class CssBox extends StatelessWidget {
           : BackdropFilter(filter: f, enabled: frost == null, child: w);
     }
     if (blur > 0 || clip) w = ClipRRect(clipper: _Clip(radius), child: w);
-    if (shadows.isNotEmpty) w = CustomPaint(painter: _ShadowPainter(radius, shadows), child: w);
+    if (shadows.isNotEmpty) w = CustomPaint(painter: _ShadowPainter(radius, shadows, cache), child: w);
     if (width != null || height != null) w = SizedBox(width: width, height: height, child: w);
     return w;
   }
@@ -176,28 +176,56 @@ class _BoxPainter extends CustomPainter {
 /// Outer shadows are clipped to outside the border box, like CSS, so they
 /// never show through translucent glass.
 class _ShadowPainter extends CustomPainter {
-  const _ShadowPainter(this.radius, this.shadows);
+  const _ShadowPainter(this.radius, this.shadows, this.cache);
   final double radius;
   final List<BoxShadow> shadows;
+  final bool cache;
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  /// Each soft shadow drawn once, at logical resolution (it is blurred, so scaling it up shows nothing): live, it is a
+  /// path clip and a blur on every frame of a scroll.
+  static final _images = <(Size, double, BoxShadow), ui.Image>{};
+
+  void _draw(Canvas canvas, Size size, BoxShadow s) {
     final rect = Offset.zero & size;
-    final box = _rr(rect, radius);
     final r = math.min(radius, rect.shortestSide / 2);
+    final shape = _rr(rect.inflate(s.spreadRadius).shift(s.offset), r > 0 ? r + s.spreadRadius : 0);
+    if (shape == RRect.zero) return;
+    final p = Paint()..color = s.color;
+    if (s.blurRadius > 0) p.maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius / 2);
     canvas.save();
     canvas.clipPath(Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(rect.inflate(200))
-      ..addRRect(box));
-    for (final s in shadows.reversed) {
-      final shape = _rr(rect.inflate(s.spreadRadius).shift(s.offset), r > 0 ? r + s.spreadRadius : 0);
-      if (shape == RRect.zero) continue;
-      final p = Paint()..color = s.color;
-      if (s.blurRadius > 0) p.maskFilter = MaskFilter.blur(BlurStyle.normal, s.blurRadius / 2);
-      canvas.drawRRect(shape, p);
-    }
+      ..addRRect(_rr(rect, radius)));
+    canvas.drawRRect(shape, p);
     canvas.restore();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final s in shadows.reversed) {
+      if (!cache || s.blurRadius == 0 || size.isEmpty) {
+        _draw(canvas, size, s);
+        continue;
+      }
+      final m = (s.blurRadius + s.offset.distance + math.max(0.0, s.spreadRadius) + 2).ceilToDouble(); // its reach
+      final key = (size, radius, s);
+      var img = _images[key];
+      if (img == null) {
+        if (_images.length >= 64) {
+          for (final i in _images.values) {
+            i.dispose();
+          }
+          _images.clear();
+        }
+        final rec = ui.PictureRecorder();
+        _draw(Canvas(rec)..translate(m, m), size, s);
+        final pic = rec.endRecording();
+        _images[key] = img = pic.toImageSync((size.width + 2 * m).ceil(), (size.height + 2 * m).ceil());
+        pic.dispose();
+      }
+      canvas.drawImage(img, Offset(-m, -m), Paint()..filterQuality = FilterQuality.low);
+    }
   }
 
   @override
