@@ -94,6 +94,12 @@ void main() {
     await settle(tester);
     expect(tester.getRect(find.byType(MeshBackground)), const Rect.fromLTWH(0, 0, 360, 800));
     expect(tester.getRect(find.byType(GlassTabBar)).bottom, 800 - 24 - 14);
+    expect(find.byKey(const Key('nav-fade')), findsNothing);
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90, bottom: 144); // three buttons, 48dp
+    await settle(tester);
+    expect(tester.getRect(find.byKey(const Key('nav-fade'))), const Rect.fromLTWH(0, 800 - 60, 360, 60));
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90, bottom: 72);
+    await settle(tester);
     await goTo(tester, Paths.maintenance);
     expect(tester.getRect(find.byType(MeshBackground)).bottom, 800);
     expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 24 - 12);
@@ -102,6 +108,25 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 90);
     await settle(tester);
     expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 300 - 12);
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('tab screens run under the status bar; a blur shows there only once scrolled', (tester) async {
+    await _open(tester, Paths.home);
+    Iterable<Element> blur() => find.byType(BackdropFilter).evaluate().where((e) => e.size!.width == 360 && e.size!.height == 38);
+    for (final path in [Paths.home, Paths.community, Paths.profile, Paths.settings]) {
+      await goTo(tester, path);
+      final page = find.byType(Scrollable).hitTestable(at: Alignment.center).first;
+      expect(tester.getRect(page).top, 0, reason: path);
+      expect(blur(), isEmpty, reason: path);
+      await tester.drag(page, const Offset(0, -200));
+      await settle(tester);
+      expect(blur(), isNotEmpty, reason: path);
+      await tester.drag(page, const Offset(0, 600));
+      await settle(tester);
+      expect(blur(), isEmpty, reason: path);
+    }
     expect(tester.takeException(), isNull);
     await _close(tester);
   });

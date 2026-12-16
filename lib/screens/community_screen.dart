@@ -67,6 +67,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           onRefresh: retry,
           color: c.primaryInk,
           backgroundColor: c.base,
+          edgeOffset: MediaQuery.paddingOf(context).top, // the list starts under the status bar
           child: NotificationListener<ScrollNotification>(
             onNotification: (note) {
               if (!searching && note.metrics.axis == Axis.vertical && note.metrics.extentAfter < 700) feed.loadMore();
@@ -77,7 +78,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
-                  padding: pagePad + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+                  padding: pagePad + MediaQuery.paddingOf(context),
                   sliver: SliverList.builder(
                     itemCount: 1 + n + (footer ? 1 : 0),
                     itemBuilder: (context, i) {

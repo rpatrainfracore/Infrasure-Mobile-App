@@ -108,6 +108,7 @@ class _TabShellState extends State<TabShell> {
       child: TabIndex(
         index: index,
         child: AppPage(
+          underStatusBar: true,
           pause: moving,
           frost: frost,
           child: Stack(children: [
@@ -209,6 +210,6 @@ class _GroupState extends State<_Group> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return BackdropGroup(backdropKey: _key, child: widget.child);
+    return BackdropGroup(backdropKey: _key, child: StatusFade(child: widget.child));
   }
 }

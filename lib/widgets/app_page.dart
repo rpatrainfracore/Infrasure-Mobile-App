@@ -27,9 +27,9 @@ SystemUiOverlayStyle systemBars({required bool lightIcons}) {
 }
 
 /// A full screen of the app: the drifting background edge to edge, the system bars' look, and the keyboard. Every
-/// route sits on one (the tab shell, the sign-in screens, pushed screens). The child keeps below the status bar and
-/// above the keyboard; it reaches the bottom edge, so whatever scrolls or floats there adds the bottom padding itself
-/// (`MediaQuery.paddingOf`, which is 0 while the keyboard is up).
+/// route sits on one (the tab shell, the sign-in screens, pushed screens). The child keeps below the status bar (unless
+/// [underStatusBar]) and above the keyboard; it reaches the bottom edge, so whatever scrolls or floats there adds the
+/// bottom padding itself (`MediaQuery.paddingOf`, which is 0 while the keyboard is up).
 class AppPage extends StatefulWidget {
   const AppPage({super.key, required this.child, this.pause, this.frost, this.underStatusBar = false});
   final Widget child;
@@ -56,6 +56,7 @@ class _AppPageState extends State<AppPage> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.tokens;
+    final bar = MediaQuery.paddingOf(context).bottom;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: systemBars(lightIcons: c.dark || s.splash),
       child: Scaffold(
@@ -73,6 +74,28 @@ class _AppPageState extends State<AppPage> {
               ),
             ),
           ),
+          // Android's three buttons (48 high; a gesture bar is about 24) are drawn over the page itself: what scrolls
+          // under them fades out, so they stay readable.
+          if (bar > 40)
+            Positioned(
+              key: const Key('nav-fade'),
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: bar + 12,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [c.base.withValues(alpha: .94), c.base.withValues(alpha: .84), c.base.withValues(alpha: 0)],
+                      stops: const [0, .65, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ]),
       ),
     );
@@ -236,6 +259,82 @@ class _Strip extends StatelessWidget {
           ),
         ),
       child,
+    ]);
+  }
+}
+
+/// A tab's page runs up under the status bar: once it is scrolled, what passes there blurs and fades out.
+class StatusFade extends StatefulWidget {
+  const StatusFade({super.key, required this.child});
+  final Widget child; // one vertical scroll view
+
+  @override
+  State<StatusFade> createState() => _StatusFadeState();
+}
+
+class _StatusFadeState extends State<StatusFade> {
+  static const _tail = 24.0; // the soft end, below the status bar
+  final _t = ValueNotifier(0.0);
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  bool _measure(ScrollMetrics m, int depth) {
+    if (depth == 0 && m.axis == Axis.vertical) _t.value = (m.pixels / 16).clamp(0.0, 1.0);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    final top = MediaQuery.paddingOf(context).top;
+    Color tint(double a) => c.base.withValues(alpha: a);
+    return Stack(children: [
+      Positioned.fill(
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (n) => _measure(n.metrics, n.depth),
+          child: NotificationListener<ScrollNotification>(onNotification: (n) => _measure(n.metrics, n.depth), child: widget.child),
+        ),
+      ),
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        height: top + _tail,
+        child: IgnorePointer(
+          child: ValueListenableBuilder(
+            valueListenable: _t,
+            builder: (context, t, _) => t == 0
+                ? const SizedBox()
+                : Stack(children: [
+                    // Two light blurs, the stronger one higher up: the blur grows towards the top with no line where it starts.
+                    for (final (height, sigma) in [(top + 8, 3.0), (top * .6, 7.0)])
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: height,
+                        child: ClipRect(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.mirror), child: const SizedBox.expand())),
+                      ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [tint(.94 * t), tint(.8 * t), tint(.4 * t), tint(0)],
+                            stops: const [0, .5, .75, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
+          ),
+        ),
+      ),
     ]);
   }
 }

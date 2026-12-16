@@ -42,7 +42,7 @@ class MainPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
         controller: AppScope.of(context).scrolls[id],
-        padding: pagePad + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        padding: pagePad + MediaQuery.paddingOf(context), // the status bar above, the navigation bar below
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 }
