@@ -23,11 +23,29 @@ Color reactionInk(Reaction r, AppTokens c) => switch (r) {
       _ => c.dark ? const Color(0xFFFFC857) : const Color(0xFF8A5400),
     };
 
-/// An emoji at a fixed size: it is a picture, so the text size setting does not grow it out of its place.
-Widget _emoji(Reaction r, double size) => Text(r.emoji, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size, height: 1.15));
+/// An emoji in a [size] square: it is a picture, so the text size setting does not grow it out of its place.
+Widget _emoji(Reaction r, double size) => SizedBox.square(
+      dimension: size,
+      child: FittedBox(
+        child: Text(r.emoji, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: size, height: 1.15, letterSpacing: 0, leadingDistribution: TextLeadingDistribution.even)),
+      ),
+    );
+
+// The pill of reactions: its height, the room at its ends, each emoji's slot and size.
+const _barHeight = 56.0, _barPad = 10.0, _slot = 48.0, _face = 38.0;
+
+/// Where the pill goes for a [button] on a [screen]: 8 above it and starting where it starts, never closer than 12 to
+/// a side. With no room above (for the pill and the label over it), 8 below the button instead.
+Rect reactionBarRect(Rect button, Size screen, EdgeInsets safe) {
+  const gap = 8.0, edge = 12.0, label = 40.0;
+  final width = math.min(_slot * Reaction.values.length + 2 * _barPad, screen.width - 2 * edge);
+  final left = math.max(edge, math.min(button.left, screen.width - edge - width));
+  final above = button.top - gap - _barHeight;
+  return Rect.fromLTWH(left, above >= safe.top + label ? above : button.bottom + gap, width, _barHeight);
+}
 
 /// Tap: Like, or take back whatever was given. Hold: the six reactions pop up above; slide onto one and let go (or let
-/// go first and tap one). A tap elsewhere or Back closes them.
+/// go first and tap one). A tap elsewhere or Back closes them. The chosen one flies to the button.
 class ReactTarget extends StatefulWidget {
   const ReactTarget({super.key, required this.mine, required this.onPick, required this.child});
   final Reaction? mine;
@@ -42,11 +60,12 @@ class _ReactTargetState extends State<ReactTarget> {
   final _portal = OverlayPortalController();
   final _bar = GlobalKey();
   final _hover = ValueNotifier<Reaction?>(null);
-  static const _pad = 6.0, _height = 54.0;
+  final _flight = ValueNotifier<Reaction?>(null); // picked, on its way to the button
 
   @override
   void dispose() {
     _hover.dispose();
+    _flight.dispose();
     super.dispose();
   }
 
@@ -57,29 +76,33 @@ class _ReactTargetState extends State<ReactTarget> {
 
   void _open() {
     HapticFeedback.mediumImpact();
-    _hover.value = null;
+    _hover.value = _flight.value = null;
     _portal.show();
   }
 
   void _close() {
     if (!mounted || !_portal.isShowing) return;
     _portal.hide();
-    _hover.value = null;
+    _hover.value = _flight.value = null;
   }
 
   void _pick(Reaction r) {
-    _close();
-    HapticFeedback.selectionClick();
+    HapticFeedback.lightImpact();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _close();
+    } else {
+      _flight.value = r;
+    }
     if (r != widget.mine) widget.onPick(r);
   }
 
-  /// The reaction under the finger; a little above the bar still counts, the button below it does not.
+  /// The reaction under the finger: only while it is on the pill.
   void _drag(Offset global) {
     final box = _bar.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final p = box.globalToLocal(global);
-    final over = p.dy >= -56 && p.dy <= box.size.height + 4 && p.dx >= 0 && p.dx <= box.size.width;
-    final r = over ? Reaction.values[((p.dx - _pad) / ((box.size.width - 2 * _pad) / Reaction.values.length)).floor().clamp(0, Reaction.values.length - 1)] : null;
+    final slot = (box.size.width - 2 * _barPad) / Reaction.values.length;
+    final r = (Offset.zero & box.size).contains(p) ? Reaction.values[((p.dx - _barPad) / slot).floor().clamp(0, Reaction.values.length - 1)] : null;
     if (r != null && r != _hover.value) HapticFeedback.selectionClick();
     _hover.value = r;
   }
@@ -103,63 +126,94 @@ class _ReactTargetState extends State<ReactTarget> {
       );
 
   Widget _overlay(BuildContext context, OverlayChildLayoutInfo info) {
-    final c = context.tokens;
-    final at = MatrixUtils.transformPoint(info.childPaintTransform, Offset.zero);
-    final item = math.min(46.0, (info.overlaySize.width - 16 - 2 * _pad) / Reaction.values.length);
-    final width = item * Reaction.values.length + 2 * _pad;
-    final left = (at.dx - 8).clamp(8.0, math.max(8.0, info.overlaySize.width - width - 8)).toDouble();
-    final above = at.dy - _height - 8;
-    final top = above >= MediaQuery.paddingOf(context).top + 36 ? above : at.dy + info.childSize.height + 8;
-    final still = MediaQuery.disableAnimationsOf(context);
+    final button = MatrixUtils.transformRect(info.childPaintTransform, Offset.zero & info.childSize);
+    final pill = reactionBarRect(button, info.overlaySize, MediaQuery.paddingOf(context));
+    return ValueListenableBuilder(
+      valueListenable: _flight,
+      builder: (context, flying, _) => flying == null ? _choices(context, pill, below: pill.top > button.top) : _fly(flying, pill, button),
+    );
+  }
+
+  /// The chosen emoji, from its place in the pill down to the button.
+  Widget _fly(Reaction r, Rect pill, Rect button) {
+    final slot = (pill.width - 2 * _barPad) / Reaction.values.length;
+    final from = Offset(pill.left + _barPad + slot * (r.index + .5), pill.center.dy);
+    final to = Offset(button.left + math.min(button.width / 2, 23), button.center.dy);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeInCubic,
+          onEnd: _close,
+          builder: (context, t, _) {
+            final at = Offset.lerp(from, to, t)!;
+            final size = _face + (19 - _face) * t;
+            return Stack(children: [
+              Positioned(left: at.dx - size / 2, top: at.dy - size / 2, child: Material(type: MaterialType.transparency, child: _emoji(r, size))),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _choices(BuildContext context, Rect pill, {required bool below}) {
+    final dark = context.tokens.dark;
+    final slot = (pill.width - 2 * _barPad) / Reaction.values.length;
+    const open = 420.0, step = 30.0, bounce = 270.0; // ms: the whole entrance, between emojis, each emoji's
     return BackButtonListener(
       onBackButtonPressed: () async {
         _close();
         return true;
       },
-      child: Stack(children: [
-        Positioned.fill(child: Listener(behavior: HitTestBehavior.opaque, onPointerDown: (_) => _close())),
-        Positioned(
-          left: left,
-          top: top,
-          width: width,
-          height: _height,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: still ? 1 : 0, end: 1),
-            duration: const Duration(milliseconds: 420),
-            builder: (context, t, _) => Material(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: MediaQuery.disableAnimationsOf(context) ? 1 : 0, end: 1),
+        duration: const Duration(milliseconds: 420),
+        builder: (context, t, _) => Stack(children: [
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) => _close(),
+              child: ColoredBox(color: Color.fromRGBO(0, 0, 0, .15 * math.min(1, t * 3))),
+            ),
+          ),
+          Positioned.fromRect(
+            rect: pill,
+            child: Material(
               key: _bar,
               type: MaterialType.transparency,
               child: Stack(clipBehavior: Clip.none, children: [
                 Positioned.fill(
-                  child: Opacity(
-                    opacity: (t * 3).clamp(0, 1),
-                    child: Transform.scale(
-                      scale: .6 + .4 * Curves.easeOutBack.transform(math.min(1, t * 1.6)),
-                      alignment: Alignment.bottomLeft,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.dark ? const Color(0xF22A2A32) : const Color(0xFAFFFFFF),
-                          borderRadius: BorderRadius.circular(_height / 2),
-                          border: Border.all(color: c.glassBorder),
-                          boxShadow: [sh(0, 10, 24, -8, c.glassShadow)],
-                        ),
+                  child: Transform.scale(
+                    scale: .6 + .4 * Curves.easeOutBack.transform(math.min(1, t * 2)),
+                    alignment: below ? Alignment.topLeft : Alignment.bottomLeft,
+                    child: DecoratedBox(
+                      key: const Key('reaction-pill'),
+                      // Solid: the post behind must not show through.
+                      decoration: BoxDecoration(
+                        color: dark ? const Color(0xFF2A2A2E) : const Color(0xFFFFFFFF),
+                        borderRadius: BorderRadius.circular(_barHeight / 2),
+                        boxShadow: [BoxShadow(color: Color.fromRGBO(0, 0, 0, dark ? .5 : .2), blurRadius: 20, offset: const Offset(0, 6))],
                       ),
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _pad),
+                Positioned.fill(
+                  left: _barPad,
+                  right: _barPad,
                   child: ValueListenableBuilder(
                     valueListenable: _hover,
-                    builder: (context, hover, _) => Row(children: [
+                    builder: (context, hover, _) => Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       for (final (i, r) in Reaction.values.indexed)
                         _BarItem(
                           r,
-                          width: item,
+                          width: slot,
+                          scale: hover == null ? 1 : (hover == r ? 1.4 : .85),
                           hover: hover == r,
                           selected: widget.mine == r,
                           // Each bounces in a beat after the one before it.
-                          enter: Curves.elasticOut.transform(((t - i * .06) / .6).clamp(0, 1)),
+                          enter: Curves.easeOutBack.transform(((t * open - i * step) / bounce).clamp(0, 1)),
                           onTap: () => _pick(r),
                         ),
                     ]),
@@ -168,22 +222,22 @@ class _ReactTargetState extends State<ReactTarget> {
               ]),
             ),
           ),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
 }
 
 class _BarItem extends StatelessWidget {
-  const _BarItem(this.r, {required this.width, required this.hover, required this.selected, required this.enter, required this.onTap});
+  const _BarItem(this.r, {required this.width, required this.scale, required this.enter, required this.hover, required this.selected, required this.onTap});
   final Reaction r;
-  final double width, enter;
+  final double width, scale, enter;
   final bool hover, selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.tokens;
+    final size = math.min(_face, width - 6);
     return Semantics(
       button: true,
       selected: selected,
@@ -196,12 +250,12 @@ class _BarItem extends StatelessWidget {
         child: SizedBox(
           width: width,
           child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-            if (selected) DecoratedBox(decoration: BoxDecoration(color: c.controlTint, shape: BoxShape.circle), child: SizedBox(width: width - 4, height: width - 4)),
+            if (selected) DecoratedBox(decoration: BoxDecoration(color: context.tokens.controlTint, shape: BoxShape.circle), child: SizedBox.square(dimension: width - 2)),
             if (hover)
               Positioned(
-                top: -42,
-                left: -20,
-                right: -20,
+                bottom: _barHeight + 14, // clear of the emoji under it, which rises above the pill
+                left: -24,
+                right: -24,
                 child: Center(
                   child: DecoratedBox(
                     decoration: BoxDecoration(color: const Color(0xE6000000), borderRadius: BorderRadius.circular(12)),
@@ -213,13 +267,13 @@ class _BarItem extends StatelessWidget {
                 ),
               ),
             AnimatedSlide(
-              offset: Offset(0, hover ? -.35 : 0),
+              offset: Offset(0, hover ? -.3 : 0),
               duration: const Duration(milliseconds: 140),
               child: AnimatedScale(
-                scale: hover ? 1.55 : 1,
-                duration: const Duration(milliseconds: 180),
+                scale: scale,
+                duration: const Duration(milliseconds: 160),
                 curve: Curves.easeOutBack,
-                child: Transform.scale(scale: enter, child: _emoji(r, math.min(28, width - 12))),
+                child: Transform.scale(scale: enter, child: _emoji(r, size)),
               ),
             ),
           ]),

@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
 import 'package:community_app/feed/feed.dart';
 import 'package:community_app/feed/feed_controller.dart';
 import 'package:community_app/screens/feed_cards.dart';
+import 'package:community_app/screens/reactions.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/biometrics.dart';
 import 'package:community_app/tenant/client.dart';
@@ -372,6 +375,19 @@ void main() {
     }
   });
 
+  test('reaction bar: 8 above the button and starting with it, 12 inside the screen, below it when there is no room', () {
+    const screen = Size(360, 800), safe = EdgeInsets.only(top: 40);
+    Rect at(double left, double top, [Size on = screen]) => reactionBarRect(Rect.fromLTWH(left, top, 80, 44), on, safe);
+    expect(at(30, 400), const Rect.fromLTWH(30, 336, 308, 56));
+    expect(at(0, 400).left, 12); // the left edge
+    expect(at(250, 400).right, 348); // the right edge
+    final under = at(30, 100); // no room above: the status bar, the pill and its label
+    expect((under.top, under.bottom), (152, 208));
+    expect(at(30, 144).bottom, 136); // just enough room
+    final small = at(30, 400, const Size(320, 640));
+    expect((small.left, small.width), (12, 296));
+  });
+
   group('screen', () {
     // Semantics on, so buttons can be found by their labels.
     void screenTest(String name, Future<void> Function(WidgetTester tester) body) => testWidgets(name, (tester) async {
@@ -579,6 +595,59 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));
     });
+
+    for (final (name, dark) in [('light', false), ('dark', true)]) {
+      screenTest('reaction bar on a 360 screen at 1.3x text, $name: emojis sit inside the pill; off it, nothing is picked', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        final s = await open(tester);
+        final first = s.feed.posts.first;
+        final btn = button('Reaction: ').first;
+        final at = tester.getRect(btn);
+        final g = await tester.startGesture(at.center);
+        await tester.pump(const Duration(milliseconds: 600));
+        await _frames(tester);
+
+        final pill = tester.getRect(find.byKey(const Key('reaction-pill')));
+        expect((pill.height, pill.width), (56, 308));
+        expect(pill.bottom, moreOrLessEquals(at.top - 8));
+        expect(pill.left, moreOrLessEquals(math.max(12, at.left)));
+        expect(pill.right, lessThanOrEqualTo(348));
+        final centres = <double>[];
+        for (final r in Reaction.values) {
+          final face = tester.getRect(find.descendant(of: find.bySemanticsLabel(r.label), matching: find.text(r.emoji)));
+          expect(face.center.dy, moreOrLessEquals(pill.center.dy, epsilon: .5), reason: r.name);
+          expect(pill.contains(face.topLeft) && pill.contains(face.bottomRight), isTrue, reason: '${r.name} $face in $pill');
+          centres.add(face.center.dx);
+        }
+        for (var i = 1; i < centres.length; i++) {
+          expect(centres[i] - centres[i - 1], moreOrLessEquals(48, epsilon: .5));
+        }
+
+        // Over one, then off the pill: letting go there picks nothing, and the bar stays.
+        await g.moveTo(Offset(centres[1], pill.center.dy));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Love'), findsOneWidget); // its label
+        await g.moveTo(Offset(centres[1], pill.top - 30));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Love'), findsNothing);
+        await g.up();
+        await _frames(tester);
+        expect(s.feed.post(first.id)!.reactions.mine, isNull);
+        expect(find.bySemanticsLabel('Wow'), findsOneWidget);
+
+        // Picked: the emoji flies to the button and is gone.
+        await tester.tap(find.bySemanticsLabel('Wow'));
+        await tester.pump(); // the flight starts
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const Key('reaction-pill')), findsNothing);
+        final during = find.text(Reaction.wow.emoji).evaluate().length;
+        await _frames(tester);
+        expect(find.text(Reaction.wow.emoji).evaluate().length, during - 1); // the flying one is gone
+        expect(s.feed.post(first.id)!.reactions.mine, Reaction.wow);
+      });
+    }
 
     screenTest('the summary opens who reacted, with a tab per reaction', (tester) async {
       final s = await open(tester);
