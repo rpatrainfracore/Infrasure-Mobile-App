@@ -57,8 +57,7 @@ class _SearchScreenState extends State<SearchScreen> {
       listenable: Listenable.merge([s.feed, _q]),
       builder: (context, _) {
         final q = _q.text.trim();
-        return InnerPage(title: 'Search', children: [
-          const PageHead('Search', 'Find services, people and more'),
+        return InnerPage(title: 'Search', sub: 'Find services, people and more', children: [
           GlassField(controller: _q, focusNode: _focus, icon: 'search', hint: 'Try “maintenance”', action: TextInputAction.search, onSubmit: () => s.addRecent(_q.text)),
           if (q.isEmpty) ..._idle(context, s) else ..._results(context, s, q),
         ]);

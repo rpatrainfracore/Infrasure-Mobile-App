@@ -170,6 +170,7 @@ class _Chip extends StatelessWidget {
     final c = context.tokens;
     return Pressable(
       onTap: onTap,
+      haptic: Haptic.click,
       scale: .95,
       ms: 200,
       child: Semantics(

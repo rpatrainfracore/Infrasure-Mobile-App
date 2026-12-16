@@ -20,6 +20,7 @@ class PrimaryBtn extends StatelessWidget {
     final c = context.tokens;
     return Pressable(
       onTap: onTap,
+      haptic: Haptic.click,
       enabled: !disabled,
       ms: 200,
       child: AnimatedOpacity(
@@ -105,7 +106,12 @@ class LinkBtn extends StatelessWidget {
           enabled: !disabled,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: disabled ? null : onTap,
+            onTap: disabled || onTap == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onTap!();
+                  },
             child: Opacity(
               opacity: disabled ? .6 : 1,
               child: Text.rich(
@@ -168,6 +174,7 @@ class SsoBtn extends StatelessWidget {
     final c = context.tokens;
     return Pressable(
       onTap: onTap,
+      haptic: Haptic.click,
       ms: 200,
       child: Glass(
         radius: 27,

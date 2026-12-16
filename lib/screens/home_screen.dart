@@ -93,6 +93,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(width: 8),
             Pressable(
               scale: 1,
+              haptic: Haptic.click,
               label: 'Profile',
               onTap: () => context.go(Paths.profile),
               child: CssBox(
@@ -149,28 +150,8 @@ class _DueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.tokens;
     final ink = c.dueInk;
-    return CssBox(
-      radius: 32,
-      clip: true,
-      padding: const EdgeInsets.all(24),
-      layers: [
-        // Faint gloss only: white text sits on this card, so it must stay deep enough for AA.
-        CssRadial(const Offset(.18, 0), [(c.dueGloss, 0), (null, .6)], rx: .7, ry: .6),
-        CssLinear(135, [(c.dueTop, 0), (c.dueBottom, 1)]),
-      ],
-      border: c.dueBorder,
-      blur: 20,
-      insets: [sh(0, 2, 2, 0, c.dueInsetHi), sh(0, -14, 24, 0, c.dueInsetLo)],
-      shadows: [sh(0, 24, 40, -18, c.dueTop)],
-      child: Stack(clipBehavior: Clip.none, children: [
-        // .due:after highlight bubble (right -30px, top -50px of the padding box)
-        Positioned(
-          right: -54,
-          top: -74,
-          width: 120,
-          height: 120,
-          child: CssBox(radius: 999, layers: [CssRadial(const Offset(.35, .35), [(c.dueGloss, 0), (null, .65)])]),
-        ),
+    return DueBox(
+      child:
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
           Text((paid ? 'All clear' : '${DemoResidentData.dueMonth} maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
@@ -185,6 +166,7 @@ class _DueCard extends StatelessWidget {
             ),
             Pressable(
               onTap: onTap,
+              haptic: Haptic.click,
               scale: .94,
               ms: 200,
               child: CssBox(
@@ -199,7 +181,6 @@ class _DueCard extends StatelessWidget {
             ),
           ]),
         ]),
-      ]),
     );
   }
 }

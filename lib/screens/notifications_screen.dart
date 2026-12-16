@@ -68,8 +68,7 @@ class NotificationsScreen extends StatelessWidget {
             ),
         ];
 
-    return InnerPage(title: 'Notifications', children: [
-      PageHead('Notifications', 'Updates from ${ClientScope.nameOf(context)}'),
+    return InnerPage(title: 'Notifications', sub: 'Updates from ${ClientScope.nameOf(context)}', children: [
       if (s.unread.isNotEmpty) LinkBtn(bold: 'Mark all as read', top: 0, align: Alignment.centerRight, onTap: s.readAllNotifications),
       ...group('Today', today, top: 8),
       ...group('Earlier', earlier, top: today.isEmpty ? 8 : 14),
@@ -101,7 +100,7 @@ class _Row extends StatelessWidget {
       leading: Ico(n.icon),
       title: n.title,
       sub: n.body,
-      onTap: onTap,
+      onTap: unread ? onTap : null,
       // Time on top, the unread dot under it (or room for it, so read and unread rows line up).
       trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Text(_when, style: Txt.sub(c.sub)),

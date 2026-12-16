@@ -50,6 +50,7 @@ class LockScreen extends StatelessWidget {
                   const Spacer(flex: 2),
                   Pressable(
                     onTap: s.unlock,
+                    haptic: Haptic.click,
                     label: 'Unlock with fingerprint or face',
                     child: Orb(size: 88, child: AppIcon('finger', size: 40, color: c.primaryInk)),
                   ),

@@ -127,7 +127,7 @@ void main() {
       expect(find.textContaining('Search your'), findsOneWidget);
       expect(find.byType(GlassTabBar), findsNothing); // the tab bar is gone
       expect(squeezedTexts(tester), isEmpty);
-      await tester.tap(find.text('Back'));
+      await tester.tap(find.byKey(const Key('back')));
       await _frames(tester);
       expect(where(tester), Paths.home);
       await close(tester);
@@ -244,7 +244,7 @@ void main() {
       await _frames(tester);
       await tester.tap(find.bySemanticsLabel('Notifications'));
       await _frames(tester);
-      await tester.tap(find.text('Back'));
+      await tester.tap(find.byKey(const Key('back')));
       await _frames(tester);
       expect(where(tester), Paths.home);
 

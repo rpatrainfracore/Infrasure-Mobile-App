@@ -74,35 +74,56 @@ class MaintenanceScreen extends StatelessWidget {
       );
     }
 
-    return InnerPage(title: 'Maintenance', children: [
-      const PageHead('Maintenance', 'Your dues and payment history'),
-      row(DemoResidentData.dueBill, s.paid, pending: s.payPending),
-      if (s.payRef != null) ...[
-        const SizedBox(height: 12),
-        ItemCard(
-          button: false,
-          leading: Ico(s.paid ? 'receipt' : 'wait'),
-          // The receipt names the society paid, from the ERP.
-          title: s.paid ? 'Paid to ${ClientScope.nameOf(context)}' : 'Pending in ${s.payVia}',
-          sub: '${s.paid ? 'via ${s.payVia} · ' : ''}Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
-        ),
-      ],
-      for (final m in DemoResidentData.paidBills) ...[const SizedBox(height: 12), row(m, true)],
-      const H3('Payment method'),
-      method('card', 'card', 'Credit or debit card'),
-      method('net banking', 'bank', 'Net banking'),
-      method('UPI', 'qr', 'UPI'),
-      const SizedBox(height: 24),
-      PrimaryBtn(
-        s.paid ? 'You’re up to date' : (s.payPending ? 'Payment pending' : 'Pay ${DemoResidentData.due} securely'),
-        disabled: s.paid || s.payPending, // a pending payment must not be paid twice
+    final pending = s.payPending;
+    final ink = c.dueInk;
+    return InnerPage(
+      title: 'Maintenance',
+      sub: 'Your dues and payment history',
+      footer: PrimaryBtn(
+        s.paid ? 'All paid' : (pending ? 'Payment pending' : 'Pay ${DemoResidentData.due} securely'),
+        disabled: s.paid || pending, // a pending payment must not be paid twice
         onTap: () => switch (s.method) {
           'UPI' => showUpiSheet(context, s),
           'card' => showCardSheet(context, s),
           _ => showBankSheet(context, s),
         },
       ),
-    ]);
+      children: [
+        DueBox(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text('TOTAL DUE', style: Txt.eyebrow(ink))),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: c.duePill, borderRadius: BorderRadius.circular(20)),
+                child: Text(s.paid ? 'Paid' : (pending ? 'Pending' : 'Due'), style: Txt.sub(c.shine, w: w700)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(s.paid ? '₹0' : DemoResidentData.due, style: Txt.amount(ink))),
+            const SizedBox(height: 4),
+            Text(s.paid ? 'All your bills are paid' : (pending ? 'Waiting for ${s.payVia} to confirm' : 'Due on ${DemoResidentData.dueOn}'), style: Txt.sub(ink, w: w600)),
+          ]),
+        ),
+        const H3('Bills'),
+        row(DemoResidentData.dueBill, s.paid, pending: pending),
+        if (s.payRef != null) ...[
+          const SizedBox(height: 12),
+          ItemCard(
+            button: false,
+            leading: Ico(s.paid ? 'receipt' : 'wait'),
+            // The receipt names the society paid, from the ERP.
+            title: s.paid ? 'Paid to ${ClientScope.nameOf(context)}' : 'Pending in ${s.payVia}',
+            sub: '${s.paid ? 'via ${s.payVia} · ' : ''}Ref ${s.payRef}${s.payBankRef == null ? '' : ' · UPI ref ${s.payBankRef}'}',
+          ),
+        ],
+        for (final m in DemoResidentData.paidBills) ...[const SizedBox(height: 12), row(m, true)],
+        const H3('Payment method'),
+        method('card', 'card', 'Credit or debit card'),
+        method('net banking', 'bank', 'Net banking'),
+        method('UPI', 'qr', 'UPI'),
+      ],
+    );
   }
 }
 

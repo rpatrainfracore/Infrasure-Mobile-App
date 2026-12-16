@@ -77,7 +77,7 @@ void main() {
       s.scrolls[key]!.jumpTo(80);
       await pushTo(tester, Paths.maintenance);
       expect(find.byType(GlassTabBar), findsNothing);
-      await tester.tap(find.text('Back'));
+      await tester.tap(find.byKey(const Key('back')));
       await settle(tester);
       expect((where(tester), s.scrolls[key]!.offset, find.byType(GlassTabBar).evaluate().length), (tab, 80.0, 1));
       expect(tester.widget<GlassTabBar>(find.byType(GlassTabBar)).active, key);
@@ -110,7 +110,7 @@ void main() {
     await goTo(tester, Paths.post('p1'));
     expect(find.text('Inter-block Cricket Final'), findsWidgets);
     expect(find.byType(GlassTabBar), findsNothing);
-    await tester.tap(find.text('Back'));
+    await tester.tap(find.byKey(const Key('back')));
     await settle(tester);
     expect(where(tester), Paths.community);
     await goTo(tester, Paths.notifications);

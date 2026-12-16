@@ -601,7 +601,10 @@ class ReactionBar extends StatelessWidget {
                 onTap: () => showComments(context, s, post.id),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => showComments(context, s, post.id),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    showComments(context, s, post.id);
+                  },
                   child: SizedBox(
                     height: 44,
                     child: FittedBox(

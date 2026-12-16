@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -8,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/app_state.dart';
 import '../core/styles.dart';
 import '../theme/tokens.dart';
-import 'app_icon.dart';
+import 'bits.dart';
 import 'box.dart';
 import 'mesh_background.dart';
 
@@ -16,8 +17,11 @@ import 'mesh_background.dart';
 /// Every route sits on one (the tab shell, the sign-in screens, pushed screens); the content ends above the keyboard
 /// instead of being pushed up by it.
 class AppPage extends StatefulWidget {
-  const AppPage({super.key, required this.child, this.pause, this.frost});
+  const AppPage({super.key, required this.child, this.pause, this.frost, this.underStatusBar = false});
   final Widget child;
+
+  /// The child reaches the top edge and keeps clear of the status bar itself (a header the page scrolls under).
+  final bool underStatusBar;
 
   /// Only the tab shell has tabs that slide: its background holds still then and hands the glass a still copy.
   final ValueListenable<bool>? pause;
@@ -49,6 +53,7 @@ class _AppPageState extends State<AppPage> {
         resizeToAvoidBottomInset: false,
         backgroundColor: c.base,
         body: SafeArea(
+          top: !widget.underStatusBar,
           maintainBottomViewPadding: true,
           child: Stack(children: [
             Positioned.fill(child: MeshBackground(pause: widget.pause ?? _never, frost: widget.frost ?? _noFrost)),
@@ -60,12 +65,22 @@ class _AppPageState extends State<AppPage> {
   }
 }
 
-/// A screen pushed over the tabs (no tab bar): a glass bar with Back (and the title, once the page's own has scrolled
-/// away), then the page. Back returns to where it was opened from, with that screen as it was.
+/// Back to the screen below; a screen opened straight from a link has none, so Back goes Home.
+void goBack(BuildContext context) => context.canPop() ? context.pop() : context.go('/');
+
+/// A screen pushed over the tabs (no tab bar). A round Back button stays at the top; with [sub] the page opens with a
+/// large title, which folds into a small one beside the button as it scrolls away. Back returns to where it was opened
+/// from, with that screen as it was.
 class InnerPage extends StatefulWidget {
-  const InnerPage({super.key, required this.title, required this.children});
+  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer});
   final String title;
+
+  /// The line under the large title. Without it there is no large title; the small one shows once scrolled.
+  final String? sub;
   final List<Widget> children;
+
+  /// Stays at the bottom while the page scrolls under it (58 high: a [PrimaryBtn]).
+  final Widget? footer;
 
   @override
   State<InnerPage> createState() => _InnerPageState();
@@ -73,80 +88,141 @@ class InnerPage extends StatefulWidget {
 
 class _InnerPageState extends State<InnerPage> {
   final _scroll = ScrollController();
+  final _under = ValueNotifier(false); // the page runs on below the footer
+
+  /// The header's height under the status bar, and the footer's.
+  static const _bar = 56.0, _foot = 80.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() => _measure(_scroll.position));
+  }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _under.dispose();
     super.dispose();
   }
 
+  void _measure(ScrollMetrics m) => _under.value = m.extentAfter > 0;
+
+  /// 0 to 1 as the page scrolls from [from] to [from] + [over].
+  double _at(double from, double over) => _scroll.hasClients ? ((_scroll.offset - from) / over).clamp(0.0, 1.0) : 0.0;
+
   @override
   Widget build(BuildContext context) => AppPage(
-        child: Column(children: [
-          _Bar(title: widget.title, scroll: _scroll),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+        underStatusBar: true,
+        child: Builder(builder: (context) {
+          final c = context.tokens;
+          final top = MediaQuery.paddingOf(context).top;
+          final sub = widget.sub, footer = widget.footer;
+          return Stack(children: [
+            Positioned.fill(
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (n) {
+                  if (n.depth == 0) _measure(n.metrics);
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, footer == null ? 32 : _foot + 16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (sub != null)
+                      ListenableBuilder(
+                        listenable: _scroll,
+                        child: PageHead(widget.title, sub),
+                        builder: (context, child) {
+                          final t = _at(0, 44);
+                          return Opacity(opacity: 1 - t, child: Transform.scale(scale: 1 - .08 * t, alignment: Alignment.bottomLeft, child: child));
+                        },
+                      ),
+                    ...widget.children,
+                  ]),
+                ),
+              ),
             ),
-          ),
-        ]),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: top + _bar,
+              child: ListenableBuilder(
+                listenable: _scroll,
+                builder: (context, _) => _Strip(
+                  t: _at(0, 16),
+                  edge: AxisDirection.down,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: top),
+                    child: Stack(alignment: Alignment.center, children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 68),
+                        // It fades in as the large one scrolls up under the header.
+                        child: Opacity(
+                          opacity: sub == null ? _at(8, 24) : _at(24, 24),
+                          child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Txt.title(c.ink)),
+                        ),
+                      ),
+                      // 16 in: the 40 glass sits at 20, on the page's edge, 8 under the status bar.
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 16),
+                          child: GlassIconButton('l', key: const Key('back'), label: 'Back', size: 40, onTap: () => goBack(context)),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+            if (footer != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: _foot,
+                child: ValueListenableBuilder(
+                  valueListenable: _under,
+                  child: Padding(padding: const EdgeInsets.fromLTRB(20, 10, 20, 12), child: footer),
+                  builder: (context, under, child) => _Strip(t: under ? 1 : 0, edge: AxisDirection.up, child: child!),
+                ),
+              ),
+          ]);
+        }),
       );
 }
 
-/// Back to the screen below; a screen opened straight from a link has none, so Back goes Home.
-void goBack(BuildContext context) => context.canPop() ? context.pop() : context.go('/');
-
-class _Bar extends StatelessWidget {
-  const _Bar({required this.title, required this.scroll});
-  final String title;
-  final ScrollController scroll;
+/// Where the page scrolls under the header or the footer: nothing at [t] 0; then a light blur of what is below, tinted
+/// with the page's own colour, and a hairline on the [edge] the content comes from.
+class _Strip extends StatelessWidget {
+  const _Strip({required this.t, required this.edge, required this.child});
+  final double t;
+  final AxisDirection edge;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
-    return CssBox(
-      height: 56,
-      layers: glassLayers(c),
-      border: c.glassBorder,
-      blur: 26,
-      sat: 1.8,
-      grouped: true,
-      child: Stack(alignment: Alignment.center, children: [
-        // The title fades in as the page's big one scrolls up under the bar.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 100),
-          child: ListenableBuilder(
-            listenable: scroll,
-            builder: (context, _) {
-              final t = scroll.hasClients ? ((scroll.offset - 24) / 32).clamp(0.0, 1.0) : 0.0;
-              return Opacity(
-                opacity: t,
-                child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Txt.title(c.ink)),
-              );
-            },
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => goBack(context),
-              child: SizedBox(
-                height: 56,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 14, right: 20),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [AppIcon('l', color: c.ink), Text('Back', style: Txt.button(c.ink))]),
+    final line = BorderSide(color: c.divider.withValues(alpha: c.divider.a * t), width: .5);
+    return Stack(fit: StackFit.passthrough, children: [
+      if (t > 0)
+        Positioned.fill(
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.mirror),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.base.withValues(alpha: .66 * t),
+                  border: Border(top: edge == AxisDirection.up ? line : BorderSide.none, bottom: edge == AxisDirection.down ? line : BorderSide.none),
                 ),
               ),
             ),
           ),
         ),
-      ]),
-    );
+      child,
+    ]);
   }
 }
 
@@ -158,15 +234,7 @@ class ComingSoon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
-    return InnerPage(title: title, children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 22),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: Txt.display(c.ink)),
-          const SizedBox(height: 4),
-          Text(sub, style: Txt.body(c.sub)),
-        ]),
-      ),
+    return InnerPage(title: title, sub: sub, children: [
       Glass(
         padding: const EdgeInsets.all(20),
         child: Text('Coming soon — we’re working on it', style: Txt.body(c.sub, w: w600)),

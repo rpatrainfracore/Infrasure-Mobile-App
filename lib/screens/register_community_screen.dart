@@ -176,6 +176,7 @@ class _RegisterCommunityScreenState extends State<RegisterCommunityScreen> {
           for (final n in needs)
             Pressable(
               scale: .95,
+              haptic: Haptic.click,
               ms: 200,
               onTap: () => setState(() {
                 _need.contains(n) ? _need.remove(n) : _need.add(n);

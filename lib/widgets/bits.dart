@@ -46,11 +46,12 @@ class Orb extends StatelessWidget {
   }
 }
 
-/// A round glass button with one icon, the size of Home's avatar.
+/// A round glass button with one icon, the size of Home's avatar unless [size] says; the target is never under 48.
 class GlassIconButton extends StatelessWidget {
-  const GlassIconButton(this.icon, {super.key, required this.label, required this.onTap});
+  const GlassIconButton(this.icon, {super.key, required this.label, required this.onTap, this.size = 50});
   final String icon, label;
   final VoidCallback onTap;
+  final double size;
 
   @override
   // A node of its own: beside a title it would otherwise be read out as part of the heading.
@@ -59,10 +60,50 @@ class GlassIconButton extends StatelessWidget {
     child: Pressable(
       label: label,
       scale: .94,
+      haptic: Haptic.click,
       onTap: onTap,
-      child: Glass(radius: 999, width: 50, height: 50, child: Center(child: AppIcon(icon, color: context.tokens.ink))),
+      child: SizedBox.square(
+        dimension: size < 48 ? 48 : size,
+        child: Center(child: Glass(radius: 999, width: size, height: size, child: Center(child: AppIcon(icon, color: context.tokens.ink)))),
+      ),
     ),
   );
+}
+
+/// The deep gradient card for money owed (Home's due card, Maintenance's total); white text sits on it.
+class DueBox extends StatelessWidget {
+  const DueBox({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    return CssBox(
+      radius: 32,
+      clip: true,
+      padding: const EdgeInsets.all(24),
+      layers: [
+        // Faint gloss only: white text sits on this card, so it must stay deep enough for AA.
+        CssRadial(const Offset(.18, 0), [(c.dueGloss, 0), (null, .6)], rx: .7, ry: .6),
+        CssLinear(135, [(c.dueTop, 0), (c.dueBottom, 1)]),
+      ],
+      border: c.dueBorder,
+      blur: 20,
+      insets: [sh(0, 2, 2, 0, c.dueInsetHi), sh(0, -14, 24, 0, c.dueInsetLo)],
+      shadows: [sh(0, 24, 40, -18, c.dueTop)],
+      child: Stack(clipBehavior: Clip.none, children: [
+        // .due:after highlight bubble (right -30px, top -50px of the padding box)
+        Positioned(
+          right: -54,
+          top: -74,
+          width: 120,
+          height: 120,
+          child: CssBox(radius: 999, layers: [CssRadial(const Offset(.35, .35), [(c.dueGloss, 0), (null, .65)])]),
+        ),
+        child,
+      ]),
+    );
+  }
 }
 
 /// `.dot` unread marker.
