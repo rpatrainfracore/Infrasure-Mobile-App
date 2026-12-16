@@ -21,9 +21,6 @@ import 'tracking.dart';
 const _society = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', projectId: '3');
 final _now = DateTime(2026, 12, 24, 12);
 
-FeedPost _post(String id, {PostType type = PostType.notice, int likes = 0, bool liked = false}) =>
-    FeedPost(id: id, type: type, createdAt: _now, title: 'T$id', likes: likes, liked: liked);
-
 void main() {
   setUpAll(loadAppFont); // the test font's square glyphs would measure every gap the same
 
@@ -45,7 +42,7 @@ void main() {
       })!;
       expect((p.id, p.type, p.title, p.body, p.badge, p.venue), ('12', PostType.event, 'Cricket final', 'Come', PostBadge.important, 'Main ground'));
       expect(p.images, ['https://x/1.jpg', 'https://x/2.jpg']);
-      expect((p.likes, p.loves, p.liked, p.loved, p.commentCount), (4, 2, false, true, 3));
+      expect((p.reactions.count(Reaction.like), p.reactions.count(Reaction.love), p.reactions.mine, p.commentCount), (4, 2, Reaction.love, 3));
       expect(p.startsAt!.isUtc, isFalse);
       expect(p.createdAt.toUtc(), DateTime.utc(2026, 12, 23, 10));
     });
@@ -148,15 +145,24 @@ void main() {
     expect(FeedFilter.values.map((f) => f.label), ['All', 'Events', 'Notices', 'Thoughts']);
   });
 
-  test('reaction toggle: on and off, the count follows, never below zero', () {
-    var p = _post('a', likes: 4);
-    p = p.toggled(Reaction.like);
-    expect((p.liked, p.likes, p.loved, p.loves), (true, 5, false, 0));
-    p = p.toggled(Reaction.love);
-    expect((p.liked, p.likes, p.loved, p.loves), (true, 5, true, 1));
-    p = p.toggled(Reaction.like);
-    expect((p.liked, p.likes), (false, 4));
-    expect(_post('b', liked: true).toggled(Reaction.like).likes, 0);
+  test('reaction: given, changed and taken back; one at a time, counts follow, never below zero', () {
+    var r = const Reactions({Reaction.like: 4});
+    r = r.withMine(Reaction.like);
+    expect((r.mine, r.count(Reaction.like), r.total), (Reaction.like, 5, 5));
+    r = r.withMine(Reaction.haha); // changed: the old one comes off
+    expect((r.mine, r.count(Reaction.like), r.count(Reaction.haha), r.total), (Reaction.haha, 4, 1, 5));
+    r = r.withMine(null);
+    expect((r.mine, r.count(Reaction.haha), r.total), (null, 0, 4));
+    expect(const Reactions({}, Reaction.sad).withMine(null).count(Reaction.sad), 0);
+  });
+
+  test('reaction summary: top three by count, "You and N others"', () {
+    const r = Reactions({Reaction.like: 2, Reaction.angry: 1, Reaction.love: 9, Reaction.wow: 2});
+    expect(r.top.take(3), [Reaction.love, Reaction.like, Reaction.wow]);
+    expect(r.summary, '14');
+    expect(const Reactions({Reaction.like: 42}, Reaction.like).summary, 'You and 41 others');
+    expect(const Reactions({Reaction.like: 2}, Reaction.like).summary, 'You and 1 other');
+    expect(const Reactions({Reaction.wow: 1}, Reaction.wow).summary, 'You');
   });
 
   group('mock feed', () {
@@ -258,17 +264,77 @@ void main() {
       final repo = MockFeedRepository(delay: Duration.zero, now: () => _now);
       final f = make(repo: repo);
       await f.open(_society);
-      final id = f.posts.first.id, likes = f.posts.first.likes;
-      expect(await f.toggle(id, Reaction.like), isTrue);
-      expect((f.post(id)!.liked, f.post(id)!.likes), (true, likes + 1));
-      expect(await f.toggle(id, Reaction.like), isTrue);
-      expect((f.post(id)!.liked, f.post(id)!.likes), (false, likes));
+      final id = f.posts.first.id, before = f.posts.first.reactions;
+      Reactions now() => f.post(id)!.reactions;
+      expect(await f.react(id, Reaction.like), isTrue);
+      expect((now().mine, now().total), (Reaction.like, before.total + 1));
+      expect(await f.react(id, Reaction.love), isTrue);
+      expect((now().mine, now().total, now().count(Reaction.like)), (Reaction.love, before.total + 1, before.count(Reaction.like)));
+      expect(await f.react(id, null), isTrue);
+      expect((now().mine, now().total), (null, before.total));
+
+      // Two quick taps: the last one is what stays.
+      final first = f.react(id, Reaction.wow), second = f.react(id, Reaction.sad);
+      await Future.wait([first, second]);
+      expect((now().mine, now().total), (Reaction.sad, before.total + 1));
+      await f.react(id, null);
 
       repo.failing = true;
-      final pending = f.toggle(id, Reaction.love);
-      expect(f.post(id)!.loved, isTrue); // optimistic
+      final pending = f.react(id, Reaction.love);
+      expect(now().mine, Reaction.love); // optimistic
       expect(await pending, isFalse);
-      expect((f.post(id)!.loved, f.post(id)!.loves), (false, f.posts.first.loves));
+      expect((now().mine, now().total), (null, before.total));
+    });
+
+    test('who reacted: as many names as the count, mine first', () async {
+      final repo = MockFeedRepository(delay: Duration.zero, now: () => _now);
+      final f = make(repo: repo);
+      await f.open(_society);
+      await f.react('p3', Reaction.angry);
+      final all = await f.reactors('p3');
+      expect(all.length, f.post('p3')!.reactions.total);
+      expect((all.first.name, all.first.reaction, all.first.mine), ('You', Reaction.angry, true));
+      for (final r in Reaction.values) {
+        expect(all.where((x) => x.reaction == r).length, f.post('p3')!.reactions.count(r), reason: r.name);
+      }
+      expect(all.map((x) => x.name).toSet().length, all.length);
+      expect((await f.reactors('p1', commentId: 'c1')).length, 6);
+    });
+
+    test('replies are one level deep; a comment can be reacted to, edited and deleted only by its writer', () async {
+      final repo = MockFeedRepository(delay: Duration.zero, now: () => _now);
+      final f = make(repo: repo);
+      await f.open(_society);
+      await f.loadAll();
+      final before = f.post('p1')!.commentCount;
+      Future<FeedComment> get(String id) async => (await f.comments('p1')).firstWhere((m) => m.id == id);
+
+      final mine = (await f.addComment('p1', 'Nice', parentId: 'c1'))!;
+      expect((mine.parentId, f.post('p1')!.commentCount), ('c1', before + 1));
+      final deeper = (await f.addComment('p1', 'Indeed', parentId: mine.id))!; // a reply to a reply
+      expect(deeper.parentId, 'c1');
+
+      expect((await f.reactToComment('p1', 'c2', Reaction.wow))!.reactions.mine, Reaction.wow);
+      expect((await f.reactToComment('p1', 'c2', Reaction.like))!.reactions.total, 1);
+      expect((await f.reactToComment('p1', 'c2', null))!.reactions.total, 0);
+
+      final edited = (await f.editComment('p1', mine.id, '  Very nice '))!;
+      expect((edited.text, edited.edited, (await get(mine.id)).text), ('Very nice', true, 'Very nice'));
+      expect(await f.editComment('p1', mine.id, '   '), isNull);
+      expect(await f.editComment('p1', 'c2', 'not mine'), isNull);
+      expect(await f.deleteComment('p1', 'c2'), isFalse);
+      expect((await get('c2')).text, 'What time should the players come?');
+
+      // Deleting a comment takes its replies, and the count follows.
+      final top = (await f.addComment('p1', 'Top'))!;
+      await f.addComment('p1', 'Under it', parentId: top.id);
+      expect(f.post('p1')!.commentCount, before + 4);
+      expect(await f.deleteComment('p1', top.id), isTrue);
+      expect(f.post('p1')!.commentCount, before + 2);
+      expect((await f.comments('p1')).length, before + 2);
+      repo.failing = true;
+      expect(await f.deleteComment('p1', mine.id), isFalse);
+      expect(f.post('p1')!.commentCount, before + 2);
     });
 
     test('comments: loaded, added (the count follows), empty ones ignored, failures reported', () async {
@@ -441,40 +507,187 @@ void main() {
       }
     });
 
-    screenTest('Like and Love toggle with their counts; a refused one goes back', (tester) async {
+    Finder button(String start) => find.bySemanticsLabel(RegExp('^$start'));
+
+    // A tap above the sheet closes it: one left open would keep the next test's from opening.
+    Future<void> close(WidgetTester tester) async {
+      await tester.tapAt(const Offset(5, 5));
+      await _frames(tester);
+    }
+
+    screenTest('tap likes and unlikes; a refused one goes back', (tester) async {
       final repo = MockFeedRepository(delay: Duration.zero);
       final s = await open(tester, repo: repo);
       final first = s.feed.posts.first;
-      Finder btn(String label) => find.bySemanticsLabel(RegExp('^$label, '));
-      expect(btn('Like'), findsWidgets);
-      await tester.tap(btn('Like').first);
+      Reactions now() => s.feed.post(first.id)!.reactions;
+      await tester.tap(button('Reaction: Like').first);
       await _frames(tester);
-      expect((s.feed.post(first.id)!.liked, s.feed.post(first.id)!.likes), (true, first.likes + 1));
-      await tester.tap(btn('Like').first);
+      expect((now().mine, now().total), (Reaction.like, first.reactions.total + 1));
+      expect(find.text(now().summary), findsOneWidget); // "You and N others"
+      await tester.tap(button('Reaction: Like').first);
       await _frames(tester);
-      expect(s.feed.post(first.id)!.liked, isFalse);
+      expect(now().mine, isNull);
       repo.failing = true;
-      await tester.tap(btn('Love').first);
+      await tester.tap(button('Reaction: Like').first);
       await _frames(tester);
-      expect(s.feed.post(first.id)!.loved, isFalse);
+      expect(now().mine, isNull);
       expect(find.textContaining('Couldn’t save your reaction'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpWidget(const SizedBox());
     });
 
-    screenTest('Comments (N) opens the sheet: the list, and writing one adds it', (tester) async {
+    screenTest('hold pops the six reactions: tap one, slide to another, tap the button to take it back', (tester) async {
+      final s = await open(tester);
+      final first = s.feed.posts.first;
+      Reactions now() => s.feed.post(first.id)!.reactions;
+      final btn = button('Reaction: ').first;
+
+      // Held and let go: the bar stays, and a tap picks.
+      await tester.longPress(btn);
+      await _frames(tester);
+      for (final r in Reaction.values) {
+        expect(find.bySemanticsLabel(r.label), findsOneWidget, reason: r.name);
+      }
+      expect(now().mine, isNull);
+      await tester.tap(find.bySemanticsLabel('Haha'));
+      await _frames(tester);
+      expect((now().mine, now().total), (Reaction.haha, first.reactions.total + 1));
+      expect(find.bySemanticsLabel('Angry'), findsNothing);
+      expect(find.text('Haha'), findsOneWidget);
+
+      // Held and slid: the one under the finger when it lifts.
+      final g = await tester.startGesture(tester.getCenter(btn));
+      await tester.pump(const Duration(milliseconds: 600));
+      await _frames(tester);
+      await g.moveTo(tester.getCenter(find.bySemanticsLabel('Angry')));
+      await tester.pump(const Duration(milliseconds: 200));
+      await g.up();
+      await _frames(tester);
+      expect((now().mine, now().total), (Reaction.angry, first.reactions.total + 1));
+
+      // A tap elsewhere closes the bar and changes nothing.
+      await tester.longPress(btn);
+      await _frames(tester);
+      await tester.tapAt(const Offset(5, 5));
+      await _frames(tester);
+      expect(find.bySemanticsLabel('Wow'), findsNothing);
+      expect(now().mine, Reaction.angry);
+
+      await tester.tap(btn);
+      await _frames(tester);
+      expect((now().mine, now().total), (null, first.reactions.total));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    screenTest('the summary opens who reacted, with a tab per reaction', (tester) async {
+      final s = await open(tester);
+      final first = s.feed.posts.first;
+      await tester.tap(button('Reactions: ').first);
+      await _frames(tester);
+      expect(find.text('${first.reactions.total}\u00A0people'), findsOneWidget);
+      expect(find.bySemanticsLabel('All, ${first.reactions.total}'), findsOneWidget);
+      final love = first.reactions.count(Reaction.love);
+      await tester.tap(find.bySemanticsLabel('Love, $love'));
+      await _frames(tester);
+      expect(find.bySemanticsLabel('Love'), findsNWidgets(love)); // one badge per name
+      expect(find.bySemanticsLabel('Like'), findsNothing);
+      await close(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    screenTest('Comments (N) opens the sheet: writing, replying, editing and deleting', (tester) async {
       final s = await open(tester);
       await reveal(tester, find.text('Comments (3)')); // the cricket event is lower down
       await tester.tap(find.text('Comments (3)').first);
       await _frames(tester);
-      expect(find.textContaining('Priya Nair'), findsOneWidget);
+      expect(find.text('Priya Nair'), findsOneWidget);
       expect(find.text('Block B is ready! 🏏'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'See you at the match');
-      await tester.tap(find.bySemanticsLabel('Send comment'));
-      await _frames(tester);
+      expect(find.text('Comment reactions: 6'), findsNothing); // a label, not text
+      expect(find.bySemanticsLabel('Comment reactions: 6'), findsOneWidget);
+      Future<void> send(String text, [String label = 'Send comment']) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.tap(find.bySemanticsLabel(label));
+        await _frames(tester);
+      }
+
+      await send('See you at the match');
       expect(find.text('See you at the match'), findsOneWidget);
-      expect(find.textContaining('You  just now'), findsOneWidget);
+      // Scrolled to: it is above the field, not behind it.
+      expect(tester.getRect(find.text('See you at the match')).bottom, lessThan(tester.getRect(find.byType(TextField)).top));
+      expect(find.textContaining('Just now'), findsOneWidget);
       expect(s.feed.post('p1')!.commentCount, 4);
+
+      // A reply shows under the comment it answers.
+      await tester.ensureVisible(find.text('Reply').first);
+      await tester.tap(find.text('Reply').first);
+      await _frames(tester);
+      expect(find.text('Replying to Priya Nair'), findsOneWidget);
+      await send('Go Block B');
+      expect(find.text('Go Block B'), findsOneWidget);
+      expect(find.text('Hide replies'), findsOneWidget);
+      expect(find.text('Replying to Priya Nair'), findsNothing);
+      await tester.ensureVisible(find.text('Hide replies'));
+      await tester.tap(find.text('Hide replies'));
+      await _frames(tester);
+      expect(find.text('Go Block B'), findsNothing);
+      expect(find.text('View 1 reply'), findsOneWidget);
+
+      // Holding someone else's comment offers nothing; your own offers Edit and Delete.
+      await tester.ensureVisible(find.text('Block B is ready! 🏏'));
+      await tester.longPress(find.text('Block B is ready! 🏏'));
+      await _frames(tester);
+      expect(find.text('Your\u00A0comment'), findsNothing);
+      await tester.ensureVisible(find.text('See you at the match'));
+      await tester.longPress(find.text('See you at the match'));
+      await _frames(tester);
+      await tester.tap(find.text('Edit'));
+      await _frames(tester);
+      expect(find.text('Editing your comment'), findsOneWidget);
+      await send('See you there', 'Save comment');
+      expect(find.text('See you there'), findsOneWidget);
+      expect(find.textContaining('· Edited'), findsOneWidget);
+      expect(s.feed.post('p1')!.commentCount, 5);
+
+      await tester.ensureVisible(find.text('See you there'));
+      await tester.longPress(find.text('See you there'));
+      await _frames(tester);
+      await tester.tap(find.text('Delete'));
+      await _frames(tester);
+      expect(find.text('Delete this\u00A0comment?'), findsOneWidget);
+      await tester.tap(find.text('Delete'));
+      await _frames(tester);
+      expect(find.text('See you there'), findsNothing);
+      expect(s.feed.post('p1')!.commentCount, 4);
+      await close(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    screenTest('comment box: the emoji button puts one in; a comment can be held for reactions', (tester) async {
+      await open(tester);
+      await reveal(tester, find.text('Comments (3)'));
+      await tester.tap(find.text('Comments (3)').first);
+      await _frames(tester);
+      await tester.enterText(find.byType(TextField), 'Yay ');
+      await tester.tap(find.bySemanticsLabel('Emoji'));
+      await _frames(tester);
+      await tester.tap(find.text('🙏'));
+      await _frames(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Yay 🙏');
+      await tester.tap(find.bySemanticsLabel('Emoji')); // closes it
+      await _frames(tester);
+      expect(find.text('🙏'), findsNothing);
+
+      final like = button('Reaction on comment: ').at(1);
+      await tester.ensureVisible(like);
+      await tester.longPress(like);
+      await _frames(tester);
+      await tester.tap(find.bySemanticsLabel('Love'));
+      await _frames(tester);
+      expect(find.bySemanticsLabel('Reaction on comment: Love'), findsOneWidget);
+      await close(tester);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));
     });

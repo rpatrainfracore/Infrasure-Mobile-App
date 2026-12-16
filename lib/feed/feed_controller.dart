@@ -142,23 +142,27 @@ class FeedController extends ChangeNotifier {
 
   FeedPost? post(String id) => posts.where((p) => p.id == id).firstOrNull ?? all?.where((p) => p.id == id).firstOrNull;
 
-  /// Gives or takes back [r] on a post: shown at once, undone if the server refuses. False when it was undone.
-  Future<bool> toggle(String postId, Reaction r) async {
+  final _reactRuns = <String, int>{}; // only the latest tap's answer may settle a post
+
+  /// Sets the resident's reaction on a post (null: takes it back): shown at once, undone if the server refuses.
+  /// False when it was undone.
+  Future<bool> react(String postId, Reaction? r) async {
     final c = _client, before = post(postId);
     if (c == null || before == null) return false;
-    final after = before.toggled(r);
-    _replace(after);
+    final run = _reactRuns[postId] = (_reactRuns[postId] ?? 0) + 1;
+    _replace(before.copyWith(reactions: before.reactions.withMine(r)));
+    Reactions? settled;
+    var ok = true;
     try {
-      final server = await repo.react(c, postId, r, on: after.reacted(r));
-      final now = post(postId);
-      if (now != null) _replace(now.copyWith(likes: server.likes, loves: server.loves, liked: server.liked, loved: server.loved));
-      return true;
+      settled = (await repo.react(c, postId, r)).reactions;
     } catch (e) {
       debugPrint('Reaction not saved: $e');
-      final now = post(postId);
-      if (now != null) _replace(now.copyWith(likes: before.likes, loves: before.loves, liked: before.liked, loved: before.loved));
-      return false;
+      settled = before.reactions;
+      ok = false;
     }
+    final now = post(postId);
+    if (now != null && _reactRuns[postId] == run) _replace(now.copyWith(reactions: settled));
+    return ok;
   }
 
   /// The comments of a post (throws if they cannot be loaded; the sheet says so).
@@ -168,19 +172,52 @@ class FeedController extends ChangeNotifier {
     return repo.comments(c, postId);
   }
 
-  /// Adds the resident's comment; the post's count follows. Null when it could not be sent.
-  Future<FeedComment?> addComment(String postId, String text) async {
-    final c = _client, t = text.trim();
-    if (c == null || t.isEmpty) return null;
+  /// Who reacted (throws if it cannot be loaded).
+  Future<List<Reactor>> reactors(String postId, {String? commentId}) {
+    final c = _client;
+    if (c == null) return Future.value(const []);
+    return repo.reactors(c, postId, commentId: commentId);
+  }
+
+  /// A comment call that may fail: null when it did.
+  Future<T?> _try<T>(String what, Future<T> Function(ClientConfig c) call) async {
+    final c = _client;
+    if (c == null) return null;
     try {
-      final n = await repo.addComment(c, postId, t);
-      final p = post(postId);
-      if (p != null) _replace(p.copyWith(commentCount: p.commentCount + 1));
-      return n;
+      return await call(c);
     } catch (e) {
-      debugPrint('Comment not sent: $e');
+      debugPrint('$what: $e');
       return null;
     }
+  }
+
+  void _moveCount(String postId, int by) {
+    final p = post(postId);
+    if (p != null) _replace(p.copyWith(commentCount: (p.commentCount + by).clamp(0, 1 << 30)));
+  }
+
+  /// Adds the resident's comment (or reply to [parentId]); the post's count follows. Null when it could not be sent.
+  Future<FeedComment?> addComment(String postId, String text, {String? parentId}) async {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    final n = await _try('Comment not sent', (c) => repo.addComment(c, postId, t, parentId: parentId));
+    if (n != null) _moveCount(postId, 1);
+    return n;
+  }
+
+  Future<FeedComment?> reactToComment(String postId, String commentId, Reaction? r) => _try('Reaction not saved', (c) => repo.reactToComment(c, postId, commentId, r));
+
+  Future<FeedComment?> editComment(String postId, String commentId, String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    return _try('Comment not edited', (c) => repo.editComment(c, postId, commentId, t));
+  }
+
+  /// False when it could not be deleted.
+  Future<bool> deleteComment(String postId, String commentId) async {
+    final n = await _try('Comment not deleted', (c) => repo.deleteComment(c, postId, commentId));
+    if (n != null) _moveCount(postId, -n);
+    return n != null;
   }
 
   /// Leaving the society: nothing of its feed stays.

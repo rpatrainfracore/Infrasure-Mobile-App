@@ -52,9 +52,9 @@ void main() {
     expect((f.posts.length, f.all!.length), (FeedController.pageSize, 12));
     final far = f.all!.last.id; // beyond the first page
     expect(f.posts.any((p) => p.id == far), isFalse);
-    final likes = f.post(far)!.likes;
-    expect(await f.toggle(far, Reaction.like), isTrue);
-    expect(f.all!.last.likes, likes + 1);
+    final total = f.post(far)!.reactions.total;
+    expect(await f.react(far, Reaction.like), isTrue);
+    expect(f.all!.last.reactions.total, total + 1);
     f.reset();
     expect((f.all, f.allFailed), (null, false));
   });

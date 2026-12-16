@@ -10,28 +10,35 @@ bool _sheetOpen = false;
 
 /// Opens a payment sheet; while one is open (or opening), another tap does nothing. The sheet is its own
 /// route, outside AppScope, so builders get the app state passed in.
-Future<void> showGlassSheet(BuildContext context, WidgetBuilder builder) async {
-  if (_sheetOpen) return;
+/// [over] is for a sheet opened from inside another (who reacted to a comment).
+Future<void> showGlassSheet(BuildContext context, WidgetBuilder builder, {bool over = false}) async {
+  if (_sheetOpen && !over) return;
   _sheetOpen = true;
   try {
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true, // over the tab bar, not inside a tab
+      useSafeArea: true, // a tall sheet with the keyboard up stops below the status bar
       backgroundColor: Colors.transparent,
       barrierColor: context.tokens.scrim,
       isScrollControlled: true,
       builder: builder,
     );
   } finally {
-    _sheetOpen = false;
+    if (!over) _sheetOpen = false;
   }
 }
 
 /// The glass bottom sheet: above the keyboard, scrolls when tall, eases between steps ([step] changes).
 class GlassSheet extends StatelessWidget {
-  const GlassSheet({super.key, required this.step, required this.children});
+  const GlassSheet({super.key, required this.step, required this.children, this.footer});
   final Object step;
   final List<Widget> children;
+
+  /// Stays at the bottom while [children] scroll (the comment box).
+  final Widget? footer;
+
+  Widget _column() => Column(key: ValueKey(step), crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
 
   @override
   Widget build(BuildContext context) {
@@ -52,15 +59,23 @@ class GlassSheet extends StatelessWidget {
             sat: 1.8,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .88),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-                child: AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-                  curve: Curves.easeOut,
-                  alignment: Alignment.topCenter,
-                  child: Column(key: ValueKey(step), crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(20, 22, 20, footer == null ? 20 : 8),
+                    // A list over a [footer] just grows: eased, a new last row could not be scrolled to yet.
+                    child: footer != null
+                        ? _column()
+                        : AnimatedSize(
+                            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+                            curve: Curves.easeOut,
+                            alignment: Alignment.topCenter,
+                            child: _column(),
+                          ),
+                  ),
                 ),
-              ),
+                if (footer != null) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: footer),
+              ]),
             ),
           ),
         ),

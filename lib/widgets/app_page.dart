@@ -132,7 +132,6 @@ class _Bar extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Semantics(
             button: true,
-            label: 'Back',
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => goBack(context),

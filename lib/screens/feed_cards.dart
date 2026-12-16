@@ -8,13 +8,12 @@ import '../app/app_state.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
 import '../feed/feed.dart';
-import '../feed/feed_controller.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
-import '../widgets/controls.dart';
-import '../widgets/sheet.dart';
+import 'comments.dart';
+import 'reactions.dart';
 
 // The Community feed's cards. The society on every card is the connected one (ClientScope name, BrandLogo, the brand's
 // colours through context.tokens); a post never carries a society of its own.
@@ -566,7 +565,7 @@ class _ZoomPageState extends State<_ZoomPage> {
 
 // --- reactions and comments ---
 
-/// Like and Love toggles with counts, and "Comments (N)" which opens the comments sheet.
+/// Under a post: who reacted, then the reaction button (tap: Like; hold: all six) and "Comments (N)".
 class ReactionBar extends StatelessWidget {
   const ReactionBar(this.post, {super.key, this.fg, this.dense = false});
   final FeedPost post;
@@ -582,266 +581,49 @@ class ReactionBar extends StatelessWidget {
     final ink = fg ?? c.sub;
     return Padding(
       padding: EdgeInsets.only(top: dense ? 8 : 10),
-      child: Row(children: [
-        _ReactBtn(
-          icon: 'like',
-          iconOn: 'likeon',
-          label: 'Like',
-          count: post.likes,
-          on: post.liked,
-          ink: ink,
-          onInk: fg ?? c.controlInk,
-          wash: fg != null ? fg!.withValues(alpha: .22) : c.controlTint,
-          onTap: () => _react(context, s, Reaction.like),
-        ),
-        const SizedBox(width: 4),
-        _ReactBtn(
-          icon: 'love',
-          iconOn: 'loveon',
-          label: 'Love',
-          count: post.loves,
-          on: post.loved,
-          ink: ink,
-          onInk: fg ?? c.accentInk,
-          wash: fg != null ? fg!.withValues(alpha: .22) : c.accentSoft,
-          onTap: () => _react(context, s, Reaction.love),
-        ),
-        // Takes what the two reactions leave; on a narrow card or big text it shrinks rather than overflows.
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Semantics(
-              button: true,
-              label: 'Comments, ${post.commentCount}',
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (post.reactions.total > 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ReactionSummary(post.reactions, ink: ink, onTap: () => showReactors(context, s.feed, post.id)),
+          ),
+        Row(children: [
+          Flexible(child: PostReactButton(post.reactions.mine, fg: fg, onPick: (r) => _react(s, r))),
+          const SizedBox(width: 8),
+          // Takes what the button leaves; on a narrow card or big text it shrinks rather than overflows.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Semantics(
+                button: true,
+                label: 'Comments, ${post.commentCount}',
+                excludeSemantics: true,
                 onTap: () => showComments(context, s, post.id),
-                child: SizedBox(
-                  height: 44,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      AppIcon('comment', size: 20, color: ink),
-                      const SizedBox(width: 6),
-                      Text('Comments (${post.commentCount})', style: Txt.sub(ink, w: w600)),
-                    ]),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showComments(context, s, post.id),
+                  child: SizedBox(
+                    height: 44,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        AppIcon('comment', size: 20, color: ink),
+                        const SizedBox(width: 6),
+                        Text('Comments (${post.commentCount})', style: Txt.sub(ink, w: w600)),
+                      ]),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
+        ]),
       ]),
     );
   }
 
-  Future<void> _react(BuildContext context, AppState s, Reaction r) async {
-    HapticFeedback.selectionClick();
-    if (!await s.feed.toggle(post.id, r)) s.toast('Couldn’t save your reaction. Try again.');
-  }
-}
-
-class _ReactBtn extends StatefulWidget {
-  const _ReactBtn({required this.icon, required this.iconOn, required this.label, required this.count, required this.on, required this.ink, required this.onInk, required this.wash, required this.onTap});
-  final String icon, iconOn, label;
-  final int count;
-  final bool on;
-  final Color ink, onInk, wash;
-  final VoidCallback onTap;
-
-  @override
-  State<_ReactBtn> createState() => _ReactBtnState();
-}
-
-class _ReactBtnState extends State<_ReactBtn> with SingleTickerProviderStateMixin {
-  late final _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
-
-  @override
-  void didUpdateWidget(_ReactBtn old) {
-    super.didUpdateWidget(old);
-    if (widget.on && !old.on && !MediaQuery.disableAnimationsOf(context)) _pop.forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _pop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final col = widget.on ? widget.onInk : widget.ink;
-    return Semantics(
-      button: true,
-      toggled: widget.on,
-      label: '${widget.label}, ${widget.count}',
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: SizedBox(
-          height: 44,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Ease.css,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(color: widget.on ? widget.wash : const Color(0x00000000), borderRadius: BorderRadius.circular(22)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              // A small pop when it turns on: up to 1.4x and back.
-              AnimatedBuilder(
-                animation: _pop,
-                builder: (context, child) => Transform.scale(scale: 1 + .4 * math.sin(math.pi * _pop.value), child: child),
-                child: AppIcon(widget.on ? widget.iconOn : widget.icon, size: 20, color: col),
-              ),
-              const SizedBox(width: 6),
-              Text('${widget.count}', style: Txt.sub(col, w: w700).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The comments of a post and a field to write one. The sheet is its own route, outside AppScope, so it gets the app.
-Future<void> showComments(BuildContext context, AppState s, String postId) => showGlassSheet(context, (_) => _CommentsSheet(feed: s.feed, postId: postId));
-
-class _CommentsSheet extends StatefulWidget {
-  const _CommentsSheet({required this.feed, required this.postId});
-  final FeedController feed;
-  final String postId;
-
-  @override
-  State<_CommentsSheet> createState() => _CommentsSheetState();
-}
-
-class _CommentsSheetState extends State<_CommentsSheet> {
-  List<FeedComment>? _list;
-  bool _failed = false, _sending = false, _sendFailed = false;
-  final _text = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _failed = false;
-      _list = null;
-    });
-    try {
-      final l = await widget.feed.comments(widget.postId);
-      if (mounted) setState(() => _list = l);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    }
-  }
-
-  Future<void> _send() async {
-    final t = _text.text.trim();
-    if (t.isEmpty || _sending || _list == null) return;
-    setState(() {
-      _sending = true;
-      _sendFailed = false;
-    });
-    final n = await widget.feed.addComment(widget.postId, t);
-    if (!mounted) return;
-    setState(() {
-      _sending = false;
-      if (n == null) {
-        _sendFailed = true; // the text stays, to send again
-      } else {
-        _list = [...?_list, n];
-        _text.clear();
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tokens;
-    final list = _list;
-    return GlassSheet(
-      step: 'comments',
-      children: [
-        SheetHead('Comments', list == null ? 'Loading…' : (list.isEmpty ? 'Be the first to comment' : '${list.length} on this post')),
-        if (_failed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Couldn’t load the comments.', style: Txt.body(c.sub)),
-              LinkBtn(bold: 'Retry', onTap: _load, top: 8, align: Alignment.centerLeft),
-            ]),
-          )
-        else if (list == null)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Center(child: _Spinner()))
-        else
-          for (final m in list) _CommentRow(m),
-        if (_sendFailed) ErrMsg('Couldn’t send your comment. Try again.', show: true, top: 0),
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: GlassField(
-            controller: _text,
-            hint: 'Write a comment',
-            mb: 0,
-            keyboard: TextInputType.multiline,
-            onSubmit: _send,
-            trailing: Semantics(
-              button: true,
-              label: 'Send comment',
-              excludeSemantics: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _send,
-                child: SizedBox(width: 40, height: 44, child: Center(child: _sending ? const _Spinner() : AppIcon('send', color: c.primaryInk))),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Spinner extends StatelessWidget {
-  const _Spinner();
-  @override
-  Widget build(BuildContext context) => SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: context.tokens.primaryInk));
-}
-
-class _CommentRow extends StatelessWidget {
-  const _CommentRow(this.m);
-  final FeedComment m;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Orb(size: 36, child: Text((m.author.isEmpty ? '?' : m.author.substring(0, 1)).toUpperCase(), style: ts(14, w: w700, c: c.ink, ls: 0))),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text.rich(TextSpan(children: [
-              TextSpan(text: m.author, style: Txt.sub(c.ink, w: w700)),
-              TextSpan(text: '  ${relativeTime(m.at, DateTime.now())}', style: Txt.sub(c.sub)),
-            ])),
-            const SizedBox(height: 2),
-            Text(m.text, style: Txt.body(c.ink)),
-          ]),
-        ),
-      ]),
-    );
+  Future<void> _react(AppState s, Reaction? r) async {
+    if (!await s.feed.react(post.id, r)) s.toast('Couldn’t save your reaction. Try again.');
   }
 }
 
