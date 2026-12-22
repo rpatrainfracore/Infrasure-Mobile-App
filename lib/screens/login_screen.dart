@@ -5,12 +5,15 @@ import '../app/app_state.dart';
 import '../app/routes.dart';
 import '../core/icons.dart';
 import '../tenant/client.dart';
+import '../tenant/settings.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
+import 'otp_screen.dart';
 
-/// `#login` — sign in to the connected society: password, OTP, SSO (only the ways it allows).
+/// `#login` — sign in to the connected society: password, OTP, SSO (only the ways it allows). With one way only, that
+/// is the screen itself: just OTP is the OTP form, just SSO is its buttons.
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
@@ -19,7 +22,11 @@ class LoginScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final client = s.client;
     // The society's settings decide; until they are known, password only.
-    bool has(AuthMethod m) => s.settings?.allows(m) ?? m == AuthMethod.password;
+    final allowed = s.settings ?? ClientSettings.passwordOnly;
+    final pw = allowed.allows(AuthMethod.password), otp = allowed.allows(AuthMethod.otp);
+    final google = allowed.allows(AuthMethod.google), microsoft = allowed.allows(AuthMethod.microsoft);
+    if (otp && !pw && !google && !microsoft) return const OtpScreen(reset: false, root: true);
+    final ssoOnly = !pw && !otp;
 
     Future<void> sso(AuthMethod p, String name) async {
       s.toast('Signing in with $name…');
@@ -37,11 +44,15 @@ class LoginScreen extends StatelessWidget {
 
     void edited(String _) => s.setLoginErr(null);
 
-    final google = has(AuthMethod.google), microsoft = has(AuthMethod.microsoft);
+    void openOtp() {
+      s.ol.reset();
+      context.push(Paths.otp);
+    }
+
     return AuthPage(children: [
       const Brand(),
       AuthHead('Welcome back', client == null ? 'Sign in to manage your home, visitors and dues.' : 'Signing in to ${client.name}'),
-      if (has(AuthMethod.password)) ...[
+      if (pw) ...[
         const FieldLabel('Username or email'),
         GlassField(controller: s.loginId, icon: 'user', hint: 'Enter username or email', autofill: const ['username'], onChanged: edited),
         const FieldLabel('Password'),
@@ -57,17 +68,19 @@ class LoginScreen extends StatelessWidget {
         PrimaryBtn('Sign in', onTap: signIn),
         const SizedBox(height: 12),
       ],
-      if (has(AuthMethod.otp)) SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: () {
-        s.ol.reset();
-        context.push(Paths.otp);
-      }),
+      if (otp) pw ? SsoBtn(icon: const AppIcon('key', size: 20), label: 'Use OTP instead', onTap: openOtp) : PrimaryBtn('Sign in with OTP', onTap: openOtp),
       if (google || microsoft) ...[
-        const OrDivider('or continue with'),
-        Row(children: [
-          if (google) Expanded(child: SsoBtn(icon: const RawSvg(googleSvg), label: 'Google', onTap: () => sso(AuthMethod.google, 'Google'))),
-          if (google && microsoft) const SizedBox(width: 12),
-          if (microsoft) Expanded(child: SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Microsoft', onTap: () => sso(AuthMethod.microsoft, 'Microsoft'))),
-        ]),
+        if (!ssoOnly) const OrDivider('or continue with'),
+        if (ssoOnly) ...[
+          if (google) SsoBtn(icon: const RawSvg(googleSvg), label: 'Continue with Google', onTap: () => sso(AuthMethod.google, 'Google')),
+          if (google && microsoft) const SizedBox(height: 12),
+          if (microsoft) SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Continue with Microsoft', onTap: () => sso(AuthMethod.microsoft, 'Microsoft')),
+        ] else
+          Row(children: [
+            if (google) Expanded(child: SsoBtn(icon: const RawSvg(googleSvg), label: 'Google', onTap: () => sso(AuthMethod.google, 'Google'))),
+            if (google && microsoft) const SizedBox(width: 12),
+            if (microsoft) Expanded(child: SsoBtn(icon: const RawSvg(microsoftSvg), label: 'Microsoft', onTap: () => sso(AuthMethod.microsoft, 'Microsoft'))),
+          ]),
       ],
       LinkBtn(plain: 'Not your society? ', bold: 'Change', onTap: s.leave),
     ]);

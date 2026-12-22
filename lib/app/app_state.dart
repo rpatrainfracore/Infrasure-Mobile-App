@@ -231,11 +231,16 @@ class AppState extends ChangeNotifier {
     setRegErr(regNoError(v));
     if (regErr != null) return;
     final ClientConfig c;
-    final ClientSettings st;
+    ClientSettings? fresh; // null: the server could not be asked
     try {
-      (c, st) = await busyWhile(() async {
+      c = await busyWhile(() async {
         final c = await logos.attach(await connectClient(tenants, v));
-        return (c, await settingsRepo.fetch(c.clientId));
+        try {
+          fresh = await settingsRepo.fetch(c.clientId);
+        } catch (e) {
+          debugPrint('Client settings not fetched, using the saved ones: $e');
+        }
+        return c;
       });
     } on TenantException catch (e) {
       return setRegErr(e.error.message);
@@ -243,9 +248,11 @@ class AppState extends ChangeNotifier {
       return setRegErr(TenantError.network.message); // timeouts, no connection
     }
     client = c;
-    settings = st;
+    // No answer: what was saved for this society, else password only (never saved as if the server had said it).
+    settings = fresh ?? await clients.savedSettings(c) ?? ClientSettings.passwordOnly;
     await _keep(clients.saveClient(c));
-    await _keep(clients.saveSettings(c, st));
+    final st = fresh;
+    if (st != null) await _keep(clients.saveSettings(c, st));
     await brand.select(c.brand);
     toast('Connected to ${c.name}'); // the router moves to Login now that there is a society
   }
@@ -258,6 +265,17 @@ class AppState extends ChangeNotifier {
     if (c == null) return;
     recheckClient().ignore();
     if (!locked && session != null) checkSession().ignore();
+    await refreshSettings();
+  }
+
+  /// Asks the server for the society's settings (how residents may sign in) again, quietly: the saved ones stay when it
+  /// cannot answer. At start and on resume, with the society check. One at a time: a second call gets the one running.
+  Future<void> refreshSettings() => _refreshing ??= _refreshSettings().whenComplete(() => _refreshing = null);
+  Future<void>? _refreshing;
+
+  Future<void> _refreshSettings() async {
+    final c = client;
+    if (c == null) return;
     try {
       final st = await settingsRepo.fetch(c.clientId);
       if (client != c) return; // left meanwhile
@@ -457,7 +475,11 @@ class AppState extends ChangeNotifier {
     } else if (st == AppLifecycleState.resumed) {
       final at = _bgAt;
       _bgAt = null;
-      if (at != null) recheckClient().ignore(); // back from the background: a new logo or a switched-off society shows
+      if (at != null) {
+        // Back from the background: a new logo, a switched-off society or other sign-in methods show.
+        recheckClient().ignore();
+        refreshSettings().ignore();
+      }
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
         lockMsg = null;

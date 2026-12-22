@@ -71,6 +71,15 @@ class ClientStore {
   Future<Session?> session(ClientConfig c) async => Session.tryParse(await _s.read(_sessionKey(c)));
   Future<void> saveSettings(ClientConfig c, ClientSettings s) => _s.write(_settingsKey(c), s.encode());
 
+  /// The settings last saved for [c], or null.
+  Future<ClientSettings?> savedSettings(ClientConfig c) async {
+    try {
+      return ClientSettings.tryParse(await _s.read(_settingsKey(c)));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Biometric unlock for [c]: 'on', 'off' (turned off or declined), or null (never asked).
   Future<String?> bio(ClientConfig c) => _s.read(_bioKey(c));
   Future<void> saveBio(ClientConfig c, bool on) => _s.write(_bioKey(c), on ? 'on' : 'off');

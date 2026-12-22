@@ -10,7 +10,11 @@ class ClientSettings {
   /// Further settings as the server sends them, for features that read them later.
   final Map<String, Object?> params;
 
-  bool allows(AuthMethod m) => authMethods.contains(m);
+  /// What the app uses until it has heard from the server, and when it cannot be asked and nothing is saved.
+  static const passwordOnly = ClientSettings(authMethods: [AuthMethod.password]);
+
+  /// Nothing allowed at all counts as password only: a resident is never locked out of the screen.
+  bool allows(AuthMethod m) => authMethods.isEmpty ? m == AuthMethod.password : authMethods.contains(m);
 
   String encode() => jsonEncode({'authMethods': [for (final m in authMethods) m.name], 'params': params});
 
