@@ -236,7 +236,7 @@ class AppState extends ChangeNotifier {
       c = await busyWhile(() async {
         final c = await logos.attach(await connectClient(tenants, v));
         try {
-          fresh = await settingsRepo.fetch(c.clientId);
+          fresh = await settingsRepo.fetch(c);
         } catch (e) {
           debugPrint('Client settings not fetched, using the saved ones: $e');
         }
@@ -257,7 +257,7 @@ class AppState extends ChangeNotifier {
     toast('Connected to ${c.name}'); // the router moves to Login now that there is a society
   }
 
-  /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the cached
+  /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the saved
   /// ones stay if this fails), and check an open session with the server (a locked one is checked after the fingerprint).
   Future<void> startup() async {
     bioAvailable = await bio.available();
@@ -277,7 +277,7 @@ class AppState extends ChangeNotifier {
     final c = client;
     if (c == null) return;
     try {
-      final st = await settingsRepo.fetch(c.clientId);
+      final st = await settingsRepo.fetch(c);
       if (client != c) return; // left meanwhile
       settings = st;
       await _keep(clients.saveSettings(c, st));
@@ -316,6 +316,11 @@ class AppState extends ChangeNotifier {
     if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
     if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
     notifyListeners();
+    if (old.mobileToken != fresh.mobileToken) {
+      // The settings call may have gone out with the old token (or none): ask again with this one.
+      await _refreshing;
+      refreshSettings().ignore();
+    }
   }
 
   /// Signs in to the connected society with [f] (password, OTP or SSO): keeps the tokens with it and opens Home.

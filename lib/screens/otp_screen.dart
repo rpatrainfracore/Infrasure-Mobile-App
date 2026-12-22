@@ -10,11 +10,8 @@ import '../widgets/layouts.dart';
 
 /// `#otplogin` and `#reset` — both use `otpSetup()`; any 6-digit OTP is accepted (demo).
 class OtpScreen extends StatelessWidget {
-  const OtpScreen({super.key, required this.reset, this.root = false});
+  const OtpScreen({super.key, required this.reset});
   final bool reset;
-
-  /// The society allows no other way in, so this is the sign-in screen itself, not a step from it: no Back.
-  final bool root;
 
   @override
   Widget build(BuildContext context) {
@@ -91,14 +88,11 @@ class OtpScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: f,
       builder: (context, _) => AuthPage(children: [
-        if (!root) BackBtn(onTap: () => goBack(context)),
+        BackBtn(onTap: () => goBack(context)),
         const Brand(),
-        if (reset)
-          const AuthHead('Reset your password', 'Enter your username or email. We’ll send an OTP to confirm it’s you.')
-        else if (root)
-          AuthHead('Welcome back', 'Signing in to ${s.client?.name ?? 'your society'}. Enter your username or email and we’ll send you an OTP.')
-        else
-          const AuthHead('Sign in with OTP', 'Enter your username or email. We’ll send you an OTP to sign in.'),
+        reset
+            ? const AuthHead('Reset your password', 'Enter your username or email. We’ll send an OTP to confirm it’s you.')
+            : const AuthHead('Sign in with OTP', 'Enter your username or email. We’ll send you an OTP to sign in.'),
         const FieldLabel('Username or email'),
         GlassField(
           controller: f.id,
@@ -156,7 +150,6 @@ class OtpScreen extends StatelessWidget {
             },
           ),
         ],
-        if (root) LinkBtn(plain: 'Not your society? ', bold: 'Change', onTap: s.leave),
       ]),
     );
   }

@@ -52,10 +52,12 @@ class ClientConfig {
     this.isVerified = true,
     this.amcStatus,
     this.amcDueDate,
+    this.mobileToken,
   });
 
   /// From the central ERP's `GET /api/mobile-app/client` `data`. [regNo] is the number the resident typed. Any field
-  /// may be missing or null; ids may come as strings or numbers. Its contact details and mobile_token are not kept.
+  /// may be missing or null; ids may come as strings or numbers. Its contact details are not kept; its mobile_token is
+  /// ([mobileToken]).
   factory ClientConfig.fromErp(Map<String, Object?> d, {required String regNo}) {
     String? str(String k) => switch (d[k]) { null => null, final v => '$v'.trim().isEmpty ? null : '$v'.trim() };
     bool one(String k, String alt) => '${d[k] ?? d[alt]}' == '1' || (d[k] ?? d[alt]) == true;
@@ -73,6 +75,7 @@ class ClientConfig {
       isVerified: one('isVerified', 'is_verified'),
       amcStatus: str('amc_status'),
       amcDueDate: str('amc_due_date'),
+      mobileToken: str('mobile_token'),
     );
   }
 
@@ -94,6 +97,10 @@ class ClientConfig {
   final String status;
   final String? amcStatus, amcDueDate;
 
+  /// The society's own token for its login-settings call (sent as Bearer), from the ERP. Never part of [toJson]: the
+  /// [ClientStore] keeps it apart in secure storage, and nothing prints or logs it. Null when the ERP sent none.
+  final String? mobileToken;
+
   /// Its look: its downloaded ERP logo and the colours read from it; Infrasure's while it has none.
   BrandConfig get brand => BrandConfig(name: name, logoAsset: infrasure.logoAsset, logoFile: logoFile);
 
@@ -103,7 +110,9 @@ class ClientConfig {
   @override
   int get hashCode => Object.hash(clientId, baseUrl);
 
-  ClientConfig withLogoFile(String? f) => ClientConfig(
+  static const _same = Object();
+
+  ClientConfig _with({Object? logoFile = _same, Object? mobileToken = _same}) => ClientConfig(
         clientId: clientId,
         regNo: regNo,
         name: name,
@@ -113,13 +122,17 @@ class ClientConfig {
         projectId: projectId,
         logoUrl: logoUrl,
         logoPath: logoPath,
-        logoFile: f,
+        logoFile: identical(logoFile, _same) ? this.logoFile : logoFile as String?,
         isActive: isActive,
         status: status,
         isVerified: isVerified,
         amcStatus: amcStatus,
         amcDueDate: amcDueDate,
+        mobileToken: identical(mobileToken, _same) ? this.mobileToken : mobileToken as String?,
       );
+
+  ClientConfig withLogoFile(String? f) => _with(logoFile: f);
+  ClientConfig withMobileToken(String? t) => _with(mobileToken: t);
 
   Map<String, Object?> toJson() => {
         'clientId': clientId,

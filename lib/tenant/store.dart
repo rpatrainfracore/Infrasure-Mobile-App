@@ -47,12 +47,14 @@ class ClientStore {
   static String _userKey(ClientConfig c) => 'user.${c.clientId}';
   static String _hideKey(ClientConfig c) => 'hide.${c.clientId}';
   static String _searchKey(ClientConfig c) => 'search.${c.clientId}';
+  static String _tokenKey(ClientConfig c) => 'token.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
     try {
-      final c = ClientConfig.tryParse(await _s.read(_clientKey));
+      var c = ClientConfig.tryParse(await _s.read(_clientKey));
       if (c == null) return (null, null, null);
+      c = c.withMobileToken(await _s.read(_tokenKey(c)));
       final s = Session.tryParse(await _s.read(_sessionKey(c)));
       return (c, s != null && s.valid ? s : null, ClientSettings.tryParse(await _s.read(_settingsKey(c))));
     } catch (e) {
@@ -64,7 +66,13 @@ class ClientStore {
     }
   }
 
-  Future<void> saveClient(ClientConfig c) => _s.write(_clientKey, c.encode());
+  /// Keeps [c] and, apart from it, its mobile token (the ERP sent none: the old one goes).
+  Future<void> saveClient(ClientConfig c) async {
+    final t = c.mobileToken;
+    await (t == null ? _s.delete(_tokenKey(c)) : _s.write(_tokenKey(c), t));
+    await _s.write(_clientKey, c.encode());
+  }
+
   Future<void> saveSession(ClientConfig c, Session s) => _s.write(_sessionKey(c), s.encode());
 
   /// [c]'s saved session, valid or not.
@@ -109,7 +117,7 @@ class ClientStore {
     await _s.delete(_sessionKey(c));
   }
 
-  /// Forgets [c]'s tokens, biometric setting, username and the society itself.
+  /// Forgets [c]'s tokens (session and mobile), biometric setting, username and the society itself.
   Future<void> forget(ClientConfig c) async {
     await _s.delete(_sessionKey(c));
     await _s.delete(_settingsKey(c));
@@ -117,6 +125,7 @@ class ClientStore {
     await _s.delete(_userKey(c));
     await _s.delete(_hideKey(c));
     await _s.delete(_searchKey(c));
+    await _s.delete(_tokenKey(c));
     await _s.delete(_clientKey);
   }
 }

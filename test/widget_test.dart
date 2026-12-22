@@ -231,9 +231,10 @@ void main() {
 
   test('client settings: sign-in methods per society, password only for an unknown one', () async {
     final r = MockClientSettingsRepository(delay: Duration.zero);
-    expect((await r.fetch('lakeview')).authMethods, [AuthMethod.password, AuthMethod.google]);
-    expect((await r.fetch('nobody')).authMethods, [AuthMethod.password]);
-    final back = ClientSettings.tryParse((await r.fetch('greenmeadows')).encode())!;
+    ClientConfig society(String id) => ClientConfig(clientId: id, regNo: '1234', name: id, baseUrl: 'https://$id.infrasure-tech.com');
+    expect((await r.fetch(society('lakeview'))).authMethods, [AuthMethod.password, AuthMethod.google]);
+    expect((await r.fetch(society('nobody'))).authMethods, [AuthMethod.password]);
+    final back = ClientSettings.tryParse((await r.fetch(society('greenmeadows'))).encode())!;
     expect(back.authMethods, [AuthMethod.password, AuthMethod.otp]);
     expect(back.params['otpLength'], 6);
   });
