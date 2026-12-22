@@ -33,6 +33,10 @@ class HomeScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final c = context.tokens;
     final h = DateTime.now().hour;
+    final me = s.me;
+    final name = me?.name ?? DemoResidentData.firstName;
+    final lot = me == null ? DemoResidentData.flat : me.lotNumber;
+    final place = me?.buildingName ?? ClientScope.nameOf(context);
     void soon() => s.toast('Coming soon — we’re working on it');
     final subStyle = Txt.sub(c.sub);
 
@@ -83,7 +87,7 @@ class HomeScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Each on one line: on a narrow phone or with big text it shrinks beside the buttons.
                 FittedBox(fit: BoxFit.scaleDown, child: Text(h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,', style: Txt.body(c.sub))),
-                FittedBox(fit: BoxFit.scaleDown, child: Text(DemoResidentData.firstName, style: Txt.display(c.ink))),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(name, style: Txt.display(c.ink))),
               ]),
             ),
             const SizedBox(width: 8),
@@ -107,20 +111,20 @@ class HomeScreen extends StatelessWidget {
                 border: c.avatarBorder,
                 insets: [sh(0, -5, 8, 0, c.avatarInset)],
                 shadows: [sh(0, 8, 18, -8, c.avatarGlow)],
-                child: Center(child: Text(DemoResidentData.firstName[0], style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
+                child: Center(child: Text(name[0].toUpperCase(), style: ts(18, w: w700, c: c.avatarInk, ls: 0))),
               ),
             ),
           ]),
           const SizedBox(height: 10),
-          // The flat, then the society's own logo and name from the ERP.
+          // The lot, then the society's own logo and the building (the society's name before a building is known).
           Glass(
             radius: 999,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('${DemoResidentData.flat} · ', style: Txt.sub(c.sub, w: w600)),
+              if (lot != null) Text('$lot · ', style: Txt.sub(c.sub, w: w600)),
               const BrandLogo(height: 18),
               const SizedBox(width: 6),
-              Flexible(child: Text(ClientScope.nameOf(context), maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
+              Flexible(child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
             ]),
           ),
         ]),

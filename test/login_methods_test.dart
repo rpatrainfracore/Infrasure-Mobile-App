@@ -1,19 +1,16 @@
-import 'dart:convert';
-
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/tenant/auth.dart';
-import 'package:community_app/tenant/biometrics.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'demo_societies.dart';
+import 'fakes.dart';
 import 'nav.dart';
 import 'tracking.dart';
 
@@ -34,22 +31,6 @@ class _Server implements ClientSettingsRepository {
   }
 }
 
-/// A phone without biometrics (the real service waits on a plugin a widget test does not have).
-class _NoBio implements BiometricService {
-  @override
-  Future<bool> available() async => false;
-  @override
-  Future<BioOutcome> authenticate(String reason) async => BioOutcome.unavailable;
-  @override
-  Future<BioOutcome> devicePin(String reason) async => BioOutcome.unavailable;
-  @override
-  Future<void> createKey(String id) async {}
-  @override
-  Future<bool> changed(String id) async => false;
-  @override
-  Future<void> deleteKey(String id) async {}
-}
-
 class _Auth extends MockAuthRepository {
   _Auth() : super(delay: Duration.zero);
   int ssoCalls = 0;
@@ -59,25 +40,6 @@ class _Auth extends MockAuthRepository {
     return super.sso(c, provider);
   }
 }
-
-/// The network, scripted per request.
-class _FakeHttp implements HttpClientAdapter {
-  _FakeHttp(this.answer);
-  final Future<ResponseBody> Function(RequestOptions o) answer;
-  final seen = <RequestOptions>[];
-  @override
-  Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? body, Future<void>? cancel) {
-    seen.add(o);
-    return answer(o);
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
-ResponseBody _json(int code, Object body) => ResponseBody.fromString(jsonEncode(body), code, headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    });
 
 const _token = 'tok-1004-secret';
 const _c1004 = ClientConfig(clientId: '1004', regNo: '1004', name: 'Infracore Technologies (Dhruvi)', baseUrl: 'https://test.infrasure-tech.com', projectId: '3', mobileToken: _token);
@@ -95,14 +57,14 @@ Map<String, Object?> _sample({Object? clientId = '1004', Object? status = true, 
       },
     };
 
-(HttpClientSettingsRepository, _FakeHttp) _repo(Future<ResponseBody> Function(RequestOptions o) answer) {
-  final http = _FakeHttp(answer);
+(HttpClientSettingsRepository, FakeHttp) _repo(Future<ResponseBody> Function(RequestOptions o) answer) {
+  final http = FakeHttp(answer);
   return (HttpClientSettingsRepository(adapter: http), http);
 }
 
 /// What the settings API says for [body], as the methods allowed.
 Future<List<AuthMethod>> _allowed(Object body, {ClientConfig c = _c1004}) async {
-  final (r, _) = _repo((o) async => _json(200, body));
+  final (r, _) = _repo((o) async => jsonResponse(200, body));
   return (await r.fetch(c)).authMethods;
 }
 
@@ -121,7 +83,7 @@ AppState _state(ClientSettingsRepository server, {ClientSettings? settings, Memo
       tenants: MockTenantRepository(delay: Duration.zero, clients: societies ?? demoClients),
       settingsRepo: server,
       auth: auth ?? MockAuthRepository(delay: Duration.zero),
-      bio: _NoBio(),
+      bio: NoBio(),
       clients: ClientStore(mem ?? MemoryStore()),
       client: client ?? _green,
       settings: settings,
@@ -147,7 +109,7 @@ void main() {
 
   group('the login-settings API', () {
     test('its sample: OTP and Microsoft on, Google off; password always; the call carries the mobile token', () async {
-      final (r, http) = _repo((o) async => _json(200, _sample()));
+      final (r, http) = _repo((o) async => jsonResponse(200, _sample()));
       expect((await r.fetch(_c1004)).authMethods, [AuthMethod.password, AuthMethod.otp, AuthMethod.microsoft]);
       final o = http.seen.single;
       expect((o.uri.toString(), o.method, o.headers['Authorization']), ('https://test.infrasure-tech.com/api/mobile-app/login-settings?clientId=1004', 'GET', 'Bearer $_token'));
@@ -179,28 +141,28 @@ void main() {
     });
 
     test('an answer for another client is not used', () async {
-      final (r, _) = _repo((o) async => _json(200, _sample(clientId: '1005')));
+      final (r, _) = _repo((o) async => jsonResponse(200, _sample(clientId: '1005')));
       expect(await _fails(r.fetch(_c1004)), isA<SettingsException>());
       expect(await _allowed(_sample(clientId: 1004)), [AuthMethod.password, AuthMethod.otp, AuthMethod.microsoft], reason: 'a number reads the same');
       for (final other in [null, '', ' 10 04']) {
-        final (r, _) = _repo((o) async => _json(200, _sample(clientId: other)));
+        final (r, _) = _repo((o) async => jsonResponse(200, _sample(clientId: other)));
         expect(await _fails(r.fetch(_c1004)), isA<SettingsException>(), reason: '$other');
       }
     });
 
     test('status false, 401, 403, 404, 500, no network, a timeout and unreadable answers all throw', () async {
       final cases = <Future<ResponseBody> Function(RequestOptions)>[
-        (o) async => _json(200, _sample(status: false)),
-        (o) async => _json(401, {'message': 'Unauthenticated'}),
-        (o) async => _json(403, {}),
-        (o) async => _json(404, {}),
-        (o) async => _json(500, {}),
+        (o) async => jsonResponse(200, _sample(status: false)),
+        (o) async => jsonResponse(401, {'message': 'Unauthenticated'}),
+        (o) async => jsonResponse(403, {}),
+        (o) async => jsonResponse(404, {}),
+        (o) async => jsonResponse(500, {}),
         (o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionError),
         (o) async => throw DioException(requestOptions: o, type: DioExceptionType.connectionTimeout),
         (o) async => ResponseBody.fromString('<html>oops</html>', 200, headers: {Headers.contentTypeHeader: [Headers.textPlainContentType]}),
-        (o) async => _json(200, {'status': true, 'data': null}),
-        (o) async => _json(200, {'status': true, 'data': {'client_id': '1004', 'settings': 'Yes'}}),
-        (o) async => _json(200, [1, 2]),
+        (o) async => jsonResponse(200, {'status': true, 'data': null}),
+        (o) async => jsonResponse(200, {'status': true, 'data': {'client_id': '1004', 'settings': 'Yes'}}),
+        (o) async => jsonResponse(200, [1, 2]),
       ];
       for (var i = 0; i < cases.length; i++) {
         final (r, _) = _repo(cases[i]);
@@ -210,14 +172,14 @@ void main() {
 
     test('with no mobile token nothing is sent; nor to a server off the allowed domains', () async {
       for (final c in [_c1004.withMobileToken(null), _c1004.withMobileToken(''), ClientConfig(clientId: '1004', regNo: '1004', name: 'x', baseUrl: 'https://evil.example.com', mobileToken: _token)]) {
-        final (r, http) = _repo((o) async => _json(200, _sample()));
+        final (r, http) = _repo((o) async => jsonResponse(200, _sample()));
         expect(await _fails(r.fetch(c)), isA<SettingsException>());
         expect(http.seen, isEmpty);
       }
     });
 
     test('an error says why, never the token or the address', () async {
-      final (r, _) = _repo((o) async => _json(401, {'message': 'Unauthenticated'}));
+      final (r, _) = _repo((o) async => jsonResponse(401, {'message': 'Unauthenticated'}));
       final e = await _fails(r.fetch(_c1004));
       expect('$e', 'SettingsException(HTTP 401)');
     });
@@ -298,7 +260,7 @@ void main() {
 
     test('no token (the ERP gives none): the settings server is not asked, and the saved settings stay', () async {
       const saved = ClientSettings(authMethods: [AuthMethod.password, AuthMethod.microsoft]);
-      final http = _FakeHttp((o) async => _json(200, _sample()));
+      final http = FakeHttp((o) async => jsonResponse(200, _sample()));
       final mem = MemoryStore();
       final s = _state(HttpClientSettingsRepository(adapter: http), mem: mem, client: _c1004.withMobileToken(null), settings: saved, societies: [_c1004.withMobileToken(null)]);
       await s.startup();
@@ -313,7 +275,7 @@ void main() {
       final old = debugPrint;
       debugPrint = (m, {wrapWidth}) => logs.add(m ?? '');
       addTearDown(() => debugPrint = old);
-      final http = _FakeHttp((o) async => _json(401, {'message': 'Unauthenticated'}));
+      final http = FakeHttp((o) async => jsonResponse(401, {'message': 'Unauthenticated'}));
       final s = _state(HttpClientSettingsRepository(adapter: http), client: _c1004, settings: const ClientSettings(authMethods: [AuthMethod.password, AuthMethod.otp]), societies: [_c1004]);
       await s.startup();
       s.lifecycle(AppLifecycleState.paused);

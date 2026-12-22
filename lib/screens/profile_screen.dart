@@ -16,6 +16,14 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
+    final me = AppScope.of(context).me;
+    // The signed-in resident's own data; the demo resident's for a demo server's session.
+    final name = me == null ? DemoResidentData.fullName : (me.fullName ?? me.name);
+    final role = me == null ? '${DemoResidentData.role} · ${DemoResidentData.flat}' : [?me.residenceType, ?me.lotNumber].join(' · ');
+    final place = me == null ? DemoResidentData.place : me.buildingName;
+    final contact = me == null
+        ? [('Phone', DemoResidentData.phone), ('Owner ID', DemoResidentData.ownerId)]
+        : [('Username', me.username), if (me.email != null) ('Email', me.email!), if (me.mobile != null) ('Mobile', me.mobile!), if (me.ownerId != null) ('Owner ID', me.ownerId!)];
     Widget kv(String k, String v, {bool last = false}) => Container(
           padding: const EdgeInsets.symmetric(vertical: 15),
           decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider, width: borderPx(context)))),
@@ -42,20 +50,23 @@ class ProfileScreen extends StatelessWidget {
               ],
               insets: [sh(0, -8, 14, 0, c.heroInsetLo), sh(0, 2, 3, 0, c.heroInsetHi)],
               shadows: [sh(0, 16, 28, -12, c.accent)],
-              child: Center(child: Text(DemoResidentData.firstName[0], style: ts(34, w: w700, c: c.heroInk))),
+              child: Center(child: Text(name[0].toUpperCase(), style: ts(34, w: w700, c: c.heroInk))),
             ),
             const SizedBox(height: 14),
-            Text(DemoResidentData.fullName, style: Txt.display(c.ink)),
+            Text(name, textAlign: TextAlign.center, style: Txt.display(c.ink)),
             const SizedBox(height: 8),
-            CssBox(
-              radius: 20,
-              color: c.accentSoft,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              insets: [sh(0, 1, 0, 0, c.avatarBorder)],
-              child: Text('${DemoResidentData.role} · ${DemoResidentData.flat}', style: Txt.sub(c.accentInk, w: w700)),
-            ),
-            const SizedBox(height: 10),
-            Text(DemoResidentData.place, textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+            if (role.isNotEmpty)
+              CssBox(
+                radius: 20,
+                color: c.accentSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                insets: [sh(0, 1, 0, 0, c.avatarBorder)],
+                child: Text(role, style: Txt.sub(c.accentInk, w: w700)),
+              ),
+            if (place != null) ...[
+              const SizedBox(height: 10),
+              Text(place, textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+            ],
           ]),
         ),
       ),
@@ -64,13 +75,13 @@ class ProfileScreen extends StatelessWidget {
       ItemCard(
         button: false,
         title: ClientScope.nameOf(context),
-        sub: '${DemoResidentData.role} · ${DemoResidentData.flat}',
+        sub: role.isEmpty ? null : role,
         leading: const Orb(child: BrandLogo(height: 26, width: 26)),
       ),
       const H3('Contact details'),
       Glass(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        child: Column(children: [kv('Phone', DemoResidentData.phone), kv('Owner ID', DemoResidentData.ownerId, last: true)]),
+        child: Column(children: [for (final (i, (k, v)) in contact.indexed) kv(k, v, last: i == contact.length - 1)]),
       ),
       const H3('Household'),
       for (final (name, relation) in DemoResidentData.household)

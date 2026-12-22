@@ -8,6 +8,7 @@ import '../tenant/auth.dart';
 import '../feed/feed.dart';
 import '../feed/feed_controller.dart';
 import '../tenant/biometrics.dart';
+import '../tenant/buildings.dart';
 import '../tenant/client.dart';
 import '../tenant/demo_resident.dart';
 import '../tenant/launcher_icon.dart';
@@ -21,7 +22,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -31,6 +32,7 @@ class AppState extends ChangeNotifier {
         locked = bioOn && client != null && session != null,
         gateway = gateway ?? MockPaymentGateway(),
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
+        buildingRepo = buildingRepo ?? MockBuildingRepository(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
         brand = brand ?? BrandController();
@@ -46,6 +48,7 @@ class AppState extends ChangeNotifier {
   /// Card and net banking payments (test mode until a real gateway is wired in).
   final PaymentGateway gateway;
   final ClientSettingsRepository settingsRepo;
+  final BuildingRepository buildingRepo;
   final AuthRepository auth;
   final ClientStore clients;
   final BiometricService bio;
@@ -98,11 +101,26 @@ class AppState extends ChangeNotifier {
   ClientConfig? client;
   Session? session;
 
+  /// Who is signed in, from the society's login answer: null with no session, and for the demo servers' sessions (the
+  /// screens then show the demo resident).
+  SessionContext? get me => session?.context;
+
+  /// The financial year to show: the server's label; "Not set" when a real sign-in came without one; the demo's for a
+  /// demo server's session.
+  String get financialYear => me == null ? '2025–26' : (me!.financialYearLabel ?? 'Not set');
+
   /// The connected society's name from the ERP, wherever the app says who it is; Infrasure's with none.
   String get clientName => client?.name ?? infrasure.name;
 
   /// The connected society's settings (sign-in methods and more), cached and refreshed at startup.
   ClientSettings? settings;
+
+  /// The sign-in screen's Building field: the society's buildings (null until loaded), whether they are loading, why
+  /// they could not be, and the one the resident chose (the last one for this society, or the only one).
+  List<Building>? buildings;
+  bool buildingsLoading = false;
+  String? buildingsErr;
+  Building? building;
 
   bool splash = true, busy = false;
 
@@ -257,6 +275,45 @@ class AppState extends ChangeNotifier {
     toast('Connected to ${c.name}'); // the router moves to Login now that there is a society
   }
 
+  /// Loads the society's buildings for the sign-in screen (a no-op while loading, or once loaded unless [retry]). A
+  /// failure or an empty list is shown there with Retry.
+  Future<void> loadBuildings({bool retry = false}) async {
+    final c = client;
+    if (c == null || buildingsLoading || (buildings != null && !retry)) return;
+    buildingsLoading = true;
+    buildingsErr = null;
+    notifyListeners();
+    try {
+      final list = await buildingRepo.fetch(c);
+      if (client != c) return;
+      String? saved;
+      try {
+        saved = await clients.building(c);
+      } catch (_) {}
+      buildings = list;
+      building = list.where((b) => b.id == saved).firstOrNull ?? (list.length == 1 ? list.first : null);
+    } catch (e) {
+      debugPrint('Buildings not loaded: $e');
+      if (client == c) buildingsErr = e is BuildingsException && e.reason.startsWith('HTTP 4') ? 'We couldn’t load the buildings' : TenantError.network.message;
+    } finally {
+      buildingsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// What Sign in says while no building is chosen.
+  static const pickBuilding = 'Select your building';
+
+  /// The resident's choice in the Building field, remembered for this society.
+  void selectBuilding(Building b) {
+    final c = client;
+    if (c == null || building == b) return;
+    building = b;
+    if (loginErr == pickBuilding) loginErr = null;
+    notifyListeners();
+    _keep(clients.saveBuilding(c, b.id)).ignore();
+  }
+
   /// Startup work behind the splash: check the saved society with the ERP again, refresh its settings (the saved
   /// ones stay if this fails), and check an open session with the server (a locked one is checked after the fingerprint).
   Future<void> startup() async {
@@ -320,6 +377,7 @@ class AppState extends ChangeNotifier {
       // The settings call may have gone out with the old token (or none): ask again with this one.
       await _refreshing;
       refreshSettings().ignore();
+      loadBuildings().ignore(); // asked without a token before: only if there are none yet
     }
   }
 
@@ -340,11 +398,17 @@ class AppState extends ChangeNotifier {
       _offerBiometric(c).ignore();
       return null;
     } on AuthException catch (e) {
+      _authDetail = e.detail;
       return e.error;
     } catch (e) {
       return AuthError.network;
     }
   }
+
+  String? _authDetail;
+
+  /// What to tell the resident for [e]: the server's own words when it gave them.
+  String authMessage(AuthError e) => e == AuthError.rejected ? (_authDetail ?? e.message) : e.message;
 
   /// After the first sign-in: offer biometric unlock once, if the phone can do it.
   Future<void> _offerBiometric(ClientConfig c) async {
@@ -445,6 +509,26 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Settings > Sign out: ends the resident on this phone (user token, context, biometric unlock, username) and shows
+  /// Login for the same society. The server has no logout call yet, so its token simply expires there.
+  Future<void> signOut() async {
+    final c = client;
+    if (c == null) return;
+    bioOn = false;
+    await usePassword();
+    loginId.clear();
+    loginPw.clear();
+    loginErr = null;
+    paid = false;
+    payPending = false;
+    payRef = payVia = payBankRef = null;
+    ol.reset();
+    rs.reset();
+    await _keep(clients.signOut(c));
+    await bio.deleteKey(c.clientId);
+    notifyListeners();
+  }
+
   /// "Use password instead": end this session; the login screen has the username filled in.
   Future<void> usePassword({String? message}) async {
     final c = client, s = session;
@@ -484,6 +568,8 @@ class AppState extends ChangeNotifier {
         // Back from the background: a new logo, a switched-off society or other sign-in methods show.
         recheckClient().ignore();
         refreshSettings().ignore();
+        final s = session;
+        if (s != null && !s.valid) usePassword(message: AuthError.sessionEnded.message).ignore(); // expired while away, biometrics or not
       }
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
@@ -506,6 +592,9 @@ class AppState extends ChangeNotifier {
     locked = false;
     lockMsg = null;
     settings = null;
+    buildings = null;
+    buildingsErr = null;
+    building = null;
     _dropPersonal();
     paid = false;
     payPending = false;

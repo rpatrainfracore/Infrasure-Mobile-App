@@ -63,7 +63,7 @@ class SettingsScreen extends StatelessWidget {
       group([
         item('users', 'Linked accounts', sub: 'Switch between flats', chev: true, onTap: () => context.push(Paths.linkedAccounts)),
         item('sync', 'Sync now', sub: s.synced, onTap: sync),
-        item('cal', 'Financial year', sub: '2025–26', chev: true, last: true, onTap: () => context.push(Paths.financialYear)),
+        item('cal', 'Financial year', sub: s.financialYear, chev: true, last: true, onTap: () => context.push(Paths.financialYear)),
       ]),
       const Eyebrow('Security', top: 12),
       group([
@@ -79,7 +79,7 @@ class SettingsScreen extends StatelessWidget {
         ),
         item('key', 'Change password', chev: true, last: true, onTap: () => context.push(Paths.password)),
       ]),
-      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.leave))]),
+      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.signOut))]),
     ]);
   }
 }

@@ -101,7 +101,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
             GoRoute(path: Paths.settings, builder: (_, _) => const SettingsScreen(), routes: [
               GoRoute(path: 'password', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Change password', sub: 'Keep your account safe'))),
               GoRoute(path: 'linked-accounts', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Linked accounts', sub: 'Switch between flats'))),
-              GoRoute(path: 'financial-year', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Financial year', sub: '2025–26'))),
+              GoRoute(path: 'financial-year', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, ComingSoon(title: 'Financial year', sub: s.financialYear))),
             ]),
           ]),
         ],

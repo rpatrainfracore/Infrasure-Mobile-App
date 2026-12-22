@@ -1,31 +1,135 @@
 import 'dart:convert';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-
-import '../core/network/client_api_client.dart';
 
 import 'client.dart';
 import 'store.dart';
 
-/// Tokens from a society's server. The session lasts while the refresh token does.
+/// Who is signed in and where, as the login answer says: the user, their owner record, the building and the financial
+/// year. Kept with the user token, and the one place the rest of the app reads them from.
+class SessionContext {
+  const SessionContext({
+    required this.userId,
+    required this.username,
+    required this.buildingId,
+    this.fullName,
+    this.email,
+    this.mobile,
+    this.roleId,
+    this.ownerId,
+    this.ownerName,
+    this.lotNumber,
+    this.residenceType,
+    this.buildingNumber,
+    this.buildingName,
+    this.financialYearId,
+    this.financialYearLabel,
+  });
+
+  final String userId, username, buildingId;
+  final String? fullName, email, mobile, roleId, ownerId, ownerName, lotNumber, residenceType, buildingNumber, buildingName, financialYearId, financialYearLabel;
+
+  /// Who the app greets: the owner's name, else the user's.
+  String get name => ownerName ?? fullName ?? username;
+
+  /// From the login answer's `data`. Throws [FormatException] without a user or a building. Ids and numbers may come as
+  /// strings or numbers.
+  factory SessionContext.fromApi(Map<Object?, Object?> d) {
+    Map<Object?, Object?> sub(String k) => d[k] is Map ? d[k]! as Map<Object?, Object?> : const {};
+    String? str(Object? v) => v == null || '$v'.trim().isEmpty ? null : '$v'.trim();
+    final user = sub('user'), owner = sub('owner'), building = sub('building'), ctx = sub('context');
+    return SessionContext(
+      userId: str(user['id']) ?? (throw const FormatException('user missing')),
+      username: str(user['username']) ?? (throw const FormatException('username missing')),
+      buildingId: str(ctx['building_id']) ?? str(building['id']) ?? (throw const FormatException('building missing')),
+      fullName: str(user['fullname']),
+      email: str(user['email']),
+      mobile: str(user['mobile']),
+      roleId: str(user['role_id']),
+      ownerId: str(owner['owner_id']),
+      ownerName: str(owner['owner_name']),
+      lotNumber: str(owner['lot_number']),
+      residenceType: str(owner['residence_type']),
+      buildingNumber: str(building['number']),
+      buildingName: str(building['name']),
+      financialYearId: str(ctx['financial_year_id']),
+      financialYearLabel: str(ctx['financial_year_label']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'userId': userId,
+        'username': username,
+        'buildingId': buildingId,
+        'fullName': fullName,
+        'email': email,
+        'mobile': mobile,
+        'roleId': roleId,
+        'ownerId': ownerId,
+        'ownerName': ownerName,
+        'lotNumber': lotNumber,
+        'residenceType': residenceType,
+        'buildingNumber': buildingNumber,
+        'buildingName': buildingName,
+        'financialYearId': financialYearId,
+        'financialYearLabel': financialYearLabel,
+      };
+
+  factory SessionContext.fromJson(Map<String, Object?> j) => SessionContext(
+        userId: j['userId']! as String,
+        username: j['username']! as String,
+        buildingId: j['buildingId']! as String,
+        fullName: j['fullName'] as String?,
+        email: j['email'] as String?,
+        mobile: j['mobile'] as String?,
+        roleId: j['roleId'] as String?,
+        ownerId: j['ownerId'] as String?,
+        ownerName: j['ownerName'] as String?,
+        lotNumber: j['lotNumber'] as String?,
+        residenceType: j['residenceType'] as String?,
+        buildingNumber: j['buildingNumber'] as String?,
+        buildingName: j['buildingName'] as String?,
+        financialYearId: j['financialYearId'] as String?,
+        financialYearLabel: j['financialYearLabel'] as String?,
+      );
+}
+
+/// A signed-in resident of a society: the user token, until [expiresAt], and their [context] (null for the demo
+/// servers' sessions). There is no refresh token yet: the server has no refresh call, so [refreshToken] stays empty.
 class Session {
-  const Session({required this.accessToken, required this.refreshToken, required this.expiresAt});
+  const Session({required this.accessToken, this.refreshToken = '', required this.expiresAt, this.context});
   final String accessToken, refreshToken;
   final DateTime expiresAt;
+  final SessionContext? context;
 
   bool get valid => DateTime.now().isBefore(expiresAt);
 
-  String encode() => jsonEncode({'access': accessToken, 'refresh': refreshToken, 'expires': expiresAt.toIso8601String()});
+  String encode() => jsonEncode({'access': accessToken, 'refresh': refreshToken, 'expires': expiresAt.toIso8601String(), 'ctx': context?.toJson()});
 
   static Session? tryParse(String? s) {
     if (s == null) return null;
     try {
       final j = jsonDecode(s) as Map<String, Object?>;
-      return Session(accessToken: j['access']! as String, refreshToken: j['refresh']! as String, expiresAt: DateTime.parse(j['expires']! as String));
+      final ctx = j['ctx'];
+      return Session(
+        accessToken: j['access']! as String,
+        refreshToken: j['refresh'] as String? ?? '',
+        expiresAt: DateTime.parse(j['expires']! as String),
+        context: ctx is Map ? SessionContext.fromJson(ctx.cast<String, Object?>()) : null,
+      );
     } catch (_) {
       return null;
     }
+  }
+
+  /// From the login answer's `data` (`token`, `expires_at`, and the context). Throws [FormatException] if the token, the
+  /// expiry or the context is missing or unreadable.
+  factory Session.fromLogin(Map<Object?, Object?> d) {
+    final token = d['token'];
+    if (token is! String || token.isEmpty) throw const FormatException('token missing');
+    return Session(accessToken: token, expiresAt: DateTime.parse('${d['expires_at']}'), context: SessionContext.fromApi(d));
   }
 }
 
@@ -36,22 +140,35 @@ enum AuthError {
 
   /// The server no longer accepts the saved session: signed out, deactivated or role changed.
   sessionEnded('Your session has ended. Sign in again.'),
-  network('Check your internet and try again');
+  network('Check your internet and try again'),
+
+  /// The server refused with its own words: [AppState.authMessage] has them.
+  rejected('We couldn’t sign you in'),
+
+  /// No way to sign in this way yet (its server calls do not exist).
+  unavailable('This isn’t available yet');
 
   const AuthError(this.message);
   final String message;
 }
 
 class AuthException implements Exception {
-  const AuthException(this.error);
+  const AuthException(this.error, [this.detail]);
   final AuthError error;
+
+  /// The server's own words, for [AuthError.rejected].
+  final String? detail;
   @override
-  String toString() => 'AuthException(${error.name})';
+  String toString() => 'AuthException(${error.name})'; // never the detail: it may echo what was typed
 }
 
 /// Signs residents in to their own society's server ([ClientConfig.baseUrl]); usernames are unique only within a society.
 abstract class AuthRepository {
-  Future<Session> login(ClientConfig c, String username, String password);
+  /// Whether this way of signing in works against the server yet; the others only say "Coming soon".
+  bool supports(AuthMethod m);
+
+  /// [buildingId]: the building the resident chose; the society's server needs it.
+  Future<Session> login(ClientConfig c, String username, String password, {String? buildingId});
   Future<void> sendOtp(ClientConfig c, String username);
   Future<Session> verifyOtp(ClientConfig c, String username, String code);
   Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword);
@@ -133,7 +250,10 @@ class MockAuthRepository implements AuthRepository {
   bool _known(ClientConfig c, String u) => usersOf(c).containsKey(u) && !deactivated.contains(u);
 
   @override
-  Future<Session> login(ClientConfig c, String username, String password) async {
+  bool supports(AuthMethod m) => true;
+
+  @override
+  Future<Session> login(ClientConfig c, String username, String password, {String? buildingId}) async {
     await _call(c, '/auth/login');
     if (!_known(c, username) || usersOf(c)[username] != password) throw const AuthException(AuthError.invalid);
     return _session(c, username);
@@ -180,65 +300,133 @@ class MockAuthRepository implements AuthRepository {
   }
 }
 
-/// Signs in against the society's own ERP through [ClientApiClient]. Not in use yet: the app runs on
-/// [MockAuthRepository] until the society ERP's auth endpoints are known.
-// TODO(backend): confirm every path and body below with the society ERP team, then use this in main.dart.
+/// Signs in against the society's own server with the society's mobile token: `POST {client_url}/api/mobile-app/login`.
+/// Logs nothing: no token, no headers, no URLs, nothing typed. Only the password sign-in exists; OTP, password reset and
+/// Google / Microsoft say "Coming soon" until their server calls do.
 class HttpAuthRepository implements AuthRepository {
-  HttpAuthRepository(this.store);
-  final ClientStore store;
-  final _apis = <String, ClientApiClient>{};
+  HttpAuthRepository({HttpClientAdapter? adapter, Future<String> Function()? deviceName})
+      : _deviceName = deviceName ?? _phone,
+        _dio = Dio(BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+          responseType: ResponseType.json,
+          followRedirects: false, // the token must not follow a redirect to another host
+        )) {
+    if (adapter != null) _dio.httpClientAdapter = adapter;
+  }
+  final Dio _dio;
+  final Future<String> Function() _deviceName;
 
-  // TODO(backend): real paths.
-  static const loginPath = '/TODO/auth/login', otpPath = '/TODO/auth/otp', otpVerifyPath = '/TODO/auth/otp/verify';
-  static const resetPath = '/TODO/auth/password/reset', ssoPath = '/TODO/auth/sso', refreshPath = '/TODO/auth/refresh', logoutPath = '/TODO/auth/logout';
+  static const loginPath = '/api/mobile-app/login';
 
-  ClientApiClient _api(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, refresh: (s) => refresh(c, s)));
-
-  static final _open = Options(extra: {ClientApiClient.noAuth: true});
-
-  /// [path] posted to [c]'s server; its failures as [AuthException]s ([refused] for a 401 / 403).
-  Future<Object?> _post(ClientConfig c, String path, Map<String, Object?> body, {required AuthError refused, bool signed = false}) async {
+  /// "Model, Android 14": what the society's server lists as this sign-in's device.
+  static Future<String> _phone() async {
     try {
-      return (await _api(c).dio.post<Object?>(path, data: body, options: signed ? null : _open)).data;
-    } on DioException catch (e) {
-      final code = e.response?.statusCode;
-      throw AuthException(code == 401 || code == 403 ? refused : AuthError.network);
+      final i = await DeviceInfoPlugin().androidInfo;
+      return '${i.model}, Android ${i.version.release}';
+    } catch (_) {
+      return 'Android phone';
     }
   }
 
-  // TODO(backend): the real response shape; assumed {access_token, refresh_token, expires_in (seconds)}.
-  static Session _session(Object? j) {
-    if (j is! Map) throw const AuthException(AuthError.network);
-    final secs = j['expires_in'];
-    return Session(
-      accessToken: '${j['access_token']}',
-      refreshToken: '${j['refresh_token']}',
-      expiresAt: DateTime.now().add(secs is int ? Duration(seconds: secs) : const Duration(days: 30)),
-    );
+  @override
+  bool supports(AuthMethod m) => m == AuthMethod.password;
+
+  @override
+  Future<Session> login(ClientConfig c, String username, String password, {String? buildingId}) async {
+    final token = c.mobileToken;
+    if (token == null || token.isEmpty || buildingId == null || !isAllowedBaseUrl(c.baseUrl)) throw const AuthException(AuthError.unavailable);
+    final Object? body;
+    try {
+      body = (await _dio.post<Object?>(
+        '${c.baseUrl}$loginPath',
+        data: {'clientId': c.clientId, 'buildingId': buildingId, 'username': username, 'password': password, 'deviceName': await _deviceName()},
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      ))
+          .data;
+    } on DioException catch (e) {
+      throw _refusal(e.response?.statusCode, e.response?.data);
+    }
+    return parseLogin(body, c.clientId);
+  }
+
+  /// The failure for an error answer: 401 is wrong credentials; another 4xx with the server's words shows them (a 422's
+  /// field errors included); anything else, or no answer, is the network.
+  static AuthException _refusal(int? code, Object? body) {
+    if (code == 401 || code == 403) return const AuthException(AuthError.invalid);
+    if (code != null && code >= 400 && code < 500) {
+      final words = _words(body);
+      if (words != null) return AuthException(AuthError.rejected, words);
+    }
+    return const AuthException(AuthError.network);
+  }
+
+  /// The server's message and, for a 422, the first complaint of each field.
+  static String? _words(Object? body) {
+    try {
+      final j = body is String ? jsonDecode(body) : body;
+      if (j is! Map) return null;
+      final errors = j['errors'];
+      final fields = errors is Map
+          ? [for (final v in errors.values) if (v is List && v.isNotEmpty) '${v.first}' else if (v is String) v]
+          : const <String>[];
+      if (fields.isNotEmpty) return fields.join('\n');
+      final m = j['message'];
+      return m is String && m.trim().isNotEmpty ? m.trim() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
-  Future<Session> login(ClientConfig c, String username, String password) async =>
-      _session(await _post(c, loginPath, {'username': username, 'password': password}, refused: AuthError.invalid));
+  Future<void> sendOtp(ClientConfig c, String username) async => throw const AuthException(AuthError.unavailable);
 
   @override
-  Future<void> sendOtp(ClientConfig c, String username) => _post(c, otpPath, {'username': username}, refused: AuthError.invalidOtp);
+  Future<Session> verifyOtp(ClientConfig c, String username, String code) async => throw const AuthException(AuthError.unavailable);
 
   @override
-  Future<Session> verifyOtp(ClientConfig c, String username, String code) async =>
-      _session(await _post(c, otpVerifyPath, {'username': username, 'otp': code}, refused: AuthError.invalidOtp));
+  Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword) async => throw const AuthException(AuthError.unavailable);
 
   @override
-  Future<void> resetPassword(ClientConfig c, String username, String code, String newPassword) =>
-      _post(c, resetPath, {'username': username, 'otp': code, 'password': newPassword}, refused: AuthError.invalidOtp);
+  Future<Session> sso(ClientConfig c, AuthMethod provider) async => throw const AuthException(AuthError.unavailable);
 
+  /// The session stands until the token expires: the server has no refresh call, so nothing is asked of it.
+  // TODO(backend): when a refresh (or "who am I") call exists, ask it here and return the renewed session.
   @override
-  Future<Session> sso(ClientConfig c, AuthMethod provider) => throw UnimplementedError('TODO(backend): $ssoPath/${provider.name}');
+  Future<Session> refresh(ClientConfig c, Session s) async {
+    if (!s.valid) throw const AuthException(AuthError.sessionEnded);
+    return s;
+  }
 
+  /// Ends the session on this phone only: the server has no logout call, so the token stays valid there until it expires.
+  // TODO(backend): call the server's logout when it exists.
   @override
-  Future<Session> refresh(ClientConfig c, Session s) async =>
-      _session(await _post(c, refreshPath, {'refresh_token': s.refreshToken}, refused: AuthError.sessionEnded));
+  Future<void> logout(ClientConfig c, Session s) async {}
+}
 
-  @override
-  Future<void> logout(ClientConfig c, Session s) => _post(c, logoutPath, {'refresh_token': s.refreshToken}, refused: AuthError.sessionEnded, signed: true);
+/// The session in a login answer for [clientId]. Throws [AuthException]: `status: false` is the server's own words; an
+/// answer for another client or of an unexpected shape is the network.
+Session parseLogin(Object? body, String clientId) {
+  try {
+    final j = body is String ? jsonDecode(body) : body;
+    if (j is! Map) throw const FormatException('not an object');
+    if (j['status'] == false) {
+      final m = j['message'];
+      throw AuthException(AuthError.rejected, m is String && m.trim().isNotEmpty ? m.trim() : null);
+    }
+    final d = j['data'];
+    if (d is! Map) throw const FormatException('no data');
+    final client = d['client'];
+    if (client is Map && '${client['client_id']}'.trim() != clientId) throw const FormatException('another client');
+    final s = Session.fromLogin(d);
+    if (s.context!.financialYearLabel == null) {
+      // Only the names of what the server sent, never a value: to see what shape it really answers in.
+      final ctx = d['context'];
+      debugPrint('Login answer has no financial year label. data keys: ${[...d.keys]}, context keys: ${ctx is Map ? [...ctx.keys] : 'none'}');
+    }
+    return s;
+  } on FormatException {
+    throw const AuthException(AuthError.network);
+  }
 }

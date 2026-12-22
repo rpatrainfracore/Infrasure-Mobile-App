@@ -4,8 +4,9 @@ import '../../tenant/auth.dart';
 import '../../tenant/client.dart';
 import '../../tenant/store.dart';
 
-/// Calls one society's own ERP ([ClientConfig.baseUrl]) as the signed-in resident: their access token from secure
-/// storage on every call, and on a 401 one refresh and one retry. Never carries the central ERP's token.
+/// Calls one society's own ERP ([ClientConfig.baseUrl]) as the signed-in resident: their user token from secure
+/// storage, and the building and financial year they signed in to, on every call (all added here, once); on a 401 one
+/// refresh and one retry if the refresh brings a different token. Never carries the central ERP's token.
 class ClientApiClient {
   ClientApiClient(this.client, this.store, {required this.refresh, HttpClientAdapter? adapter})
       : assert(isAllowedBaseUrl(client.baseUrl), 'not an allowed society server'),
@@ -31,10 +32,22 @@ class ClientApiClient {
   static const noAuth = 'noAuth';
   static const _retried = 'retried';
 
+  // TODO(backend): how the building and the financial year travel is assumed (query parameters of these names): confirm
+  // per endpoint with the society ERP team (query, header or body, and the exact names), and change it here only.
+  static const buildingParam = 'building_id', financialYearParam = 'financial_year_id';
+
   Future<void> _sign(RequestOptions o, RequestInterceptorHandler h) async {
     if (o.extra[noAuth] != true) {
       final s = await store.session(client);
-      if (s != null) o.headers['Authorization'] = 'Bearer ${s.accessToken}';
+      if (s != null) {
+        o.headers['Authorization'] = 'Bearer ${s.accessToken}';
+        final x = s.context;
+        if (x != null) {
+          o.queryParameters.putIfAbsent(buildingParam, () => x.buildingId);
+          final fy = x.financialYearId;
+          if (fy != null) o.queryParameters.putIfAbsent(financialYearParam, () => fy);
+        }
+      }
     }
     h.next(o);
   }
@@ -46,6 +59,7 @@ class ClientApiClient {
       final s = await store.session(client);
       if (s == null) return h.next(e);
       final fresh = await refresh(s);
+      if (fresh.accessToken == s.accessToken) return h.next(e); // nothing renewed (no refresh call yet): the same token would only fail again
       await store.saveSession(client, fresh);
       o.extra[_retried] = true;
       o.headers['Authorization'] = 'Bearer ${fresh.accessToken}';

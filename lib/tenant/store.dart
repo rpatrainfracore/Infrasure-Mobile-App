@@ -48,6 +48,7 @@ class ClientStore {
   static String _hideKey(ClientConfig c) => 'hide.${c.clientId}';
   static String _searchKey(ClientConfig c) => 'search.${c.clientId}';
   static String _tokenKey(ClientConfig c) => 'token.${c.clientId}';
+  static String _buildingKey(ClientConfig c) => 'building.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
@@ -88,6 +89,17 @@ class ClientStore {
     }
   }
 
+  /// The id of the building [c]'s resident last chose on the sign-in screen, or null.
+  Future<String?> building(ClientConfig c) async {
+    try {
+      return await _s.read(_buildingKey(c));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveBuilding(ClientConfig c, String id) => _s.write(_buildingKey(c), id);
+
   /// Biometric unlock for [c]: 'on', 'off' (turned off or declined), or null (never asked).
   Future<String?> bio(ClientConfig c) => _s.read(_bioKey(c));
   Future<void> saveBio(ClientConfig c, bool on) => _s.write(_bioKey(c), on ? 'on' : 'off');
@@ -117,7 +129,15 @@ class ClientStore {
     await _s.delete(_sessionKey(c));
   }
 
-  /// Forgets [c]'s tokens (session and mobile), biometric setting, username and the society itself.
+  /// Ends [c]'s resident on this phone: the session (user token and context), searches, biometric setting and username.
+  /// The society, its mobile token, settings and chosen building stay: the next sign-in is to the same society.
+  Future<void> signOut(ClientConfig c) async {
+    for (final k in [_sessionKey(c), _searchKey(c), _bioKey(c), _userKey(c)]) {
+      await _s.delete(k);
+    }
+  }
+
+  /// Forgets [c]'s tokens (session and mobile), chosen building, biometric setting, username and the society itself.
   Future<void> forget(ClientConfig c) async {
     await _s.delete(_sessionKey(c));
     await _s.delete(_settingsKey(c));
@@ -126,6 +146,7 @@ class ClientStore {
     await _s.delete(_hideKey(c));
     await _s.delete(_searchKey(c));
     await _s.delete(_tokenKey(c));
+    await _s.delete(_buildingKey(c));
     await _s.delete(_clientKey);
   }
 }
