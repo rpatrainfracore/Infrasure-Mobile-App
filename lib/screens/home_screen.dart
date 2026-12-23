@@ -13,6 +13,7 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import 'financial_year.dart';
 import 'notifications_screen.dart';
 
 /// The services (icon, name, what for): Home's tiles, and what Search finds. Each tile keeps room for the tallest
@@ -35,8 +36,9 @@ class HomeScreen extends StatelessWidget {
     final h = DateTime.now().hour;
     final me = s.me;
     final name = me?.name ?? DemoResidentData.firstName;
-    final lot = me == null ? DemoResidentData.flat : me.lotNumber;
-    final place = me?.buildingName ?? ClientScope.nameOf(context);
+    // The chip: the building (the society's name before one is known) and the financial year being looked at.
+    final fy = me == null ? s.financialYear : me.financialYearLabel;
+    final chip = [me?.buildingName ?? ClientScope.nameOf(context), ?fy].join(' · ');
     void soon() => s.toast('Coming soon — we’re working on it');
     final subStyle = Txt.sub(c.sub);
 
@@ -116,16 +118,19 @@ class HomeScreen extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 10),
-          // The lot, then the society's own logo and the building (the society's name before a building is known).
-          Glass(
-            radius: 999,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (lot != null) Text('$lot · ', style: Txt.sub(c.sub, w: w600)),
-              const BrandLogo(height: 18),
-              const SizedBox(width: 6),
-              Flexible(child: Text(place, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
-            ]),
+          // The society's own logo, then the building and the year: tapping it switches the year.
+          Pressable(
+            onTap: () => showFinancialYearSheet(context, s),
+            label: 'Financial year: $chip',
+            child: Glass(
+              radius: 999,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const BrandLogo(height: 18),
+                const SizedBox(width: 6),
+                Flexible(child: Text(chip, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub, w: w600))),
+              ]),
+            ),
           ),
         ]),
       ),

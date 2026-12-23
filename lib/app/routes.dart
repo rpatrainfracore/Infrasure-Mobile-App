@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
 import '../screens/community_screen.dart';
+import '../screens/financial_year.dart';
 import '../screens/find_community_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
@@ -101,7 +102,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
             GoRoute(path: Paths.settings, builder: (_, _) => const SettingsScreen(), routes: [
               GoRoute(path: 'password', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Change password', sub: 'Keep your account safe'))),
               GoRoute(path: 'linked-accounts', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Linked accounts', sub: 'Switch between flats'))),
-              GoRoute(path: 'financial-year', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, ComingSoon(title: 'Financial year', sub: s.financialYear))),
+              GoRoute(path: 'financial-year', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const FinancialYearScreen())),
             ]),
           ]),
         ],

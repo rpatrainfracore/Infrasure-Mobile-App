@@ -77,6 +77,9 @@ class SessionContext {
         'financialYearLabel': financialYearLabel,
       };
 
+  /// The same context on another financial year.
+  SessionContext withFinancialYear(String id, String label) => SessionContext.fromJson({...toJson(), 'financialYearId': id, 'financialYearLabel': label});
+
   factory SessionContext.fromJson(Map<String, Object?> j) => SessionContext(
         userId: j['userId']! as String,
         username: j['username']! as String,

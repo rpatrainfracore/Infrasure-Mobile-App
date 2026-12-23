@@ -15,6 +15,9 @@ abstract final class DemoResidentData {
   static const firstName = 'Aditi', fullName = 'Aditi Rao', flat = 'B-1204', role = 'Owner', place = 'Block B, 12th floor';
   static const phone = '+91 98200 11234', ownerId = 'OWN-10482';
 
+  /// The financial year of a demo server's session (a real sign-in brings its own).
+  static const financialYear = '2025–26';
+
   /// Household members: name, relation.
   static const household = [('Rohan Rao', 'Spouse')];
 

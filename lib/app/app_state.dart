@@ -11,6 +11,7 @@ import '../tenant/biometrics.dart';
 import '../tenant/buildings.dart';
 import '../tenant/client.dart';
 import '../tenant/demo_resident.dart';
+import '../tenant/financial_years.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
@@ -22,7 +23,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -33,9 +34,13 @@ class AppState extends ChangeNotifier {
         gateway = gateway ?? MockPaymentGateway(),
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         buildingRepo = buildingRepo ?? MockBuildingRepository(),
+        financialYearRepo = financialYearRepo ?? const LoginFinancialYears(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
-        brand = brand ?? BrandController();
+        brand = brand ?? BrandController() {
+    // Data that belongs to a context loads again when it changes: each repository's holder adds a line here.
+    _contextSub = contextChanges.listen((_) => feed.refresh().ignore());
+  }
 
   final TenantRepository tenants;
 
@@ -49,6 +54,7 @@ class AppState extends ChangeNotifier {
   final PaymentGateway gateway;
   final ClientSettingsRepository settingsRepo;
   final BuildingRepository buildingRepo;
+  final FinancialYearRepository financialYearRepo;
   final AuthRepository auth;
   final ClientStore clients;
   final BiometricService bio;
@@ -107,7 +113,19 @@ class AppState extends ChangeNotifier {
 
   /// The financial year to show: the server's label; "Not set" when a real sign-in came without one; the demo's for a
   /// demo server's session.
-  String get financialYear => me == null ? '2025–26' : (me!.financialYearLabel ?? 'Not set');
+  String get financialYear => me == null ? DemoResidentData.financialYear : (me!.financialYearLabel ?? 'Not set');
+
+  /// The years the resident can switch between (null until loaded, empty with none), loading, and why they could not be
+  /// loaded. Always includes the year they are on.
+  List<FinancialYear>? financialYears;
+  bool financialYearsLoading = false;
+  String? financialYearsErr;
+
+  /// Every change of who is signed in where (today: the financial year) is announced here, once it is saved: whatever
+  /// holds data for the old context subscribes and loads again, so no screen shows one year's data under another's name.
+  Stream<SessionContext> get contextChanges => _contextChanges.stream;
+  final _contextChanges = StreamController<SessionContext>.broadcast();
+  StreamSubscription<SessionContext>? _contextSub;
 
   /// The connected society's name from the ERP, wherever the app says who it is; Infrasure's with none.
   String get clientName => client?.name ?? infrasure.name;
@@ -202,6 +220,8 @@ class AppState extends ChangeNotifier {
     postSearch = false;
     postQuery.clear();
     feed.reset();
+    financialYears = null;
+    financialYearsErr = null;
   }
 
   final ol = OtpFlow(), rs = OtpFlow();
@@ -299,6 +319,47 @@ class AppState extends ChangeNotifier {
       buildingsLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Loads the years the resident can switch between (a no-op while loading, or once loaded unless [retry]).
+  Future<void> loadFinancialYears({bool retry = false}) async {
+    final c = client, x = me;
+    if (c == null || financialYearsLoading || (financialYears != null && !retry)) return;
+    if (x == null) {
+      financialYears = const []; // a demo server's session has no year of its own to list
+      notifyListeners();
+      return;
+    }
+    financialYearsLoading = true;
+    financialYearsErr = null;
+    notifyListeners();
+    try {
+      final list = [...await financialYearRepo.fetch(c, x)];
+      if (client != c || me == null) return;
+      final id = x.financialYearId;
+      if (id != null && !list.any((y) => y.id == id)) list.insert(0, FinancialYear(id: id, label: x.financialYearLabel ?? id));
+      financialYears = list;
+    } catch (e) {
+      debugPrint('Financial years not loaded: $e');
+      if (client == c) financialYearsErr = 'We couldn’t load the financial years';
+    } finally {
+      financialYearsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Looks at [y] from now on: the session's context moves to it and is saved (so [ClientApiClient] sends the new year
+  /// on every call), then [contextChanges] tells the data to load again, and a toast says what is shown.
+  Future<void> switchFinancialYear(FinancialYear y) async {
+    final c = client, s = session, x = s?.context;
+    if (c == null || s == null || x == null || x.financialYearId == y.id) return;
+    final moved = x.withFinancialYear(y.id, y.label);
+    session = Session(accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, context: moved);
+    notifyListeners();
+    await _keep(clients.saveSession(c, session!));
+    if (_contextChanges.isClosed) return;
+    _contextChanges.add(moved);
+    toast('Showing data for ${y.label}');
   }
 
   /// What Sign in says while no building is chosen.
@@ -696,6 +757,8 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _toastTimer?.cancel();
     _retry?.cancel();
+    _contextSub?.cancel();
+    _contextChanges.close();
     for (final t in _timers) {
       t.cancel();
     }

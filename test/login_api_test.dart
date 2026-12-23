@@ -614,8 +614,7 @@ void main() {
       await settle(tester);
       expect((at(s), where(tester)), ('home', Paths.home));
       expect(find.text('Dhruvi S. Shah'), findsOneWidget);
-      expect(find.text('B-1204 · '), findsOneWidget);
-      expect(find.text('abc'), findsWidgets);
+      expect(find.text('abc · 2026-27'), findsOneWidget); // the building and the year
       expect(find.text('Aditi'), findsNothing);
 
       await goTo(tester, Paths.profile);
