@@ -12,7 +12,11 @@ import 'package:community_app/tenant/financial_years.dart';
 import 'package:community_app/tenant/helpdesk.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
+import 'package:community_app/screens/feed_cards.dart';
 import 'package:community_app/tenant/tenants.dart';
+import 'package:community_app/theme/brand.dart';
+import 'package:community_app/theme/palette.dart';
+import 'package:community_app/theme/tones.dart';
 import 'package:community_app/widgets/controls.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,8 +38,17 @@ const _masters = HelpdeskMasters(
   channels: [TicketOption(id: '4', label: 'Web'), TicketOption(id: '5', label: 'Mobile App')],
 );
 
-Ticket _t(String id, TicketStatus st, {String subject = 'Lift is stuck', String priority = 'High'}) =>
-    Ticket(id: id, number: 'TKT-$id', subject: subject, type: 'Complaint', category: 'Lift', status: st, priority: priority, createdAt: DateTime(2026, 12, 20));
+Ticket _t(String id, TicketStatus st, {String subject = 'Lift is stuck', String priority = 'High', DateTime? at, DateTime? due}) =>
+    Ticket(id: id, reference: 'TKT-$id', subject: subject, type: 'Complaint', category: 'Lift', status: st, priority: priority, submittedAt: at ?? DateTime(2026, 12, 20, 10, 30), dueDate: due);
+
+/// Five tickets as the web's Ticket history shows them: every status and priority once, one overdue.
+List<Ticket> _five() => [
+      Ticket(id: '5', reference: 'TKT-20261110-C2W6ZE', subject: 'NOC for a rental agreement', type: 'Service request', category: 'Documents', status: TicketStatus.closed, priority: 'Medium', submittedAt: DateTime(2026, 11, 10, 9, 15)),
+      Ticket(id: '1', reference: 'TKT-20261204-H2XYX7', subject: 'Maintenance bill shows an extra charge', type: 'Complaint', category: 'Billing', status: TicketStatus.pending, priority: 'Medium', submittedAt: DateTime(2026, 12, 4, 8, 49), dueDate: DateTime(2099, 1, 1)),
+      Ticket(id: '4', reference: 'TKT-20261120-R8N3VB', subject: 'Street light not working near gate 2', type: 'Complaint', category: 'Electrical', status: TicketStatus.resolved, priority: 'High', submittedAt: DateTime(2026, 11, 20, 20, 30), dueDate: DateTime(2020, 11, 27)),
+      Ticket(id: '2', reference: 'TKT-20261203-K9QL2M', subject: 'Lift stuck on the 4th floor', type: 'Complaint', category: 'Lift', status: TicketStatus.inProgress, priority: 'High', submittedAt: DateTime(2026, 12, 3, 18, 20), dueDate: DateTime(2020, 12, 10)),
+      Ticket(id: '3', reference: 'TKT-20261128-P4D7TA', subject: 'Request a duplicate parking sticker', type: 'Service request', category: 'Parking', status: TicketStatus.open, priority: 'Low', submittedAt: DateTime(2026, 11, 28, 11, 5), dueDate: DateTime(2099, 1, 15)),
+    ];
 
 SessionContext _context() => const SessionContext(userId: '7', username: 'dhruvi', buildingId: '1003', buildingNumber: '5', buildingName: 'abc', ownerName: 'Dhruvi S. Shah', lotNumber: 'B-1204', financialYearId: '12', financialYearLabel: '2026-27');
 
@@ -48,6 +61,7 @@ class _Desk implements HelpdeskRepository {
   final bool replies;
   bool mastersDown = false, refuse = false;
   int mastersCalls = 0, listCalls = 0, creates = 0;
+  Completer<void>? listGate; // holds list until the test lets it go
   NewTicket? last;
   String? channel;
   Completer<void>? gate; // holds create until the test lets it go
@@ -64,6 +78,7 @@ class _Desk implements HelpdeskRepository {
   @override
   Future<List<Ticket>> list(ClientConfig c, SessionContext x) async {
     listCalls++;
+    await listGate?.future;
     return [...tickets];
   }
 
@@ -179,12 +194,13 @@ void main() {
         'status': true,
         'data': {
           'tickets': [
-            {'id': 9, 'ticket_no': 'TKT-9', 'subject': 'Leak', 'type': 'Complaint', 'status': 'In Progress', 'priority': 'High', 'created_at': '2026-12-20'},
+            {'id': 9, 'reference': 'TKT-9', 'subject': 'Leak', 'type': 'Complaint', 'status': 'In Progress', 'priority': 'High', 'submitted_at': '2026-12-20T08:49:00', 'due_date': '2027-01-01'},
             {'id': 10, 'subject': 'x', 'status': 'something new'},
           ],
         },
       });
-      expect((list[0].status, list[0].number, list[0].createdAt, list[1].status), (TicketStatus.inProgress, 'TKT-9', DateTime(2026, 12, 20), TicketStatus.open));
+      expect((list[0].status, list[0].reference, list[0].submittedAt, list[0].dueDate, list[1].status), (TicketStatus.inProgress, 'TKT-9', DateTime(2026, 12, 20, 8, 49), DateTime(2027, 1, 1), TicketStatus.open));
+      expect(TicketStatus.parse('PENDING'), TicketStatus.pending);
       expect(TicketStatus.parse('in_progress'), TicketStatus.inProgress);
       final d = parseTicketDetail({
         'status': true,
@@ -200,13 +216,54 @@ void main() {
       expect(() => parseMasters({'status': true, 'data': {}}), throwsFormatException);
     });
 
-    test('the Open filter holds open and in progress; Resolved holds resolved and closed', () {
-      expect([for (final s in TicketStatus.values) (TicketFilter.open.allows(s), TicketFilter.resolved.allows(s), TicketFilter.all.allows(s))], [
-        (true, false, true),
-        (true, false, true),
-        (false, true, true),
-        (false, true, true),
+    test('Open holds open and in progress, Pending what waits, Closed resolved and closed', () {
+      // pending, open, in progress, resolved, closed
+      expect([for (final s in TicketStatus.values) (TicketFilter.open.allows(s), TicketFilter.pending.allows(s), TicketFilter.closed.allows(s), TicketFilter.all.allows(s))], [
+        (false, true, false, true),
+        (true, false, false, true),
+        (true, false, false, true),
+        (false, false, true, true),
+        (false, false, true, true),
       ]);
+    });
+
+    test('overdue: past its due day and not over; due today is not late; a resolved or closed ticket never is', () {
+      final now = DateTime(2026, 12, 24, 15, 0);
+      Ticket t(TicketStatus s, DateTime? due) => Ticket(id: '1', reference: 'R', subject: 's', type: '', status: s, priority: '', dueDate: due);
+      expect(t(TicketStatus.open, DateTime(2026, 12, 23)).overdue(now), isTrue);
+      expect(t(TicketStatus.pending, DateTime(2026, 12, 23)).overdue(now), isTrue);
+      expect(t(TicketStatus.open, DateTime(2026, 12, 24)).overdue(now), isFalse);
+      expect(t(TicketStatus.open, DateTime(2026, 12, 25)).overdue(now), isFalse);
+      expect(t(TicketStatus.resolved, DateTime(2026, 12, 1)).overdue(now), isFalse);
+      expect(t(TicketStatus.closed, DateTime(2026, 12, 1)).overdue(now), isFalse);
+      expect(t(TicketStatus.open, null).overdue(now), isFalse);
+    });
+
+    test('dates read like the web: "04 Dec 2026, 08:49 AM", noon and midnight right', () {
+      expect(ticketDateTime(DateTime(2026, 12, 4, 8, 49)), '04 Dec 2026, 08:49 AM');
+      expect(ticketDateTime(DateTime(2026, 12, 4, 0, 5)), '04 Dec 2026, 12:05 AM');
+      expect(ticketDateTime(DateTime(2026, 12, 4, 12, 0)), '04 Dec 2026, 12:00 PM');
+      expect(ticketDateTime(DateTime(2026, 12, 4, 23, 59)), '04 Dec 2026, 11:59 PM');
+      expect(ticketDate(DateTime(2027, 1, 1)), '01 Jan 2027');
+    });
+
+    test('status and priority colours read at 4.5:1 on the page and on glass, light and dark, in every brand', () {
+      final palettes = [
+        BrandPalette(defaultPrimary, defaultAccent),
+        BrandPalette(const Color(0xFF1E5B3A), const Color(0xFFE3A21A)),
+        BrandPalette(const Color(0xFF66334E), accentFor(const Color(0xFF66334E))),
+        BrandPalette(const Color(0xFFEEE9EC), const Color(0xFF66334E)),
+      ];
+      for (final p in palettes) {
+        for (final c in [p.light, p.dark]) {
+          for (final tone in Tone.values) {
+            final (:fill, :ink) = toneColors(tone, dark: c.dark);
+            for (final under in [c.base, Color.alphaBlend(c.dark ? const Color(0x22FFFFFF) : const Color(0x99FFFFFF), c.base)]) {
+              expect(contrast(ink, Color.alphaBlend(fill, under)), greaterThanOrEqualTo(4.5), reason: '${tone.name} ${c.dark ? 'dark' : 'light'}');
+            }
+          }
+        }
+      }
     });
 
     test('asked as the resident: user token, building and year on every call; a new ticket is multipart, from "Mobile App", with no level and its photos', () async {
@@ -214,7 +271,7 @@ void main() {
       await store.saveSession(_c1004, _session());
       final http = FakeHttp((o) async => jsonResponse(200, {
             'status': true,
-            'data': {'ticket': {'id': 5, 'ticket_no': 'TKT-5', 'subject': 'Leak', 'status': 'Open'}, 'tickets': <Object?>[]},
+            'data': {'ticket': {'id': 5, 'reference': 'TKT-5', 'subject': 'Leak', 'status': 'Open'}, 'tickets': <Object?>[]},
           }));
       final repo = HttpHelpdeskRepository(store, refresh: (c, s) async => s, adapter: http);
       expect(repo.canReply, isFalse); // until the reply path exists
@@ -236,7 +293,7 @@ void main() {
         NewTicket(type: _complaint, category: _plumbing, priority: _masters.priorities.last, subject: 'Leak', description: 'Dripping', photos: photos, preferredDate: DateTime(2026, 12, 28)),
         channelId: '5',
       );
-      expect(made.number, 'TKT-5');
+      expect(made.reference, 'TKT-5');
       final o = http.seen.last;
       final form = o.data as FormData;
       final fields = {for (final f in form.fields) f.key: f.value};
@@ -276,12 +333,28 @@ void main() {
     test('the filter shows the right tickets', () async {
       final s = _app(_Desk(tickets: [_t('1', TicketStatus.open), _t('2', TicketStatus.inProgress), _t('3', TicketStatus.resolved), _t('4', TicketStatus.closed)]));
       await s.helpdesk.load();
-      List<String> ids() => [for (final t in s.helpdesk.shown) t.id];
+      List<String> ids([String q = '']) => [for (final t in s.helpdesk.shown(q)) t.id];
       expect(ids(), ['1', '2', '3', '4']);
       s.helpdesk.setFilter(TicketFilter.open);
       expect(ids(), ['1', '2']);
-      s.helpdesk.setFilter(TicketFilter.resolved);
+      s.helpdesk.setFilter(TicketFilter.closed);
       expect(ids(), ['3', '4']);
+      s.dispose();
+    });
+
+    test('newest first; the search looks in reference, subject, type and category, whatever the case', () async {
+      final s = _app(_Desk(tickets: _five()));
+      await s.helpdesk.load();
+      List<String> ids([String q = '']) => [for (final t in s.helpdesk.shown(q)) t.id];
+      expect(ids(), ['1', '2', '3', '4', '5']); // 4 Dec, 3 Dec, 28 Nov, 20 Nov, 10 Nov
+      expect(ids('h2xyx7'), ['1']); // reference
+      expect(ids('  LIFT '), ['2']); // subject and category, trimmed
+      expect(ids('service request'), ['3', '5']); // type
+      expect(ids('electrical'), ['4']); // category
+      expect(ids('nothing like this'), isEmpty);
+      s.helpdesk.setFilter(TicketFilter.closed);
+      expect(ids('street'), ['4']);
+      expect(ids('lift'), isEmpty); // the chip and the search both apply
       s.dispose();
     });
 
@@ -309,7 +382,7 @@ void main() {
       await s.helpdesk.load();
       final made = await s.helpdesk.create(NewTicket(type: _complaint, category: _plumbing, priority: _masters.priorities.first, subject: 'Leak', description: 'd'));
       await Future<void>.delayed(Duration.zero);
-      expect((made.number, desk.channel), ('TKT-77', '5'));
+      expect((made.reference, desk.channel), ('TKT-77', '5'));
       expect([for (final t in s.helpdesk.tickets!) t.id], ['77']);
       s.dispose();
     });
@@ -333,31 +406,94 @@ void main() {
       expect(where(tester), Paths.helpdeskNew);
     });
 
-    testWidgets('the list: subject, number and type, status pill, priority and date; the chips filter; pulling down loads again; a failure keeps the list', (tester) async {
-      final desk = _Desk(tickets: [_t('1', TicketStatus.open), _t('2', TicketStatus.inProgress, subject: 'Gate light'), _t('3', TicketStatus.resolved, subject: 'Water tank')]);
-      await _open(tester, _app(desk), path: Paths.helpdesk);
-      expect(find.text('TKT-1 · Complaint'), findsOneWidget);
-      expect((find.text('Open').evaluate().length, find.text('In progress').evaluate().length, find.text('Resolved').evaluate().length), (2, 1, 2)); // a chip and a pill each; Open: a chip and a pill
-      expect(find.text('20 Dec 2026'), findsNWidgets(3));
+    testWidgets('Ticket history: the header, search and chips; each card as the web shows it; newest first; the overdue one red; the note at the end', (tester) async {
+      await _open(tester, _app(_Desk(tickets: _five())), path: Paths.helpdesk);
+      expect(find.text('SUPPORT ACTIVITY'), findsOneWidget);
+      expect(find.text('Ticket history'), findsWidgets); // the large title and the small one the header folds it into
+      expect(_words('A complete view of the requests you’ve raised.'), findsOneWidget);
+      expect(find.text('Search tickets'), findsOneWidget);
+      expect(find.byIcon(appIcons['sync']!), findsOneWidget); // the refresh button
+      for (final f in ['All', 'Open', 'Pending', 'Closed']) {
+        expect(find.text(f), findsWidgets, reason: f);
+      }
+
+      // newest first: their references stand in this order down the page
+      final refs = ['TKT-20261204-H2XYX7', 'TKT-20261203-K9QL2M', 'TKT-20261128-P4D7TA', 'TKT-20261120-R8N3VB', 'TKT-20261110-C2W6ZE'];
+      final ys = [for (final r in refs) tester.getTopLeft(find.text(r)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+
+      expect(find.text('Maintenance bill shows an extra charge'), findsOneWidget);
+      expect(find.text('Complaint · Billing'), findsOneWidget);
+      expect(find.text('Submitted 04 Dec 2026, 08:49 AM'), findsOneWidget);
+      expect(find.text('Due 01 Jan 2099'), findsOneWidget);
+      expect(find.text('Due 10 Dec 2020 · Overdue'), findsOneWidget); // in progress and late
+      expect(find.textContaining('Overdue'), findsOneWidget); // resolved with a past due date is not late
+      expect(find.text('Due 27 Nov 2020'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('Due 10 Dec 2020 · Overdue')).style!.color, isNot(tester.widget<Text>(find.text('Due 27 Nov 2020')).style!.color));
+      for (final p in ['Low', 'Medium', 'High']) {
+        expect(find.text(p), findsWidgets, reason: p);
+      }
+      for (final st in ['Pending', 'Open', 'In progress', 'Resolved', 'Closed']) {
+        expect(find.text(st), findsWidgets, reason: st);
+      }
       expect(find.text('+ New ticket'), findsOneWidget); // sticky at the bottom
+      expect(find.text('Only tickets created by your login are shown.'), findsOneWidget);
+    });
 
-      await tester.tap(find.text('Resolved').first);
+    testWidgets('the search narrows the list as you type, "No tickets match" when nothing does, and the chips filter with it', (tester) async {
+      await _open(tester, _app(_Desk(tickets: _five())), path: Paths.helpdesk);
+      await tester.enterText(find.byType(TextField), 'lift');
       await settle(tester);
-      expect(find.text('Water tank'), findsOneWidget);
-      expect(find.text('Lift is stuck'), findsNothing);
-      await tester.tap(find.text('Open').first);
+      expect(find.text('Lift stuck on the 4th floor'), findsOneWidget);
+      expect(find.text('NOC for a rental agreement'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'h2xyx7');
       await settle(tester);
-      expect(find.text('Gate light'), findsOneWidget);
-      expect(find.text('Lift is stuck'), findsOneWidget);
-      expect(find.text('Water tank'), findsNothing);
-      await tester.tap(find.text('All'));
+      expect(find.text('Maintenance bill shows an extra charge'), findsOneWidget);
+      expect(find.text('Lift stuck on the 4th floor'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'zzzz');
+      await settle(tester);
+      expect(find.text('No tickets match'), findsOneWidget);
+      expect(find.text('Only tickets created by your login are shown.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '');
       await settle(tester);
 
+      Future<void> chip(String label) async {
+        await tester.tap(find.text(label).first);
+        await settle(tester);
+      }
+
+      await chip('Pending');
+      expect(find.text('Maintenance bill shows an extra charge'), findsOneWidget);
+      expect(find.text('Lift stuck on the 4th floor'), findsNothing);
+      await chip('Open');
+      expect(find.text('Lift stuck on the 4th floor'), findsOneWidget);
+      expect(find.text('Request a duplicate parking sticker'), findsOneWidget);
+      expect(find.text('Maintenance bill shows an extra charge'), findsNothing);
+      await chip('Closed');
+      expect(find.text('NOC for a rental agreement'), findsOneWidget);
+      expect(find.text('Street light not working near gate 2'), findsOneWidget);
+      expect(find.text('Lift stuck on the 4th floor'), findsNothing);
+      await chip('All');
+      expect(find.text('Lift stuck on the 4th floor'), findsOneWidget);
+    });
+
+    testWidgets('while the first load runs: skeleton cards; a pull or the refresh button loads again; a failure after that keeps the list', (tester) async {
+      final desk = _Desk(tickets: _five())..listGate = Completer<void>();
+      await _open(tester, _app(desk), path: Paths.helpdesk);
+      expect(find.byType(SkeletonCard), findsNWidgets(3));
+      expect(find.text('No tickets yet'), findsNothing);
+      desk.listGate!.complete();
+      await settle(tester);
+      expect(find.byType(SkeletonCard), findsNothing);
       expect(desk.listCalls, 1);
+
       await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 400));
       await settle(tester);
       await settle(tester);
       expect(desk.listCalls, 2);
+      await tester.tap(find.byIcon(appIcons['sync']!));
+      await settle(tester);
+      expect(desk.listCalls, 3);
     });
 
     testWidgets('a ticket opens its page: details, photos, the timeline; a reply box only when the server takes replies', (tester) async {
@@ -538,7 +674,7 @@ void main() {
       await settle(tester);
       expect(where(tester), Paths.helpdesk);
       expect(find.text('Leaking tap'), findsOneWidget);
-      expect(s.helpdesk.tickets!.first.number, 'TKT-77');
+      expect(s.helpdesk.tickets!.first.reference, 'TKT-77');
     });
 
     testWidgets('a ticket the server refuses: a message, the form keeps what was typed and Submit works again', (tester) async {

@@ -95,17 +95,18 @@ class _TicketScreenState extends State<TicketScreen> {
   List<Widget> _body(AppTokens c, TicketDetail d, AppState s) {
     final t = d.ticket;
     final facts = [
-      ('Ticket no.', t.number),
+      ('Reference', t.reference),
       ('Type', t.type),
       ('Category', t.category),
-      ('Raised on', t.createdAt == null ? '' : ticketDate(t.createdAt!)),
+      ('Submitted', t.submittedAt == null ? '' : ticketDateTime(t.submittedAt!)),
+      ('Due date', t.dueDate == null ? '' : ticketDate(t.dueDate!)),
       ('Preferred date', d.preferredDate == null ? '' : ticketDate(d.preferredDate!)),
       ('Escalation', d.escalation),
     ].where((f) => f.$2.isNotEmpty);
     return [
       Text(t.subject, style: Txt.title(c.ink)),
       const SizedBox(height: 10),
-      Row(children: [StatusPill(t.status), const SizedBox(width: 14), if (t.priority.isNotEmpty) PriorityText(t.priority)]),
+      Row(children: [StatusPill(t.status), const SizedBox(width: 14), if (t.priority.isNotEmpty) PriorityPill(t.priority)]),
       const SizedBox(height: 18),
       Glass(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Column(children: [for (final (k, v) in facts) SheetFact(k, v)])),
       if (d.description.isNotEmpty) ...[

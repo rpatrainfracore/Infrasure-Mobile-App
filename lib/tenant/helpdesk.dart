@@ -40,6 +40,7 @@ class HelpdeskMasters {
 }
 
 enum TicketStatus {
+  pending('Pending'),
   open('Open'),
   inProgress('In progress'),
   resolved('Resolved'),
@@ -55,11 +56,13 @@ enum TicketStatus {
   }
 }
 
-/// The list's filter chips: Open holds what still needs the society (open, in progress), Resolved what is over.
+/// The list's filter chips: Open holds what the society is on (open, in progress), Pending what waits to be picked up,
+/// Closed what is over (resolved, closed).
 enum TicketFilter {
   all('All'),
   open('Open'),
-  resolved('Resolved');
+  pending('Pending'),
+  closed('Closed');
 
   const TicketFilter(this.label);
   final String label;
@@ -67,15 +70,31 @@ enum TicketFilter {
   bool allows(TicketStatus s) => switch (this) {
         all => true,
         open => s == TicketStatus.open || s == TicketStatus.inProgress,
-        resolved => s == TicketStatus.resolved || s == TicketStatus.closed,
+        pending => s == TicketStatus.pending,
+        closed => s == TicketStatus.resolved || s == TicketStatus.closed,
       };
 }
 
 class Ticket {
-  const Ticket({required this.id, required this.number, required this.subject, required this.type, required this.status, required this.priority, this.category = '', this.createdAt});
-  final String id, number, subject, type, category, priority;
+  const Ticket({required this.id, required this.reference, required this.subject, required this.type, required this.status, required this.priority, this.category = '', this.submittedAt, this.dueDate});
+
+  /// [reference] is what the resident quotes (TKT-20261204-H2XYX7); [id] is the server's own key.
+  final String id, reference, subject, type, category, priority;
   final TicketStatus status;
-  final DateTime? createdAt;
+  final DateTime? submittedAt;
+
+  /// A day, no time.
+  final DateTime? dueDate;
+
+  bool get over => status == TicketStatus.resolved || status == TicketStatus.closed;
+
+  /// Past its due day and not over yet.
+  bool overdue(DateTime now) => dueDate != null && !over && dueDate!.isBefore(DateTime(now.year, now.month, now.day));
+
+  bool matches(String q) {
+    final w = q.trim().toLowerCase();
+    return w.isEmpty || [reference, subject, type, category].any((f) => f.toLowerCase().contains(w));
+  }
 }
 
 /// One line of a ticket's timeline: a reply or a status change.
@@ -125,7 +144,7 @@ abstract class HelpdeskRepository {
 /// screens say "Couldn't load options" and offer Retry rather than invent anything.
 // TODO(backend): agree the paths, parameters and answers with the society ERP team, then fix them here only. Assumed:
 // GET masters  {data: {types: [{id,label}], categories: [{id,label,type_id}], priorities: [...], channels: [...]}}
-// GET list     {data: {tickets: [{id, ticket_no, subject, type, category, status, priority, created_at}]}}
+// GET list     {data: {tickets: [{id, reference, subject, type, category, status, priority, submitted_at, due_date}]}}
 // GET detail   {data: {ticket: {...as above, description, preferred_date, escalation_level, photos: [url], updates: [{author, message, status, created_at}]}}}
 // POST create  multipart: ticket_type_id, category_id, priority_id, subject, description, preferred_date, source_channel,
 //              source_channel_id, photos[]; answers {data: {ticket: {...}}}. The level (L1) and the building are the server's.
@@ -167,7 +186,7 @@ class HttpHelpdeskRepository implements HelpdeskRepository {
       'priority_id': t.priority.id,
       'subject': t.subject,
       'description': t.description,
-      if (t.preferredDate != null) 'preferred_date': _day(t.preferredDate!),
+      if (t.preferredDate != null) 'preferred_date': _isoDay(t.preferredDate!),
       'source_channel': sourceChannel,
       'source_channel_id': ?channelId,
     });
@@ -183,12 +202,17 @@ class HttpHelpdeskRepository implements HelpdeskRepository {
       parseTicketDetail((await _dio(c).post<Object?>(replyPath(id), data: {'clientId': c.clientId, 'message': message})).data);
 }
 
-String _day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+DateTime? _day(DateTime? d) => d == null ? null : DateTime(d.year, d.month, d.day);
+
+String _isoDay(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// "24 Dec 2026".
-String ticketDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+String ticketDate(DateTime d) => '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
+
+/// "04 Dec 2026, 08:49 AM".
+String ticketDateTime(DateTime d) => '${ticketDate(d)}, ${(d.hour % 12 == 0 ? 12 : d.hour % 12).toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
 
 Map<Object?, Object?> _data(Object? body) {
   final j = body is String ? jsonDecode(body) : body;
@@ -225,13 +249,14 @@ Ticket _ticket(Map<Object?, Object?> r) {
   if (id == null) throw const FormatException('a ticket without an id');
   return Ticket(
     id: id,
-    number: _str(r['ticket_no']) ?? '',
+    reference: _str(r['reference']) ?? '',
     subject: _str(r['subject']) ?? '',
     type: _str(r['type']) ?? '',
     category: _str(r['category']) ?? '',
     status: TicketStatus.parse(_str(r['status'])),
     priority: _str(r['priority']) ?? '',
-    createdAt: DateTime.tryParse(_str(r['created_at']) ?? ''),
+    submittedAt: DateTime.tryParse(_str(r['submitted_at']) ?? '')?.toLocal(),
+    dueDate: _day(DateTime.tryParse(_str(r['due_date']) ?? '')),
   );
 }
 
@@ -263,6 +288,7 @@ class HelpdeskController extends ChangeNotifier {
   final ClientConfig? Function() _client;
   final SessionContext? Function() _context;
 
+  /// Newest first (a ticket with no date last).
   List<Ticket>? tickets;
   bool loading = false;
   String? err;
@@ -277,7 +303,8 @@ class HelpdeskController extends ChangeNotifier {
   bool _disposed = false;
 
   bool get canReply => repo.canReply;
-  List<Ticket> get shown => [...?tickets?.where((t) => filter.allows(t.status))];
+  /// What the chip and the search box leave of the list.
+  List<Ticket> shown([String query = '']) => [...?tickets?.where((t) => filter.allows(t.status) && t.matches(query))];
 
   void setFilter(TicketFilter f) {
     if (filter == f) return;
@@ -325,7 +352,7 @@ class HelpdeskController extends ChangeNotifier {
     try {
       final list = await repo.list(c, x);
       if (era != _era) return;
-      tickets = list;
+      tickets = [...list]..sort((a, b) => (b.submittedAt ?? DateTime(0)).compareTo(a.submittedAt ?? DateTime(0)));
     } catch (e) {
       debugPrint('Tickets not loaded: ${e.runtimeType}');
       if (era == _era) err = 'We couldn’t load your tickets';

@@ -150,7 +150,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
       if (!mounted) return;
       setState(() => _done = true); // it is registered: leaving now loses nothing
       await showGlassSheet(context, (ctx) => GlassSheet(step: 'done', children: [
-        SheetHead('Ticket submitted', made.number.isEmpty ? 'We’ve registered your request.' : 'Your ticket no. is ${made.number}. We’ve registered your request.'),
+        SheetHead('Ticket submitted', made.reference.isEmpty ? 'We’ve registered your request.' : 'Your ticket reference is ${made.reference}. We’ve registered your request.'),
         PrimaryBtn('Done', onTap: () => Navigator.pop(ctx)),
       ]));
       if (mounted) goBack(context);

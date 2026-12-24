@@ -189,9 +189,12 @@ class ItemRow extends StatelessWidget {
 
 /// `.title` + `.sub` (margins collapse: 6 / 4 / 22); [trailing] sits at the title's right.
 class PageHead extends StatelessWidget {
-  const PageHead(this.title, this.sub, {super.key, this.trailing});
+  const PageHead(this.title, this.sub, {super.key, this.trailing, this.eyebrow});
   final String title, sub;
   final Widget? trailing;
+
+  /// A small line above the title, in the accent colour.
+  final String? eyebrow;
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
@@ -200,6 +203,7 @@ class PageHead extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (eyebrow != null) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(eyebrow!.toUpperCase(), style: Txt.eyebrow(c.accentInk))),
           if (trailing == null)
             Text(title, style: Txt.display(c.ink))
           else

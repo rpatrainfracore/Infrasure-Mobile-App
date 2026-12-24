@@ -109,7 +109,7 @@ void goBack(BuildContext context) => context.canPop() ? context.pop() : context.
 /// large title, which folds into a small one beside the button as it scrolls away. Back returns to where it was opened
 /// from, with that screen as it was.
 class InnerPage extends StatefulWidget {
-  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer, this.onRefresh, this.onBack});
+  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer, this.onRefresh, this.onBack, this.eyebrow});
   final String title;
 
   /// The line under the large title. Without it there is no large title; the small one shows once scrolled.
@@ -118,6 +118,9 @@ class InnerPage extends StatefulWidget {
 
   /// Stays at the bottom while the page scrolls under it (58 high: a [PrimaryBtn]).
   final Widget? footer;
+
+  /// A small accent line above the large title.
+  final String? eyebrow;
 
   /// Pulling the page down asks for this (a list that can be loaded again).
   final Future<void> Function()? onRefresh;
@@ -179,7 +182,7 @@ class _InnerPageState extends State<InnerPage> {
                     if (sub != null)
                       ListenableBuilder(
                         listenable: _scroll,
-                        child: PageHead(widget.title, sub),
+                        child: PageHead(widget.title, sub, eyebrow: widget.eyebrow),
                         builder: (context, child) {
                           final t = _at(0, 44);
                           return Opacity(opacity: 1 - t, child: Transform.scale(scale: 1 - .08 * t, alignment: Alignment.bottomLeft, child: child));
