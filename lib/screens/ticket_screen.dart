@@ -172,10 +172,11 @@ class _Step extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text([if (u.author.isNotEmpty) u.author, if (u.at != null) ticketDateTime(u.at!)].join(' · '), style: Txt.sub(c.sub, w: w600))),
+                  Expanded(child: Text(u.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.ink, w: w700))),
                   if (u.status != null) ...[const SizedBox(width: 8), StatusPill(u.status!)],
                 ]),
-                const SizedBox(height: 6),
+                if (u.at != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(ticketDateTime(u.at!), style: Txt.sub(c.muted))),
+                const SizedBox(height: 8),
                 Text(u.message, style: Txt.body(c.ink)),
               ]),
             ),

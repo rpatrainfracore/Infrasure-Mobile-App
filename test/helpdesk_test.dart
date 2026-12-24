@@ -505,7 +505,7 @@ void main() {
       await tester.tap(find.text('Lift is stuck'));
       await settle(tester);
       expect(where(tester), Paths.ticket('1'));
-      for (final t in ['The lift on the left has been stuck since morning.', 'A technician is on the way', 'TKT-1', '28 Dec 2026', 'L1 · Initial support', 'PHOTOS', 'UPDATES', 'SUPPORT ACTIVITY', 'Submitted 20 Dec 2026, 10:30 AM', 'Office · 21 Dec 2026, 09:05 AM', 'You · 21 Dec 2026, 01:40 PM', 'Thank you']) {
+      for (final t in ['The lift on the left has been stuck since morning.', 'A technician is on the way', 'TKT-1', '28 Dec 2026', 'L1 · Initial support', 'PHOTOS', 'UPDATES', 'SUPPORT ACTIVITY', 'Submitted 20 Dec 2026, 10:30 AM', '21 Dec 2026, 09:05 AM', '21 Dec 2026, 01:40 PM', 'Office', 'You', 'Thank you']) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
       expect(find.text('Ticket details'), findsWidgets); // the large title and the small one
