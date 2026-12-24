@@ -89,7 +89,10 @@ class _Desk implements HelpdeskRepository {
         preferredDate: DateTime(2026, 12, 28),
         escalation: 'L1 · Initial support',
         photos: const ['https://example.invalid/p1.jpg'],
-        updates: const [TicketUpdate(author: 'Office', message: 'A technician is on the way', status: TicketStatus.inProgress)],
+        updates: [
+          TicketUpdate(author: 'Office', message: 'A technician is on the way', status: TicketStatus.inProgress, at: DateTime(2026, 12, 21, 9, 5)),
+          TicketUpdate(author: 'You', message: 'Thank you', at: DateTime(2026, 12, 21, 13, 40)),
+        ],
       );
 
   @override
@@ -502,12 +505,33 @@ void main() {
       await tester.tap(find.text('Lift is stuck'));
       await settle(tester);
       expect(where(tester), Paths.ticket('1'));
-      for (final t in ['The lift on the left has been stuck since morning.', 'A technician is on the way', 'TKT-1', '28 Dec 2026', 'L1 · Initial support', 'PHOTOS', 'UPDATES']) {
+      for (final t in ['The lift on the left has been stuck since morning.', 'A technician is on the way', 'TKT-1', '28 Dec 2026', 'L1 · Initial support', 'PHOTOS', 'UPDATES', 'SUPPORT ACTIVITY', 'Submitted 20 Dec 2026, 10:30 AM', 'Office · 21 Dec 2026, 09:05 AM', 'You · 21 Dec 2026, 01:40 PM', 'Thank you']) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
+      expect(find.text('Ticket details'), findsWidgets); // the large title and the small one
+      expect(find.text('Lift is stuck'), findsOneWidget); // the card on top, once
       expect(find.text('Send reply'), findsNothing);
       await back(tester);
       expect(where(tester), Paths.helpdesk);
+    });
+
+    testWidgets('the ticket page opens with the list\'s card at once, then fills in; an overdue ticket says so in red there too', (tester) async {
+      final desk = _Desk(tickets: [_t('1', TicketStatus.open, due: DateTime(2020, 1, 5))]);
+      final s = await _open(tester, _app(desk), path: Paths.helpdesk);
+      await tester.tap(find.text('Lift is stuck'));
+      await tester.pump(); // the page is up; the detail has not come back yet
+      expect(find.text('Lift is stuck'), findsWidgets);
+      await settle(tester);
+      expect(find.text('Due 05 Jan 2020 · Overdue'), findsOneWidget);
+      expect(find.text('Lift is stuck'), findsOneWidget);
+      expect(s.helpdesk.tickets, isNotNull);
+    });
+
+    testWidgets('a ticket that cannot load says so with Retry', (tester) async {
+      final desk = _Desk(); // knows no ticket 9: the detail call throws
+      await _open(tester, _app(desk), path: Paths.ticket('9'));
+      expect(find.text('We couldn’t load this ticket'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
     });
 
     testWidgets('the reply box is there once the server takes replies', (tester) async {

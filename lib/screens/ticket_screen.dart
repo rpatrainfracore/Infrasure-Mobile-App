@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import '../core/styles.dart';
 import '../tenant/helpdesk.dart';
 import '../theme/tokens.dart';
+import '../theme/tones.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
@@ -11,6 +12,7 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
+import 'feed_cards.dart';
 import 'helpdesk_screen.dart';
 
 /// `/helpdesk/ticket/:id` — one ticket: status, details, photos, the timeline and, once the server takes replies, a reply box.
@@ -75,6 +77,8 @@ class _TicketScreenState extends State<TicketScreen> {
     final s = AppScope.of(context);
     final c = context.tokens;
     final d = _d;
+    // The list already has the top of the ticket: it shows at once while the rest loads.
+    final summary = d?.ticket ?? s.helpdesk.tickets?.where((t) => t.id == widget.id).firstOrNull;
     Widget note(String text, {bool retry = false}) => Glass(
           padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -83,32 +87,32 @@ class _TicketScreenState extends State<TicketScreen> {
           ]),
         );
     return InnerPage(
-      title: 'Ticket',
-      sub: 'Ticket details',
+      title: 'Ticket details',
+      eyebrow: 'Support activity',
+      sub: 'A complete view of this request.',
       onRefresh: _load,
       children: [
-        if (d == null) _loading ? note('Loading ticket…') : note('We couldn’t load this ticket', retry: true) else ..._body(c, d, s),
+        if (summary != null) TicketCard(summary, full: true),
+        if (d == null) ...[
+          if (summary != null) const SizedBox(height: 12),
+          if (_loading) const SkeletonCard() else note('We couldn’t load this ticket', retry: true),
+        ] else
+          ..._body(c, d, s),
       ],
     );
   }
 
   List<Widget> _body(AppTokens c, TicketDetail d, AppState s) {
-    final t = d.ticket;
+    // The card on top has the reference, type, dates and pills; what is left is here.
     final facts = [
-      ('Reference', t.reference),
-      ('Type', t.type),
-      ('Category', t.category),
-      ('Submitted', t.submittedAt == null ? '' : ticketDateTime(t.submittedAt!)),
-      ('Due date', t.dueDate == null ? '' : ticketDate(t.dueDate!)),
       ('Preferred date', d.preferredDate == null ? '' : ticketDate(d.preferredDate!)),
-      ('Escalation', d.escalation),
-    ].where((f) => f.$2.isNotEmpty);
+      ('Escalation level', d.escalation),
+    ].where((f) => f.$2.isNotEmpty).toList();
     return [
-      Text(t.subject, style: Txt.title(c.ink)),
-      const SizedBox(height: 10),
-      Row(children: [StatusPill(t.status), const SizedBox(width: 14), if (t.priority.isNotEmpty) PriorityPill(t.priority)]),
-      const SizedBox(height: 18),
-      Glass(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Column(children: [for (final (k, v) in facts) SheetFact(k, v)])),
+      if (facts.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Glass(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Column(children: [for (final (k, v) in facts) SheetFact(k, v)])),
+      ],
       if (d.description.isNotEmpty) ...[
         const Eyebrow('Description'),
         Glass(padding: const EdgeInsets.all(16), child: Text(d.description, style: Txt.body(c.ink))),
@@ -131,7 +135,7 @@ class _TicketScreenState extends State<TicketScreen> {
       if (d.updates.isEmpty)
         Glass(padding: const EdgeInsets.all(16), child: Text('No updates yet', style: Txt.body(c.sub, w: w600)))
       else
-        for (final u in d.updates) Padding(padding: const EdgeInsets.only(bottom: 10), child: _Update(u)),
+        for (final (i, u) in d.updates.indexed) _Step(u, last: i == d.updates.length - 1),
       if (s.helpdesk.canReply) ...[
         const SizedBox(height: 14),
         GlassField(controller: _reply, hint: 'Write a reply', textarea: true, mb: 14),
@@ -141,22 +145,42 @@ class _TicketScreenState extends State<TicketScreen> {
   }
 }
 
-class _Update extends StatelessWidget {
-  const _Update(this.u);
+/// One step of the timeline: a dot on a line (in the status's colour), and the update beside it.
+class _Step extends StatelessWidget {
+  const _Step(this.u, {required this.last});
   final TicketUpdate u;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final c = context.tokens;
-    return Glass(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text([if (u.author.isNotEmpty) u.author, if (u.at != null) ticketDate(u.at!)].join(' · '), style: Txt.sub(c.sub, w: w600))),
-          if (u.status != null) StatusPill(u.status!),
-        ]),
-        const SizedBox(height: 6),
-        Text(u.message, style: Txt.body(c.ink)),
+    final dot = u.status == null ? c.accent : toneColors(statusTone(u.status!), dark: c.dark).ink;
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: 18,
+          child: Column(children: [
+            Padding(padding: const EdgeInsets.only(top: 18), child: Container(width: 12, height: 12, decoration: BoxDecoration(color: dot, shape: BoxShape.circle))),
+            if (!last) Expanded(child: Container(width: 2, margin: const EdgeInsets.only(top: 4), color: c.divider)),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: last ? 0 : 12),
+            child: Glass(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text([if (u.author.isNotEmpty) u.author, if (u.at != null) ticketDateTime(u.at!)].join(' · '), style: Txt.sub(c.sub, w: w600))),
+                  if (u.status != null) ...[const SizedBox(width: 8), StatusPill(u.status!)],
+                ]),
+                const SizedBox(height: 6),
+                Text(u.message, style: Txt.body(c.ink)),
+              ]),
+            ),
+          ),
+        ),
       ]),
     );
   }

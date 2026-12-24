@@ -145,11 +145,13 @@ class _Chips extends StatelessWidget {
 }
 
 /// One ticket in the list: its reference and status, the request, type and category, the priority, and when it was
-/// submitted and is due (red and "Overdue" once the day has passed with the ticket still not over).
+/// submitted and is due (red and "Overdue" once the day has passed with the ticket still not over). On the ticket's own
+/// page it is the top of it: [full] shows the whole request, and without an [onTap] it is not a button.
 class TicketCard extends StatelessWidget {
-  const TicketCard(this.t, {super.key, required this.onTap});
+  const TicketCard(this.t, {super.key, this.onTap, this.full = false});
   final Ticket t;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +160,7 @@ class TicketCard extends StatelessWidget {
     final due = t.dueDate, late = t.overdue(DateTime.now());
     return Pressable(
       onTap: onTap,
+      button: onTap != null,
       child: Glass(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -167,7 +170,7 @@ class TicketCard extends StatelessWidget {
             StatusPill(t.status),
           ]),
           const SizedBox(height: 10),
-          Text(t.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: Txt.body(c.ink, w: w700)),
+          Text(t.subject, maxLines: full ? null : 2, overflow: full ? null : TextOverflow.ellipsis, style: Txt.body(c.ink, w: w700)),
           if (kind.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(kind, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.muted))),
           if (t.priority.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: PriorityPill(t.priority)),
           if (t.submittedAt != null || due != null) ...[
@@ -208,21 +211,19 @@ class _Pill extends StatelessWidget {
 }
 
 /// Pending amber, open blue, in progress purple, resolved and closed green.
+Tone statusTone(TicketStatus s) => switch (s) {
+      TicketStatus.pending => Tone.amber,
+      TicketStatus.open => Tone.blue,
+      TicketStatus.inProgress => Tone.purple,
+      TicketStatus.resolved || TicketStatus.closed => Tone.green,
+    };
+
 class StatusPill extends StatelessWidget {
   const StatusPill(this.status, {super.key});
   final TicketStatus status;
 
   @override
-  Widget build(BuildContext context) => _Pill(
-        status.label,
-        switch (status) {
-          TicketStatus.pending => Tone.amber,
-          TicketStatus.open => Tone.blue,
-          TicketStatus.inProgress => Tone.purple,
-          TicketStatus.resolved || TicketStatus.closed => Tone.green,
-        },
-        dot: true,
-      );
+  Widget build(BuildContext context) => _Pill(status.label, statusTone(status), dot: true);
 }
 
 /// Low green, high and urgent red, anything else (medium) amber.
