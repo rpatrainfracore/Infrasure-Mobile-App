@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../core/photo_picker.dart';
+import '../core/share.dart' as core_share;
 import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
@@ -15,6 +16,7 @@ import '../tenant/demo_resident.dart';
 import '../tenant/financial_years.dart';
 import '../tenant/helpdesk.dart';
 import '../tenant/launcher_icon.dart';
+import '../tenant/maintenance.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
 import '../tenant/store.dart';
@@ -25,7 +27,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -34,6 +36,7 @@ class AppState extends ChangeNotifier {
         // A saved session with biometric unlock on opens behind the lock screen.
         locked = bioOn && client != null && session != null,
         gateway = gateway ?? MockPaymentGateway(),
+        shareText = share ?? core_share.shareText,
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         buildingRepo = buildingRepo ?? MockBuildingRepository(),
         financialYearRepo = financialYearRepo ?? const LoginFinancialYears(),
@@ -45,6 +48,8 @@ class AppState extends ChangeNotifier {
     _contextSub = contextChanges.listen((_) {
       feed.refresh().ignore();
       helpdesk.reset();
+      maintenance.reset();
+      maintenance.load().ignore();
     });
   }
 
@@ -58,6 +63,15 @@ class AppState extends ChangeNotifier {
 
   /// Card and net banking payments (test mode until a real gateway is wired in).
   final PaymentGateway gateway;
+
+  /// The phone's share sheet (a receipt).
+  final Future<void> Function(String text) shareText;
+  final MaintenanceRepository? _maintenanceRepo;
+  final PaymentConfigRepository? _paymentConfigRepo;
+
+  /// The resident's bills and the society's payment settings. Until the society's server serves them it runs on the demo
+  /// bills, and UPI stays off unless a debug or profile build is given a test UPI ID.
+  late final maintenance = MaintenanceController(_maintenanceRepo ?? const DemoMaintenanceRepository(), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
   final ClientSettingsRepository settingsRepo;
   final BuildingRepository buildingRepo;
   final FinancialYearRepository financialYearRepo;
@@ -155,13 +169,6 @@ class AppState extends ChangeNotifier {
 
   bool splash = true, busy = false;
 
-  bool paid = false;
-
-  /// The last payment: its ref, what it went through ("GPay", "Visa •• 1111", "HDFC Bank"), the bank's ref;
-  /// pending until confirmed.
-  String? payRef, payVia, payBankRef;
-  bool payPending = false;
-  String method = 'UPI'; // 'card', 'net banking' or 'UPI'
   /// The resident's notifications (demo until the ERP serves them) and the ids still unread.
   final notices = DemoResidentData.notices(DateTime.now());
   final unread = {...DemoResidentData.unreadNotices};
@@ -234,6 +241,7 @@ class AppState extends ChangeNotifier {
     postQuery.clear();
     feed.reset();
     helpdesk.reset();
+    maintenance.reset();
     financialYears = null;
     financialYearsErr = null;
   }
@@ -594,9 +602,6 @@ class AppState extends ChangeNotifier {
     loginId.clear();
     loginPw.clear();
     loginErr = null;
-    paid = false;
-    payPending = false;
-    payRef = payVia = payBankRef = null;
     ol.reset();
     rs.reset();
     await _keep(clients.signOut(c));
@@ -671,9 +676,6 @@ class AppState extends ChangeNotifier {
     buildingsErr = null;
     building = null;
     _dropPersonal();
-    paid = false;
-    payPending = false;
-    payRef = payVia = payBankRef = null;
     reg.clear();
     regErr = null;
     loginId.clear();
@@ -724,26 +726,18 @@ class AppState extends ChangeNotifier {
     if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
   }
 
-  void setMethod(String m) {
-    method = m;
-    notifyListeners();
-  }
-
-  /// What a UPI app reported for October's dues ([ref] is the app's transaction ref). Failures change nothing.
-  void upiResult(String app, String ref, UpiResult r) {
+  /// What a UPI app reported for [bill] ([ref] is the app's transaction ref). Failures change nothing.
+  void upiResult(Bill bill, String app, String ref, UpiResult r) {
     if (r.status == UpiStatus.failed) return;
-    recordPayment(via: app, ref: ref, bankRef: r.approvalRef ?? r.txnId, pending: r.status == UpiStatus.pending);
+    recordPayment(bill, via: app, ref: ref, bankRef: r.approvalRef ?? r.txnId, pending: r.status == UpiStatus.pending);
   }
 
-  /// October's dues paid (or pending) through [via]: the receipt shows [ref]; paying again stays blocked.
-  void recordPayment({required String via, required String ref, String? bankRef, bool pending = false}) {
-    payRef = ref;
-    payVia = via;
-    payBankRef = bankRef;
-    payPending = pending;
-    paid = !pending;
-    notifyListeners();
-    toast(paid ? '${DemoResidentData.due} paid to $clientName via $via' : 'Payment pending — we’ll update once confirmed');
+  /// [bill] paid (or waiting for the bank to confirm) through [via]: it moves to Paid (or stays under Pending, not to be
+  /// paid twice) with its reference, and the server is told.
+  // TODO(payments): mark a bill paid only after the backend verifies the payment (gateway callback / bank); see UpiChannel.
+  void recordPayment(Bill bill, {required String via, required String ref, String? bankRef, bool pending = false}) {
+    maintenance.markPaid(bill, BillPayment(paidAt: DateTime.now(), method: via, reference: ref, bankRef: bankRef, confirmed: !pending));
+    toast(pending ? 'Payment pending — we’ll update once confirmed' : '${rupees(bill.amount)} paid to $clientName via $via');
   }
 
   void readNotification(int id) {
@@ -779,6 +773,7 @@ class AppState extends ChangeNotifier {
     brand.dispose();
     feed.dispose();
     helpdesk.dispose();
+    maintenance.dispose();
     reg.dispose();
     postQuery.dispose();
     loginId.dispose();

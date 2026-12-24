@@ -10,10 +10,11 @@ import 'pressable.dart';
 
 /// `.btn`
 class PrimaryBtn extends StatelessWidget {
-  const PrimaryBtn(this.label, {super.key, this.onTap, this.disabled = false});
+  const PrimaryBtn(this.label, {super.key, this.onTap, this.disabled = false, this.height = 58});
   final String label;
   final VoidCallback? onTap;
   final bool disabled;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +29,8 @@ class PrimaryBtn extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         curve: Ease.css,
         child: CssBox(
-          radius: 29,
-          height: 58,
+          radius: height / 2,
+          height: height,
           width: double.infinity,
           layers: [
             CssRadial(const Offset(.3, 0), [(c.btnShine, 0), (null, .6)], rx: .8, ry: .6),
@@ -540,6 +541,54 @@ class _OptionSheet extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Two or more choices side by side on glass, the chosen one lit in the control colour (Pending | Paid).
+class GlassSegmented extends StatelessWidget {
+  const GlassSegmented({super.key, required this.labels, required this.index, required this.onChanged});
+  final List<String> labels;
+  final int index;
+  final void Function(int i) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    final fast = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220);
+    return Glass(
+      radius: 999,
+      height: 52,
+      padding: const EdgeInsets.all(4),
+      child: Stack(children: [
+        AnimatedAlign(
+          duration: fast,
+          curve: Ease.css,
+          alignment: Alignment(labels.length == 1 ? 0 : -1 + 2 * index / (labels.length - 1), 0),
+          child: FractionallySizedBox(widthFactor: 1 / labels.length, heightFactor: 1, child: CssBox(radius: 999, color: c.control)),
+        ),
+        Row(children: [
+          for (final (i, l) in labels.indexed)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == index,
+                label: l,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (i != index) {
+                      HapticFeedback.selectionClick();
+                      onChanged(i);
+                    }
+                  },
+                  child: Center(child: AnimatedDefaultTextStyle(duration: fast, style: Txt.sub(i == index ? c.onControl : c.sub, w: w700), child: Text(l))),
+                ),
+              ),
+            ),
+        ]),
+      ]),
     );
   }
 }

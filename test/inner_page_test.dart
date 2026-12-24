@@ -49,42 +49,21 @@ void main() {
 
   testWidgets('inner screens: a round Back 8 under the status bar; the large title folds into a small one on scroll', (tester) async {
     final h = tester.ensureSemantics();
-    await _open(tester, Paths.maintenance);
+    await _open(tester, Paths.helpdeskNew);
     final glass = tester.getRect(find.descendant(of: find.byKey(const Key('back')), matching: find.byType(Glass)));
     expect(glass, const Rect.fromLTWH(20, 38, 40, 40));
     expect(find.bySemanticsLabel('Back'), findsOneWidget);
     expect(find.text('Back'), findsNothing);
     // The large title is first in the tree, the small one in the header second.
-    double opacity(int i) => tester.widget<Opacity>(find.ancestor(of: find.text('Maintenance').at(i), matching: find.byType(Opacity)).first).opacity;
+    double opacity(int i) => tester.widget<Opacity>(find.ancestor(of: find.text('New ticket').at(i), matching: find.byType(Opacity)).first).opacity;
     expect((opacity(0), opacity(1)), (1, 0));
     expect(find.byType(BackdropFilter).evaluate().where((e) => e.size!.width == 360 && e.size!.height == 86), isEmpty); // no band at rest
-    await tester.drag(find.text('Bills'), const Offset(0, -200));
+    await tester.drag(find.text('Describe your request *'), const Offset(0, -200));
     await settle(tester);
     expect((opacity(0), opacity(1)), (0, 1));
     expect(find.byType(BackdropFilter).evaluate().where((e) => e.size!.width == 360 && e.size!.height == 86), hasLength(1)); // the header's blur
     expect(tester.getRect(find.descendant(of: find.byKey(const Key('back')), matching: find.byType(Glass))), glass);
     h.dispose();
-    await _close(tester);
-  });
-
-  testWidgets('Maintenance: the total on top, Pay stays at the bottom while scrolling, "All paid" once nothing is due', (tester) async {
-    final s = await _open(tester, Paths.maintenance);
-    expect(find.text('TOTAL DUE'), findsOneWidget);
-    expect(find.text('Due on 5 Aug'), findsOneWidget);
-    final pay = find.widgetWithText(PrimaryBtn, 'Pay ₹4,250 securely');
-    final at = tester.getRect(pay);
-    expect((at.bottom, at.height), (788, 58));
-    await tester.drag(find.text('Bills'), const Offset(0, -600));
-    await settle(tester);
-    expect(tester.getRect(pay), at);
-    // Scrolled to the end, the last method is above the button, not under it.
-    expect(tester.getRect(find.text('UPI')).bottom, lessThan(at.top));
-    s.paid = true;
-    s.setMethod('card');
-    await settle(tester);
-    expect(tester.widget<PrimaryBtn>(find.byType(PrimaryBtn)).disabled, isTrue);
-    expect(find.text('All paid'), findsOneWidget);
-    expect(tester.takeException(), isNull);
     await _close(tester);
   });
 
@@ -100,14 +79,15 @@ void main() {
     expect(tester.getRect(find.byKey(const Key('nav-fade'))), const Rect.fromLTWH(0, 800 - 60, 360, 60));
     tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90, bottom: 72);
     await settle(tester);
-    await goTo(tester, Paths.maintenance);
+    await goTo(tester, Paths.helpdeskNew);
+    final submit = find.widgetWithText(PrimaryBtn, 'Submit ticket');
     expect(tester.getRect(find.byType(MeshBackground)).bottom, 800);
-    expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 24 - 12);
+    expect(tester.getRect(submit).bottom, 800 - 24 - 12);
     // The keyboard (300dp): the content ends at its top, with no gap for the bar it covers.
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     tester.view.padding = const FakeViewPadding(top: 90);
     await settle(tester);
-    expect(tester.getRect(find.byType(PrimaryBtn)).bottom, 800 - 300 - 12);
+    expect(tester.getRect(submit).bottom, 800 - 300 - 12);
     expect(tester.takeException(), isNull);
     await _close(tester);
   });

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../app/app_state.dart';
 import '../app/routes.dart';
 import '../tenant/demo_resident.dart';
+import '../tenant/helpdesk.dart' show ticketDate;
+import '../tenant/maintenance.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -135,7 +137,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ]),
       ),
-      _DueCard(paid: s.paid, onTap: () => context.push(Paths.maintenance)),
+      _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
       const H3('Quick actions'),
       Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
       const H3('Services'),
@@ -150,28 +152,44 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// `.due` amber glass card with `.pay` button.
-class _DueCard extends StatelessWidget {
-  const _DueCard({required this.paid, required this.onTap});
-  final bool paid;
+/// `.due` amber glass card with `.pay` button: the bills still to pay, from [MaintenanceController].
+class _DueCard extends StatefulWidget {
+  const _DueCard({required this.state, required this.onTap});
+  final AppState state;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  State<_DueCard> createState() => _DueCardState();
+}
+
+class _DueCardState extends State<_DueCard> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(widget.state.maintenance.load);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: widget.state.maintenance, builder: (context, _) => _card(context));
+
+  Widget _card(BuildContext context) {
     final c = context.tokens;
-    final ink = c.dueInk;
+    final ink = c.dueInk, m = widget.state.maintenance, onTap = widget.onTap;
+    final bills = m.pending, paid = m.bills != null && bills.isEmpty, now = DateTime.now();
+    final first = bills.firstOrNull, due = first?.dueDate, late = first != null && first.overdue(now);
+    final title = paid ? 'All clear' : (bills.length > 1 ? '${bills.length} bills due' : (first == null ? 'Maintenance' : '${first.month.split(' ').first} maintenance'));
     return DueBox(
       child:
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // Above the row, not beside the button: the eyebrow needs the card's full width on a 360dp phone.
-          Text((paid ? 'All clear' : '${DemoResidentData.dueMonth} maintenance').toUpperCase(), style: Txt.eyebrow(ink)),
+          Text(title.toUpperCase(), style: Txt.eyebrow(ink)),
           const SizedBox(height: 8),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : DemoResidentData.due, style: Txt.amount(ink))),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : (m.bills == null ? '—' : rupees(m.totalDue)), style: Txt.amount(ink))),
                 const SizedBox(height: 4),
-                Text(paid ? 'You’re up to date' : 'Due on ${DemoResidentData.dueOn}', style: Txt.sub(ink, w: w600)),
+                Text(paid ? 'You’re up to date' : (due == null ? ' ' : (late ? 'Overdue since ${ticketDate(due)}' : 'Due on ${ticketDate(due)}')), style: Txt.sub(ink, w: w600)),
               ]),
             ),
             Pressable(

@@ -7,6 +7,7 @@ import '../core/styles.dart';
 import '../tenant/helpdesk.dart';
 import '../theme/tokens.dart';
 import '../theme/tones.dart';
+import '../widgets/pill.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
@@ -188,28 +189,6 @@ class TicketCard extends StatelessWidget {
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill(this.label, this.tone, {this.dot = false});
-  final String label;
-  final Tone tone;
-  final bool dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tokens;
-    final (:fill, :ink) = toneColors(tone, dark: c.dark);
-    return CssBox(
-      radius: 20,
-      color: fill,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (dot) ...[Container(width: 7, height: 7, decoration: BoxDecoration(color: ink, shape: BoxShape.circle)), const SizedBox(width: 6)],
-        Text(label, style: Txt.sub(ink, w: w700)),
-      ]),
-    );
-  }
-}
-
 /// Pending amber, open blue, in progress purple, resolved and closed green.
 Tone statusTone(TicketStatus s) => switch (s) {
       TicketStatus.pending => Tone.amber,
@@ -223,7 +202,7 @@ class StatusPill extends StatelessWidget {
   final TicketStatus status;
 
   @override
-  Widget build(BuildContext context) => _Pill(status.label, statusTone(status), dot: true);
+  Widget build(BuildContext context) => TonePill(status.label, statusTone(status), dot: true);
 }
 
 /// Low green, high and urgent red, anything else (medium) amber.
@@ -234,6 +213,6 @@ class PriorityPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = label.toLowerCase();
-    return _Pill(label, l.contains('high') || l.contains('urgent') || l.contains('critical') ? Tone.red : (l.contains('low') ? Tone.green : Tone.amber));
+    return TonePill(label, l.contains('high') || l.contains('urgent') || l.contains('critical') ? Tone.red : (l.contains('low') ? Tone.green : Tone.amber));
   }
 }

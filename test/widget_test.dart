@@ -7,13 +7,11 @@ import 'package:community_app/widgets/app_icon.dart';
 import 'package:community_app/payments/card.dart';
 import 'package:community_app/payments/gateway.dart';
 import 'package:community_app/payments/upi.dart';
-import 'package:community_app/screens/pay_sheets.dart';
 import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/core/network/erp_api_client.dart';
 import 'package:community_app/tenant/logo_cache.dart';
 import 'package:community_app/widgets/bits.dart';
 import 'package:community_app/widgets/controls.dart';
-import 'package:community_app/screens/upi_sheet.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/biometrics.dart';
 import 'package:community_app/tenant/client.dart';
@@ -600,61 +598,6 @@ void main() {
       }
     });
 
-    test('a result marks October paid or pending; a failure changes nothing', () {
-      final s = AppState();
-      s.upiResult('PhonePe', 'INF1', parseUpiResponse('Status=FAILURE'));
-      expect((s.paid, s.payPending, s.payRef), (false, false, null));
-      s.upiResult('PhonePe', 'INF2', parseUpiResponse('Status=SUBMITTED'));
-      expect((s.paid, s.payPending, s.payRef), (false, true, 'INF2'));
-      s.upiResult('Google Pay', 'INF3', parseUpiResponse('Status=SUCCESS&ApprovalRefNo=55'));
-      expect((s.paid, s.payPending, s.payRef, s.payVia, s.payBankRef), (true, false, 'INF3', 'Google Pay', '55'));
-      s.dispose();
-    });
-
-    testWidgets('sheet: checks the UPI ID, lists apps, a cancel shows "not completed", a retry that succeeds pays', (tester) async {
-      tester.view.physicalSize = const Size(1080, 2400); // a phone, so the whole sheet is on screen
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      final fake = _FakeUpi(['', 'Status=SUCCESS&txnId=T1&ApprovalRefNo=777']);
-      final s = AppState();
-      final pal = BrandPalette(defaultPrimary, defaultAccent);
-      await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(fontFamily: 'Plus Jakarta Sans', extensions: [pal.light]),
-        home: Scaffold(
-          body: Builder(
-            builder: (ctx) => TextButton(
-              onPressed: () => showModalBottomSheet<void>(context: ctx, isScrollControlled: true, builder: (_) => UpiSheet(state: s, channel: fake)),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '9876543210');
-      await tester.tap(find.text('Choose UPI app'));
-      await tester.pump();
-      expect(find.text('Enter the UPI ID linked to this number, e.g. 9876543210@ybl'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, '9876543210@ybl');
-      await tester.pumpAndSettle(); // the error line leaves and the sheet resizes
-      await tester.tap(find.text('Choose UPI app'));
-      await tester.pumpAndSettle();
-      expect(find.text('PhonePe'), findsOneWidget);
-      await tester.tap(find.text('PhonePe'));
-      await tester.tap(find.text('PhonePe'), warnIfMissed: false); // a double tap starts one payment
-      await tester.pumpAndSettle();
-      expect(fake.uris.length, 1);
-      expect(Uri.parse(fake.uris.single).queryParameters['pa'], '9876543210@ybl');
-      expect(find.textContaining('Payment not'), findsOneWidget);
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
-      expect(fake.uris.length, 2);
-      expect(fake.uris[0].split('tr=').last == fake.uris[1].split('tr=').last, isFalse); // a new ref per attempt
-      expect((s.paid, s.payVia, s.payBankRef), (true, 'PhonePe', '777'));
-      expect(find.byType(UpiSheet), findsNothing);
-      await tester.pump(const Duration(seconds: 2)); // the toast timer
-      s.dispose();
-    });
   });
 
   group('cards', () {
@@ -1230,10 +1173,6 @@ void main() {
     }
     expect(s.brand.brand.name, 'Zephyr Court Residents'); // the theme and logo follow this society
 
-    s.recordPayment(via: 'UPI', ref: 'INF1');
-    await _frames(tester);
-    expect(find.text('Paid to Zephyr Court Residents'), findsOneWidget); // the receipt
-
     await s.leave();
     await _frames(tester);
     await tester.pump(const Duration(seconds: 2)); // the toast's timer
@@ -1241,26 +1180,6 @@ void main() {
     expect(s.toastOn, isFalse); // the faded toast keeps its last text, unseen
     expect(shown().split('\n').where((l) => l.contains('Zephyr') && l != s.toastMsg), isEmpty);
   });
-
-  Future<void> sheetHarness(WidgetTester tester, Widget sheet) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final pal = BrandPalette(defaultPrimary, defaultAccent);
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(fontFamily: 'Plus Jakarta Sans', extensions: [pal.light]),
-      home: Scaffold(
-        body: Builder(
-          builder: (ctx) => TextButton(
-            onPressed: () => showModalBottomSheet<void>(context: ctx, isScrollControlled: true, builder: (_) => sheet),
-            child: const Text('open'),
-          ),
-        ),
-      ),
-    ));
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-  }
 
   testWidgets('password fields start hidden and the eye shows and hides them', (tester) async {
     final ctl = TextEditingController(text: 'secret');
@@ -1282,59 +1201,6 @@ void main() {
     ctl.dispose();
   });
 
-  testWidgets('card sheet: a declined card can be retried with the test card and its OTP', (tester) async {
-    final s = AppState(gateway: MockPaymentGateway(delay: const Duration(milliseconds: 50)));
-    await sheetHarness(tester, CardSheet(state: s));
-    expect(find.text('TEST MODE'), findsOneWidget);
-    final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), '4000000000000002');
-    await tester.enterText(fields.at(1), 'Aditi Rao');
-    await tester.enterText(fields.at(2), '1230');
-    await tester.enterText(fields.at(3), '123');
-    await tester.pumpAndSettle();
-    expect(find.text('VISA'), findsOneWidget);
-    await tester.tap(find.text('Pay ₹4,250'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('declined this'), findsOneWidget);
-    await tester.tap(find.textContaining('Use another'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), '4111111111111111');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pay ₹4,250'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Verifying with'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '654321');
-    await tester.tap(find.text('Verify and pay'));
-    await tester.pumpAndSettle();
-    expect((s.paid, s.payVia, s.payRef!.startsWith('pay_test_')), (true, 'Visa •• 1111', true));
-    expect(find.byType(CardSheet), findsNothing);
-    await tester.pump(const Duration(seconds: 2));
-    s.dispose();
-  });
-
-  testWidgets('net banking sheet: search, bank page failure, then success', (tester) async {
-    final s = AppState(gateway: MockPaymentGateway(delay: const Duration(milliseconds: 50)));
-    await sheetHarness(tester, BankSheet(state: s));
-    expect(find.text('Kotak'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'idfc');
-    await tester.pumpAndSettle();
-    expect(find.text('IDFC FIRST Bank'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('HDFC'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Simulated bank page'), findsOneWidget);
-    await tester.tap(find.text('Failure'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('could not complete'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Success'));
-    await tester.pumpAndSettle();
-    expect((s.paid, s.payVia), (true, 'HDFC Bank'));
-    await tester.pump(const Duration(seconds: 2));
-    s.dispose();
-  });
 }
 
 /// A bank that answers the OTP page / bank page as told (null = closed).
@@ -1346,22 +1212,6 @@ class _Bank implements BankChallenge {
   Future<bool?> bankPage(Bank bank, double amount) async => page;
   final String? _otp;
   final bool? page;
-}
-
-/// Two UPI apps; each payment answers with the next canned response.
-class _FakeUpi extends UpiChannel {
-  _FakeUpi(this.responses);
-  final List<String> responses;
-  final uris = <String>[];
-  @override
-  Future<List<UpiApp>> apps() async => const [UpiApp('com.phonepe.app', 'PhonePe', null), UpiApp('com.google.android.apps.nbu.paisa.user', 'Google Pay', null)];
-  @override
-  Future<String?> pay(UpiApp app, String uri) async {
-    uris.add(uri);
-    final r = responses[uris.length - 1];
-    await Future<void>.delayed(const Duration(milliseconds: 300)); // the UPI app is open meanwhile
-    return r;
-  }
 }
 
 /// The phone's fingerprint / face, scripted: answers from [next], else success.

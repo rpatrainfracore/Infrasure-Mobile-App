@@ -8,7 +8,7 @@ import '../core/icons.dart';
 import '../core/styles.dart';
 import '../payments/card.dart';
 import '../payments/gateway.dart';
-import '../tenant/demo_resident.dart';
+import '../tenant/maintenance.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/bits.dart';
@@ -18,14 +18,13 @@ import '../widgets/overlays.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
 
-const _amount = DemoResidentData.dueAmount, _note = DemoResidentData.payNote;
-
-Future<void> showCardSheet(BuildContext context, AppState s) => showGlassSheet(context, (_) => CardSheet(state: s));
-Future<void> showBankSheet(BuildContext context, AppState s) => showGlassSheet(context, (_) => BankSheet(state: s));
+Future<void> showCardSheet(BuildContext context, AppState s, Bill bill) => showGlassSheet(context, (_) => CardSheet(state: s, bill: bill));
+Future<void> showBankSheet(BuildContext context, AppState s, Bill bill) => showGlassSheet(context, (_) => BankSheet(state: s, bill: bill));
 
 /// What both sheets do with the gateway's answer: success records the payment and closes; failure stays to retry.
 mixin _Paying<T extends StatefulWidget> on State<T> implements BankChallenge {
   AppState get app;
+  Bill get bill;
   bool _busy = false; // one payment at a time: double taps do nothing
   PaymentResult? _fail;
   String _working = '';
@@ -44,7 +43,7 @@ mixin _Paying<T extends StatefulWidget> on State<T> implements BankChallenge {
     }
     if (!mounted) return false;
     if (res.status != PayStatus.failed) {
-      app.recordPayment(via: res.via, ref: res.ref ?? '', pending: res.status == PayStatus.pending);
+      app.recordPayment(bill, via: res.via, ref: res.ref ?? '', pending: res.status == PayStatus.pending);
       Navigator.pop(context);
       return false;
     }
@@ -62,8 +61,9 @@ enum _CardStep { form, working, otp, failed }
 
 /// Pay by card (test mode): card details, then the bank's OTP page, then the result.
 class CardSheet extends StatefulWidget {
-  const CardSheet({super.key, required this.state});
+  const CardSheet({super.key, required this.state, required this.bill});
   final AppState state;
+  final Bill bill;
   @override
   State<CardSheet> createState() => _CardSheetState();
 }
@@ -77,6 +77,8 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
 
   @override
   AppState get app => widget.state;
+  @override
+  Bill get bill => widget.bill;
 
   @override
   void initState() {
@@ -110,7 +112,7 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
     if (ne != null || na != null || ee != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final card = CardDetails(number: _num.text, name: _name.text.trim(), expiry: _exp.text, cvv: _cvv.text);
-    final failed = await _run(PaymentRequest(amount: _amount, note: _note, card: card), 'Contacting your bank…', () => setState(() => _step = _CardStep.working));
+    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.month}', card: card), 'Contacting your bank…', () => setState(() => _step = _CardStep.working));
     if (failed) setState(() => _step = _CardStep.failed);
   }
 
@@ -221,15 +223,15 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
         ),
       ]),
       ErrMsg(err ?? '', show: err != null),
-      const SheetFact('Amount', DemoResidentData.due),
+      SheetFact('Amount', rupees(bill.amount)),
       if (app.gateway.testMode) const _Hint('Test cards: 4111 1111 1111 1111 succeeds, 4000 0000 0000 0002 is declined. Any future expiry and CVV.'),
-      PrimaryBtn('Pay ${DemoResidentData.due}', onTap: _pay),
+      PrimaryBtn('Pay ${rupees(bill.amount)}', onTap: _pay),
     ];
   }
 
   /// The bank's 3-D Secure page, simulated in test mode.
   List<Widget> _otpPage() => [
-        SheetHead('Verifying with your bank', '$_via · ${DemoResidentData.due}', tag: app.gateway.testMode ? const TestModeTag() : null),
+        SheetHead('Verifying with your bank', '$_via · ${rupees(bill.amount)}', tag: app.gateway.testMode ? const TestModeTag() : null),
         SheetMessage('shield', 'Enter the OTP your bank sent to your phone.', sub: app.gateway.testMode ? 'Test mode: any 6 digits work.' : null),
         const FieldLabel('One-time password'),
         GlassField(
@@ -255,8 +257,9 @@ enum _BankStep { pick, working, page, failed }
 
 /// Pay by net banking (test mode): pick a bank, then its (simulated) page, then the result.
 class BankSheet extends StatefulWidget {
-  const BankSheet({super.key, required this.state});
+  const BankSheet({super.key, required this.state, required this.bill});
   final AppState state;
+  final Bill bill;
   @override
   State<BankSheet> createState() => _BankSheetState();
 }
@@ -269,6 +272,8 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
 
   @override
   AppState get app => widget.state;
+  @override
+  Bill get bill => widget.bill;
 
   @override
   void dispose() {
@@ -280,7 +285,7 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
   Future<void> _choose(Bank b) async {
     FocusManager.instance.primaryFocus?.unfocus();
     _bank = b;
-    final failed = await _run(PaymentRequest(amount: _amount, note: _note, bank: b), 'Opening ${b.name}…', () => setState(() => _step = _BankStep.working));
+    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.month}', bank: b), 'Opening ${b.name}…', () => setState(() => _step = _BankStep.working));
     if (failed) setState(() => _step = _BankStep.failed);
   }
 
@@ -369,8 +374,8 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
   List<Widget> _page() => [
         SheetHead(_bank?.name ?? 'Your bank', app.gateway.testMode ? 'Simulated bank page: no real money moves.' : 'Approve the payment.', tag: app.gateway.testMode ? const TestModeTag() : null),
         SheetFact('Pay to', app.clientName),
-        const SheetFact('Amount', DemoResidentData.due),
-        const SheetFact('Note', _note),
+        SheetFact('Amount', rupees(bill.amount)),
+        SheetFact('Note', 'Maintenance – ${bill.month}'),
         const SizedBox(height: 6),
         PrimaryBtn('Success', onTap: () => _answer(true)),
         const SizedBox(height: 12),
