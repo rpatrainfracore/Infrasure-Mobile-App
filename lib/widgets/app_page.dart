@@ -109,7 +109,7 @@ void goBack(BuildContext context) => context.canPop() ? context.pop() : context.
 /// large title, which folds into a small one beside the button as it scrolls away. Back returns to where it was opened
 /// from, with that screen as it was.
 class InnerPage extends StatefulWidget {
-  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer});
+  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer, this.onRefresh, this.onBack});
   final String title;
 
   /// The line under the large title. Without it there is no large title; the small one shows once scrolled.
@@ -118,6 +118,12 @@ class InnerPage extends StatefulWidget {
 
   /// Stays at the bottom while the page scrolls under it (58 high: a [PrimaryBtn]).
   final Widget? footer;
+
+  /// Pulling the page down asks for this (a list that can be loaded again).
+  final Future<void> Function()? onRefresh;
+
+  /// What the Back button does instead of going back (a form asking whether to discard what was typed).
+  final VoidCallback? onBack;
 
   @override
   State<InnerPage> createState() => _InnerPageState();
@@ -162,8 +168,12 @@ class _InnerPageState extends State<InnerPage> {
                   if (n.depth == 0) _measure(n.metrics);
                   return false;
                 },
-                child: SingleChildScrollView(
+                child: _Refresh(
+                  onRefresh: widget.onRefresh,
+                  edge: top + _bar,
+                  child: SingleChildScrollView(
                   controller: _scroll,
+                  physics: widget.onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, bottom + (footer == null ? 32 : _foot + 16)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (sub != null)
@@ -177,6 +187,7 @@ class _InnerPageState extends State<InnerPage> {
                       ),
                     ...widget.children,
                   ]),
+                ),
                 ),
               ),
             ),
@@ -206,7 +217,7 @@ class _InnerPageState extends State<InnerPage> {
                         alignment: Alignment.centerLeft,
                         child: Padding(
                           padding: const EdgeInsets.only(left: 16),
-                          child: GlassIconButton('l', key: const Key('back'), label: 'Back', size: 40, onTap: () => goBack(context)),
+                          child: GlassIconButton('l', key: const Key('back'), label: 'Back', size: 40, onTap: widget.onBack ?? () => goBack(context)),
                         ),
                       ),
                     ]),
@@ -229,6 +240,22 @@ class _InnerPageState extends State<InnerPage> {
           ]);
         }),
       );
+}
+
+/// Pull to refresh under the header (the spinner shows below it), when there is something to ask for.
+class _Refresh extends StatelessWidget {
+  const _Refresh({required this.onRefresh, required this.edge, required this.child});
+  final Future<void> Function()? onRefresh;
+  final double edge;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    final go = onRefresh;
+    if (go == null) return child;
+    return RefreshIndicator(onRefresh: go, edgeOffset: edge, color: c.controlInk, backgroundColor: c.sheetBg, child: child);
+  }
 }
 
 /// Where the page scrolls under the header or the footer: nothing at [t] 0; then a light blur of what is below, tinted

@@ -78,6 +78,7 @@ class HomeScreen extends StatelessWidget {
 
     final maint = tile(services[0], () => context.push(Paths.maintenance));
     final visitor = tile(services[1], soon);
+    final helpdesk = tile(services[3], () => context.push(Paths.helpdesk));
 
     return MainPage(id: 'home', children: [
       Padding(
@@ -143,7 +144,7 @@ class HomeScreen extends StatelessWidget {
       Row(children: [
         Expanded(child: tile(services[2], soon)),
         const SizedBox(width: 12),
-        Expanded(child: tile(services[3], soon)),
+        Expanded(child: helpdesk),
       ]),
     ]);
   }

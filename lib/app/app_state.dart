@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../core/photo_picker.dart';
 import '../payments/gateway.dart';
 import '../payments/upi.dart';
 import '../tenant/auth.dart';
@@ -12,6 +13,7 @@ import '../tenant/buildings.dart';
 import '../tenant/client.dart';
 import '../tenant/demo_resident.dart';
 import '../tenant/financial_years.dart';
+import '../tenant/helpdesk.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
@@ -23,7 +25,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -35,11 +37,15 @@ class AppState extends ChangeNotifier {
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         buildingRepo = buildingRepo ?? MockBuildingRepository(),
         financialYearRepo = financialYearRepo ?? const LoginFinancialYears(),
+        photos = photos ?? const DevicePhotoPicker(),
         auth = auth ?? MockAuthRepository(),
         clients = clients ?? ClientStore(MemoryStore()),
         brand = brand ?? BrandController() {
     // Data that belongs to a context loads again when it changes: each repository's holder adds a line here.
-    _contextSub = contextChanges.listen((_) => feed.refresh().ignore());
+    _contextSub = contextChanges.listen((_) {
+      feed.refresh().ignore();
+      helpdesk.reset();
+    });
   }
 
   final TenantRepository tenants;
@@ -55,6 +61,13 @@ class AppState extends ChangeNotifier {
   final ClientSettingsRepository settingsRepo;
   final BuildingRepository buildingRepo;
   final FinancialYearRepository financialYearRepo;
+
+  /// Camera and gallery, for a ticket's photos.
+  final PhotoPicker photos;
+  final HelpdeskRepository? _helpdeskRepo;
+
+  /// The Helpdesk's tickets and options; by default it talks to the society's server as the signed-in resident.
+  late final helpdesk = HelpdeskController(_helpdeskRepo ?? HttpHelpdeskRepository(clients, refresh: (c, s) => auth.refresh(c, s)), () => client, () => me);
   final AuthRepository auth;
   final ClientStore clients;
   final BiometricService bio;
@@ -220,6 +233,7 @@ class AppState extends ChangeNotifier {
     postSearch = false;
     postQuery.clear();
     feed.reset();
+    helpdesk.reset();
     financialYears = null;
     financialYearsErr = null;
   }
@@ -764,6 +778,7 @@ class AppState extends ChangeNotifier {
     }
     brand.dispose();
     feed.dispose();
+    helpdesk.dispose();
     reg.dispose();
     postQuery.dispose();
     loginId.dispose();

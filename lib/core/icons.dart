@@ -51,6 +51,10 @@ const appIcons = <String, IconData>{
   'quote': IconData(0xe660, fontFamily: _fill, fontPackage: _pkg), // quotes, filled
   'warn': IconData(0xe4e0, fontFamily: _reg, fontPackage: _pkg), // warning
   'news': IconData(0xe344, fontFamily: _reg, fontPackage: _pkg), // newspaper
+  'plus': IconData(0xe3d4, fontFamily: _reg, fontPackage: _pkg), // plus
+  'camera': IconData(0xe10e, fontFamily: _reg, fontPackage: _pkg), // camera
+  'image': IconData(0xe2ca, fontFamily: _reg, fontPackage: _pkg), // image
+  'info': IconData(0xe2ce, fontFamily: _reg, fontPackage: _pkg), // info
 };
 
 /// Full-colour brand marks from the SSO buttons.

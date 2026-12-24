@@ -6,10 +6,12 @@ import '../core/css.dart';
 import '../screens/community_screen.dart';
 import '../screens/financial_year.dart';
 import '../screens/find_community_screen.dart';
+import '../screens/helpdesk_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/maintenance_screen.dart';
+import '../screens/new_ticket_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/otp_screen.dart';
 import '../screens/post_screen.dart';
@@ -18,6 +20,7 @@ import '../screens/register_community_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
+import '../screens/ticket_screen.dart';
 import '../widgets/app_page.dart';
 import 'app_state.dart';
 import 'shell.dart';
@@ -26,6 +29,8 @@ import 'shell.dart';
 /// under it. Links to them work the same from a push notification.
 abstract final class Paths {
   static const home = '/', community = '/community', profile = '/profile', settings = '/settings';
+  static const helpdesk = '/helpdesk', helpdeskNew = '/helpdesk/new';
+  static String ticket(String id) => '/helpdesk/ticket/${Uri.encodeComponent(id)}';
   static const maintenance = '/maintenance', notifications = '/notifications', search = '/search';
   static String post(String id) => '/community/post/${Uri.encodeComponent(id)}';
   static const password = '/settings/password', linkedAccounts = '/settings/linked-accounts', financialYear = '/settings/financial-year';
@@ -88,6 +93,10 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
           StatefulShellBranch(preload: true, routes: [
             GoRoute(path: Paths.home, builder: (_, _) => const HomeScreen(), routes: [
               GoRoute(path: 'maintenance', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const MaintenanceScreen())),
+              GoRoute(path: 'helpdesk', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const HelpdeskScreen()), routes: [
+                GoRoute(path: 'new', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const NewTicketScreen())),
+                GoRoute(path: 'ticket/:id', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, TicketScreen(id: st.pathParameters['id']!))),
+              ]),
               GoRoute(path: 'notifications', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const NotificationsScreen())),
               GoRoute(path: 'search', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const SearchScreen())),
             ]),

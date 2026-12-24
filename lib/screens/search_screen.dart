@@ -102,7 +102,11 @@ class _SearchScreenState extends State<SearchScreen> {
     return [
       if (found.isNotEmpty) const Eyebrow('Services', top: 0),
       for (final (icon, name, sub) in found)
-        _Result(icon: icon, title: name, sub: sub, onTap: () => open(() => name == 'Maintenance' ? context.push(Paths.maintenance) : s.toast('Coming soon — we’re working on it'))),
+        _Result(icon: icon, title: name, sub: sub, onTap: () => open(() => switch (name) {
+          'Maintenance' => context.push(Paths.maintenance),
+          'Helpdesk' => context.push(Paths.helpdesk),
+          _ => s.toast('Coming soon — we’re working on it'),
+        })),
       if (people.isNotEmpty) const Eyebrow('People', top: 6),
       for (final (name, relation) in people) _Result(icon: 'user', title: name, sub: 'Household · $relation', onTap: () => open(() => _household(context, s))),
       if (posts.isNotEmpty || loading || failed) const Eyebrow('Community posts', top: 6),
