@@ -112,7 +112,13 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
       firstDate: today,
       lastDate: today.add(const Duration(days: 365)),
       // The society's colours, not Material's default purple.
-      builder: (context, child) => Theme(data: Theme.of(context).copyWith(colorScheme: Theme.of(context).colorScheme.copyWith(primary: c.control, onPrimary: c.onControl)), child: child!),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(primary: c.control, onPrimary: c.onControl),
+          textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: c.controlInk)), // Cancel and OK stay readable on the dark sheet
+        ),
+        child: child!,
+      ),
     );
     if (d != null && mounted) setState(() => _date = d);
   }
