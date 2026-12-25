@@ -179,6 +179,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
           child: InnerPage(
             title: 'New ticket',
             sub: 'Tell us what you need help with',
+            refreshable: false,
             onBack: _dirty ? _askDiscard : null,
             footer: PrimaryBtn(_submitting ? 'Submitting…' : 'Submit ticket', disabled: _submitting, onTap: _submit),
             children: [

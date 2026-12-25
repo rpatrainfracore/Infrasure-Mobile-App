@@ -41,6 +41,9 @@ class ClientStore {
   ClientStore(this._s);
   final SecureStore _s;
 
+  /// Told when any call to the society's server is refused with a 403 (what the resident may use may have changed).
+  void Function()? onForbidden;
+
   static const _clientKey = 'client';
   static String _sessionKey(ClientConfig c) => 'session.${c.clientId}';
   static String _settingsKey(ClientConfig c) => 'settings.${c.clientId}';

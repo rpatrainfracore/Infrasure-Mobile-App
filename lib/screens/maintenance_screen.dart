@@ -82,7 +82,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           sub: 'Your dues and payment history',
           onRefresh: () async {
             await m.load(refresh: true);
-            if (m.err != null && m.bills != null) s.toast('Couldn’t refresh your bills');
+            if (m.err != null) throw StateError('bills not loaded');
           },
           children: body,
         );

@@ -47,9 +47,10 @@ class _HelpdeskScreenState extends State<HelpdeskScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context), h = s.helpdesk;
     void newTicket() => context.push(Paths.helpdeskNew);
-    Future<void> refresh() async {
-      await h.load(refresh: true);
-      if (h.err != null && h.tickets != null) s.toast('Couldn’t refresh your tickets');
+    Future<void> refresh() => h.load(refresh: true);
+    Future<void> pull() async {
+      await refresh();
+      if (h.err != null) throw StateError('tickets not loaded');
     }
 
     return ListenableBuilder(
@@ -114,7 +115,7 @@ class _HelpdeskScreenState extends State<HelpdeskScreen> {
           title: 'Ticket history',
           eyebrow: 'Support activity',
           sub: 'A complete view of the requests you’ve raised.',
-          onRefresh: refresh,
+          onRefresh: pull,
           footer: empty ? null : PrimaryBtn('+ New ticket', onTap: newTicket),
           children: body,
         );

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/photo_picker.dart';
@@ -54,6 +55,7 @@ class AppState extends ChangeNotifier {
       permissions.load().ignore();
     });
     permissions.addListener(notifyListeners); // Home, the tabs and Search follow what the resident may use
+    this.clients.onForbidden = () => permissions.forbidden(); // a 403 from any call: ask again now
   }
 
   final TenantRepository tenants;
@@ -80,7 +82,7 @@ class AppState extends ChangeNotifier {
   /// Which modules the signed-in resident may use (the society's menu permissions): kept per user on the phone and asked
   /// again after sign-in, at start and on resume. A demo server's session has all of them.
   late final permissions = PermissionController(
-    _permissionRepo ?? HttpPermissionRepository(clients, refresh: (c, s) => auth.refresh(c, s)),
+    _permissionRepo ?? debugFlip(HttpPermissionRepository(clients, refresh: (c, s) => auth.refresh(c, s))),
     clients,
     () => client,
     () => me,
@@ -430,6 +432,25 @@ class AppState extends ChangeNotifier {
     await refreshSettings();
   }
 
+  /// Pull to refresh, on every screen: [screen] (that screen's own data, throwing when it cannot be had), the resident's
+  /// modules and, alongside, the society and its settings (quiet: they keep what they have when they cannot answer, so the
+  /// spinner does not wait for them). A light tap when done; a toast when something could not be had.
+  Future<void> refreshAll([Future<void> Function()? screen]) async {
+    var ok = true;
+    recheckClient().ignore();
+    refreshSettings().ignore();
+    Future<void> run(Future<void> Function() f) => f().catchError((Object e) {
+          ok = false;
+        });
+    await Future.wait([
+      if (screen != null) run(screen),
+      permissions.load(),
+    ]);
+    if (permissions.failed) ok = false;
+    HapticFeedback.lightImpact().ignore();
+    if (!ok) toast('Couldn’t refresh · Try again');
+  }
+
   /// Asks the server for the society's settings (how residents may sign in) again, quietly: the saved ones stay when it
   /// cannot answer. At start and on resume, with the society check. One at a time: a second call gets the one running.
   Future<void> refreshSettings() => _refreshing ??= _refreshSettings().whenComplete(() => _refreshing = null);
@@ -664,6 +685,7 @@ class AppState extends ChangeNotifier {
   void lifecycle(AppLifecycleState st) {
     if (st == AppLifecycleState.hidden || st == AppLifecycleState.paused) {
       _bgAt ??= DateTime.now();
+      permissions.pause();
     } else if (st == AppLifecycleState.resumed) {
       final at = _bgAt;
       _bgAt = null;
@@ -674,10 +696,9 @@ class AppState extends ChangeNotifier {
         final s = session;
         if (s != null && !s.valid) {
           usePassword(message: AuthError.sessionEnded.message).ignore(); // expired while away, biometrics or not
-        } else if (s != null && !locked) {
-          permissions.load().ignore();
         }
       }
+      if (session?.valid == true && !locked) permissions.resume(); // every time: the modules may have changed while away
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
         lockMsg = null;
@@ -790,6 +811,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    clients.onForbidden = null;
     _toastTimer?.cancel();
     _retry?.cancel();
     _contextSub?.cancel();

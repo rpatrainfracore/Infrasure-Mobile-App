@@ -114,20 +114,43 @@ class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMi
       );
 }
 
+/// What the toast says when a module the resident was using is switched off.
+const noAccessNow = 'You no longer have access to this module';
+
 /// A module's screen: [child] when the resident may use it, "no access" when not. While nothing is known yet (the
-/// first answer is on its way) it waits.
-class ModuleGate extends StatelessWidget {
-  const ModuleGate({super.key, required this.module, required this.child});
+/// first answer is on its way) it waits. When the module is switched off while the screen is open, a toast says so and
+/// the screen closes (the Profile [tab] is closed by the tab bar's shell instead).
+class ModuleGate extends StatefulWidget {
+  const ModuleGate({super.key, required this.module, required this.child, this.tab = false});
   final AppModule module;
   final Widget child;
+  final bool tab;
+
+  @override
+  State<ModuleGate> createState() => _ModuleGateState();
+}
+
+class _ModuleGateState extends State<ModuleGate> {
+  bool _had = false;
+
+  void _lost() {
+    if (!mounted) return;
+    AppScope.of(context).toast(noAccessNow);
+    // Under another screen (or a sheet): Home, as the stack below is no use either.
+    ModalRoute.of(context)?.isCurrent == false ? GoRouter.of(context).go(Paths.home) : _back(context);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = AppScope.of(context).permissions;
+    final module = widget.module;
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
-        if (p.allows(module)) return child;
+        final ok = p.allows(module);
+        if (_had && !ok && p.perms != null && !widget.tab) WidgetsBinding.instance.addPostFrameCallback((_) => _lost());
+        _had = ok;
+        if (ok) return widget.child;
         if (p.pending) return InnerPage(title: module.title, sub: module.sub, onBack: () => _back(context), children: const [SkeletonCard()]);
         return NoAccessScreen(module);
       },

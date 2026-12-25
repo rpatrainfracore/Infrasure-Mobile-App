@@ -113,7 +113,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
               GoRoute(path: 'post/:id', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, PostScreen(id: st.pathParameters['id']!))),
             ]),
           ]),
-          StatefulShellBranch(preload: true, routes: [GoRoute(path: Paths.profile, builder: (_, _) => const ModuleGate(module: AppModule.myProfile, child: ProfileScreen()))]),
+          StatefulShellBranch(preload: true, routes: [GoRoute(path: Paths.profile, builder: (_, _) => const ModuleGate(module: AppModule.myProfile, tab: true, child: ProfileScreen()))]),
           StatefulShellBranch(preload: true, routes: [
             GoRoute(path: Paths.settings, builder: (_, _) => const SettingsScreen(), routes: [
               GoRoute(path: 'password', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Change password', sub: 'Keep your account safe'))),

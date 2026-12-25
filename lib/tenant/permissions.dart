@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -79,6 +80,28 @@ abstract class PermissionRepository {
   Future<Permissions> fetch(ClientConfig c, SessionContext x);
 }
 
+/// Debug and profile builds only (`--dart-define=DEBUG_PERMS_FLIP=my_building`): that module alternates on and off with
+/// every answer, to watch a live change on a phone whose server cannot switch it. A release build ignores it.
+PermissionRepository debugFlip(PermissionRepository real) {
+  const key = String.fromEnvironment('DEBUG_PERMS_FLIP');
+  final m = kReleaseMode ? null : AppModule.byKey(key);
+  return m == null ? real : _Flip(real, m);
+}
+
+class _Flip implements PermissionRepository {
+  _Flip(this.real, this.module);
+  final PermissionRepository real;
+  final AppModule module;
+  int _n = 0;
+
+  @override
+  Future<Permissions> fetch(ClientConfig c, SessionContext x) async {
+    final p = await real.fetch(c, x);
+    final even = _n++ % 2 == 0;
+    return even ? p : Permissions({...p.on}..remove(module));
+  }
+}
+
 /// The society's own server, as the signed-in resident: [ClientApiClient] sends their user token (never the app's
 /// mobile token), with the building and year as query parameters.
 // The brief said POST; the test server's route answers 405 with "Allow: GET, HEAD". So GET goes first and POST is the
@@ -106,7 +129,8 @@ class HttpPermissionRepository implements PermissionRepository {
       try {
         final r = await dio.request<Object?>(
           path,
-          options: Options(method: method),
+          // No cache on the way: a module switched off a minute ago must show now. Not reported on a 403 (it would ask again).
+          options: Options(method: method, headers: {'Cache-Control': 'no-cache'}, extra: {ClientApiClient.keepForbidden: true}),
           data: method == 'POST' && params ? extra : null,
           queryParameters: method == 'GET' && params ? extra : null,
         );
@@ -150,7 +174,7 @@ class HttpPermissionRepository implements PermissionRepository {
 /// Otherwise: what the server last said, kept per user on the phone; with nothing known, no module that needs a
 /// permission shows.
 class PermissionController extends ChangeNotifier {
-  PermissionController(this.repo, this.store, this._client, this._context, {required this.onExpired});
+  PermissionController(this.repo, this.store, this._client, this._context, {required this.onExpired, this.pollEvery = const Duration(seconds: 60)});
   final PermissionRepository repo;
   final ClientStore store;
   final ClientConfig? Function() _client;
@@ -158,6 +182,9 @@ class PermissionController extends ChangeNotifier {
 
   /// Called when the server refuses the resident's token.
   final void Function() onExpired;
+
+  /// While the app is in front, the server is asked again this often (a module switched off or on shows without signing out).
+  final Duration pollEvery;
 
   /// Null until the server (or the phone's saved copy) has said.
   Permissions? perms;
@@ -169,6 +196,9 @@ class PermissionController extends ChangeNotifier {
   int _era = 0;
   bool _disposed = false;
   Future<void>? _running;
+  bool _again = false, _paused = false;
+  Timer? _poll;
+  Timer? _cooling;
 
   bool allows(AppModule m) => _context() == null || (perms?.allows(m) ?? false);
 
@@ -186,7 +216,38 @@ class PermissionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _poll?.cancel();
+    _cooling?.cancel();
     super.dispose();
+  }
+
+  /// The app went to the background: no more asking on a timer.
+  void pause() {
+    _paused = true;
+    _poll?.cancel();
+    _poll = null;
+  }
+
+  /// The app is in front again: asks at once, then every [pollEvery].
+  void resume() {
+    _paused = false;
+    if (_context() == null) return;
+    load().ignore();
+  }
+
+  void _watch() {
+    if (_paused || _poll != null || _context() == null) return;
+    _poll = Timer.periodic(pollEvery, (_) {
+      if (_context() == null) return;
+      load().ignore();
+    });
+  }
+
+  /// A call was refused with a 403: what the resident may use has probably changed. Not more than every few seconds.
+  void forbidden() {
+    if (_context() == null || _cooling != null) return;
+    _cooling = Timer(const Duration(seconds: 5), () => _cooling = null);
+    load().ignore();
   }
 
   /// The copy saved for this resident, if nothing newer is known yet.
@@ -203,19 +264,40 @@ class PermissionController extends ChangeNotifier {
   /// Signed out or another society: nothing is kept.
   void reset() {
     _era++;
+    _paused = false;
     perms = null;
     loading = false;
     failed = false;
+    _poll?.cancel();
+    _poll = null;
+    _cooling?.cancel();
+    _cooling = null;
     notifyListeners();
   }
 
-  /// Asks the server; a second call while one runs gets that one.
-  Future<void> load() => _running ??= _load().whenComplete(() => _running = null);
+  /// Asks the server, always (nothing is cached). A call while one runs gets one more after it: the running one may have
+  /// been asked before the change.
+  Future<void> load() {
+    final r = _running;
+    if (r != null) {
+      _again = true;
+      return r;
+    }
+    return _running = _loop().whenComplete(() => _running = null);
+  }
+
+  Future<void> _loop() async {
+    do {
+      _again = false;
+      await _load();
+    } while (_again);
+  }
 
   Future<void> _load() async {
     final c = _client(), x = _context();
     if (c == null || x == null) return;
     final era = _era;
+    _watch(); // also after a failed try: the timer asks again
     loading = true;
     notifyListeners();
     try {

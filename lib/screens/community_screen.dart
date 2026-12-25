@@ -11,6 +11,7 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
+import '../widgets/refresh_wrapper.dart';
 import 'feed_cards.dart';
 import 'notifications_screen.dart';
 
@@ -46,7 +47,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final c = context.tokens;
     final feed = s.feed;
     return ListenableBuilder(
       listenable: Listenable.merge([feed, s.postQuery]),
@@ -63,11 +63,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
         final n = skeletons ? 3 : (state ? 1 : posts.length);
         final footer = !searching && !skeletons && !state && (feed.loadingMore || feed.moreError);
         Future<void> retry() => searching ? feed.loadAll() : feed.refresh();
-        return RefreshIndicator(
-          onRefresh: retry,
-          color: c.primaryInk,
-          backgroundColor: c.base,
-          edgeOffset: MediaQuery.paddingOf(context).top, // the list starts under the status bar
+        Future<void> pull() async {
+          await retry();
+          if (searching ? feed.allFailed : feed.error) throw StateError('posts not loaded');
+        }
+
+        return RefreshWrapper(
+          onRefresh: pull,
+          edge: MediaQuery.paddingOf(context).top, // the list starts under the status bar
           child: NotificationListener<ScrollNotification>(
             onNotification: (note) {
               if (!searching && note.metrics.axis == Axis.vertical && note.metrics.extentAfter < 700) feed.loadMore();
@@ -75,7 +78,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
             },
             child: CustomScrollView(
               controller: s.scrolls['community'],
-              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverPadding(
                   padding: pagePad + MediaQuery.paddingOf(context),

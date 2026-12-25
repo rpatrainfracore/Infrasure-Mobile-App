@@ -11,6 +11,7 @@ import '../theme/tokens.dart';
 import 'bits.dart';
 import 'box.dart';
 import 'mesh_background.dart';
+import 'refresh_wrapper.dart';
 
 /// The system bars: both see-through, with no scrim of Android's own, and icons that read on the page.
 SystemUiOverlayStyle systemBars({required bool lightIcons}) {
@@ -109,7 +110,7 @@ void goBack(BuildContext context) => context.canPop() ? context.pop() : context.
 /// large title, which folds into a small one beside the button as it scrolls away. Back returns to where it was opened
 /// from, with that screen as it was.
 class InnerPage extends StatefulWidget {
-  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer, this.onRefresh, this.onBack, this.eyebrow});
+  const InnerPage({super.key, required this.title, this.sub, required this.children, this.footer, this.onRefresh, this.refreshable = true, this.onBack, this.eyebrow});
   final String title;
 
   /// The line under the large title. Without it there is no large title; the small one shows once scrolled.
@@ -122,8 +123,10 @@ class InnerPage extends StatefulWidget {
   /// A small accent line above the large title.
   final String? eyebrow;
 
-  /// Pulling the page down asks for this (a list that can be loaded again).
+  /// Pulling the page down asks for this (the page's own data; it throws when it cannot be had), with the modules and the
+  /// society's settings. [refreshable] false: a form, nothing to pull.
   final Future<void> Function()? onRefresh;
+  final bool refreshable;
 
   /// What the Back button does instead of going back (a form asking whether to discard what was typed).
   final VoidCallback? onBack;
@@ -173,10 +176,10 @@ class _InnerPageState extends State<InnerPage> {
                 },
                 child: _Refresh(
                   onRefresh: widget.onRefresh,
+                  on: widget.refreshable,
                   edge: top + _bar,
                   child: SingleChildScrollView(
                   controller: _scroll,
-                  physics: widget.onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, bottom + (footer == null ? 32 : _foot + 16)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (sub != null)
@@ -245,20 +248,16 @@ class _InnerPageState extends State<InnerPage> {
       );
 }
 
-/// Pull to refresh under the header (the spinner shows below it), when there is something to ask for.
+/// Pull to refresh under the header (the spinner shows below it).
 class _Refresh extends StatelessWidget {
-  const _Refresh({required this.onRefresh, required this.edge, required this.child});
+  const _Refresh({required this.onRefresh, required this.on, required this.edge, required this.child});
   final Future<void> Function()? onRefresh;
+  final bool on;
   final double edge;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.tokens;
-    final go = onRefresh;
-    if (go == null) return child;
-    return RefreshIndicator(onRefresh: go, edgeOffset: edge, color: c.controlInk, backgroundColor: c.sheetBg, child: child);
-  }
+  Widget build(BuildContext context) => on ? RefreshWrapper(onRefresh: onRefresh, edge: edge, child: child) : child;
 }
 
 /// Where the page scrolls under the header or the footer: nothing at [t] 0; then a light blur of what is below, tinted

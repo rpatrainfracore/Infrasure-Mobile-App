@@ -49,7 +49,10 @@ class SettingsScreen extends StatelessWidget {
       s.toast(await s.enableBio() ? 'Biometric login is on' : 'Biometric login not turned on');
     }
 
-    return MainPage(id: 'settings', children: [
+    return MainPage(id: 'settings', onRefresh: () async {
+      await s.loadFinancialYears(retry: true);
+      if (s.financialYearsErr != null) throw StateError('years not loaded');
+    }, children: [
       const PageHead('Settings', 'Account, data and security'),
       // The society this app is signed in to: its own logo and name, from the ERP.
       const Eyebrow('Society', top: 0),

@@ -27,7 +27,7 @@ class TicketScreen extends StatefulWidget {
 class _TicketScreenState extends State<TicketScreen> {
   final _reply = TextEditingController();
   TicketDetail? _d;
-  bool _loading = true, _sending = false;
+  bool _loading = true, _sending = false, _failed = false;
 
   @override
   void initState() {
@@ -45,10 +45,12 @@ class _TicketScreenState extends State<TicketScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    _failed = false;
     try {
       final d = await AppScope.of(context).helpdesk.detail(widget.id);
       if (mounted) setState(() => _d = d);
     } catch (_) {
+      _failed = true;
       // _d stays as it was: the page says it could not load (or keeps the last good copy)
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -90,7 +92,10 @@ class _TicketScreenState extends State<TicketScreen> {
       title: 'Ticket details',
       eyebrow: 'Support activity',
       sub: 'A complete view of this request.',
-      onRefresh: _load,
+      onRefresh: () async {
+        await _load();
+        if (_failed) throw StateError('ticket not loaded');
+      },
       children: [
         if (summary != null) TicketCard(summary, full: true),
         if (d == null) ...[

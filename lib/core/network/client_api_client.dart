@@ -32,6 +32,9 @@ class ClientApiClient {
   static const noAuth = 'noAuth';
   static const _retried = 'retried';
 
+  /// Put in [Options.extra] by the call that asks what the resident may use: its own 403 is no sign that it changed.
+  static const keepForbidden = 'keepForbidden';
+
   // TODO(backend): how the building and the financial year travel is assumed (query parameters of these names): confirm
   // per endpoint with the society ERP team (query, header or body, and the exact names), and change it here only.
   static const buildingParam = 'building_id', financialYearParam = 'financial_year_id';
@@ -54,6 +57,7 @@ class ClientApiClient {
 
   Future<void> _renew(DioException e, ErrorInterceptorHandler h) async {
     final o = e.requestOptions;
+    if (e.response?.statusCode == 403 && o.extra[keepForbidden] != true) store.onForbidden?.call();
     if (e.response?.statusCode != 401 || o.extra[noAuth] == true || o.extra[_retried] == true) return h.next(e);
     try {
       final s = await store.session(client);

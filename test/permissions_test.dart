@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
+import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/screens/modules.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
@@ -12,6 +13,7 @@ import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/widgets/tab_bar.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -482,12 +484,243 @@ void main() {
       await _close(tester);
     });
   });
+
+  group('live updates: no sign-out needed', () {
+    testWidgets('on → off → on: the tile goes and comes back (with a fade), on a new answer', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      expect(_t('My Building'), findsOneWidget);
+      r.on = {...AppModule.values}..remove(AppModule.myBuilding);
+      s.permissions.load().ignore();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 1));
+      expect(_t('My Building'), findsNothing);
+      expect(_t('My Committee'), findsOneWidget);
+      r.on = {...AppModule.values};
+      s.permissions.load().ignore();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 150)); // half way through the fade: the new tile is already there
+      expect(_t('My Building'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(_t('My Building'), findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('every resume asks again, also from a short trip; a change shows; one running when it changes is asked once more', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      final n = r.asked;
+      r.on = {...AppModule.values}..remove(AppModule.myTenants);
+      s.lifecycle(AppLifecycleState.inactive); // the notification shade: no background, still asked on the way back
+      s.lifecycle(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(r.asked, n + 1);
+      expect(_t('My Tenants'), findsNothing);
+      s.lifecycle(AppLifecycleState.paused);
+      s.lifecycle(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(r.asked, n + 2);
+      await _close(tester);
+    });
+
+    test('a request that goes out while one runs is followed by one more (the first may predate the change)', () async {
+      final gate = Completer<Permissions>();
+      var asked = 0;
+      final c = PermissionController(_Fn(() {
+        asked++;
+        return asked == 1 ? gate.future : Future.value(const Permissions({AppModule.myProfile}));
+      }), ClientStore(MemoryStore()), () => _c1004, _context, onExpired: () {});
+      final first = c.load();
+      c.load().ignore();
+      gate.complete(const Permissions({AppModule.myProfile, AppModule.myBuilding}));
+      await first;
+      expect(asked, 2);
+      expect(c.perms!.on, {AppModule.myProfile});
+      c.dispose();
+    });
+
+    testWidgets('every 60 seconds in front; nothing while in the background; asking resumes with the app', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      final n = r.asked;
+      await tester.pump(const Duration(seconds: 50));
+      expect(r.asked, n);
+      r.on = {...AppModule.values}..remove(AppModule.myCommittee);
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump(const Duration(seconds: 1));
+      expect(r.asked, n + 1);
+      expect(_t('My Committee'), findsNothing);
+      s.lifecycle(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 5));
+      expect(r.asked, n + 1);
+      s.lifecycle(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(r.asked, n + 2);
+      await tester.pump(const Duration(seconds: 61));
+      expect(r.asked, n + 3);
+      await _close(tester);
+    });
+
+    test('a 403 from any call of the society\'s server asks again; the permissions call\'s own 403 does not', () async {
+      final store = ClientStore(MemoryStore());
+      var told = 0;
+      store.onForbidden = () => told++;
+      final http = FakeHttp((o) async => jsonResponse(403, {'message': 'forbidden'}));
+      final api = ClientApiClient(_c1004, store, adapter: http, refresh: (s) async => s);
+      await expectLater(api.dio.get<Object?>('/api/mobile-app/anything'), throwsA(isA<DioException>()));
+      expect(told, 1);
+      await expectLater(api.dio.get<Object?>('/api/mobile-app/menu-permissions', options: Options(extra: {ClientApiClient.keepForbidden: true})), throwsA(isA<DioException>()));
+      expect(told, 1);
+      await expectLater(api.dio.get<Object?>('/api/mobile-app/anything'), throwsA(isA<DioException>()));
+      expect(told, 2);
+      // The ask carries no cache, and no token is logged or sent anywhere else.
+      final r = HttpPermissionRepository(ClientStore(MemoryStore()), refresh: (c, s) async => s, adapter: FakeHttp((o) async => jsonResponse(200, _answer({AppModule.myProfile}))));
+      expect((await r.fetch(_c1004, _context())).on, {AppModule.myProfile});
+    });
+
+    testWidgets('a 403 in the app: asked at once, and not again within 5 seconds', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      final n = r.asked;
+      r.on = {...AppModule.values}..remove(AppModule.myBuilding);
+      s.clients.onForbidden!();
+      await settle(tester);
+      expect(r.asked, n + 1);
+      expect(_t('My Building'), findsNothing);
+      s.clients.onForbidden!();
+      await settle(tester);
+      expect(r.asked, n + 1);
+      await tester.pump(const Duration(seconds: 6));
+      s.clients.onForbidden!();
+      await settle(tester);
+      expect(r.asked, n + 2);
+      await _close(tester);
+    });
+
+    testWidgets('off while its screen is open: a toast, then back to the screen below', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      await pushTo(tester, Paths.maintenance);
+      expect(where(tester), Paths.maintenance);
+      r.on = {...AppModule.values}..remove(AppModule.myMaintenance);
+      s.permissions.load().ignore();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_t(noAccessNow), findsOneWidget);
+      await settle(tester);
+      expect(where(tester), Paths.home);
+      expect(_t('My Maintenance'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('off on a Coming soon screen: the same', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      await pushTo(tester, Paths.module(AppModule.myBuilding));
+      expect(_t('Coming soon'), findsOneWidget);
+      r.on = {...AppModule.values}..remove(AppModule.myBuilding);
+      s.permissions.load().ignore();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_t(noAccessNow), findsOneWidget);
+      await settle(tester);
+      expect(where(tester), Paths.home);
+      await _close(tester);
+    });
+
+    testWidgets('Profile off while Profile is open: a toast and Home; its tab is gone', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r, path: Paths.profile);
+      expect(where(tester), Paths.profile);
+      r.on = {...AppModule.values}..remove(AppModule.myProfile);
+      s.permissions.load().ignore();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(_t(noAccessNow), findsOneWidget);
+      await settle(tester);
+      expect(where(tester), Paths.home);
+      expect(_tabLabel('Profile'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('Profile off while another tab is open: no toast, no move; the tab just goes', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      r.on = {...AppModule.values}..remove(AppModule.myProfile);
+      s.permissions.load().ignore();
+      await settle(tester);
+      expect(_t(noAccessNow), findsNothing);
+      expect(where(tester), Paths.home);
+      await _close(tester);
+    });
+  });
+
+  group('pull to refresh', () {
+    final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).hitTestable().first;
+    Future<void> pull(WidgetTester tester) async {
+      await tester.fling(vertical, const Offset(0, 500), 1000);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    for (final path in [Paths.home, Paths.profile, Paths.settings, Paths.notifications, Paths.search, Paths.financialYear, Paths.helpdesk, Paths.maintenance, Paths.module(AppModule.myBuilding)]) {
+      testWidgets('$path: a pull asks for the modules again; one that was switched off goes', (tester) async {
+        final r = _Repo();
+        final s = await _home(tester, r);
+        if (path != Paths.home) await goTo(tester, path.startsWith('/module') || path == Paths.helpdesk || path == Paths.maintenance || path == Paths.notifications || path == Paths.search || path == Paths.financialYear ? Paths.home : path);
+        if (path != Paths.home && where(tester) != path) await pushTo(tester, path);
+        expect(where(tester), path);
+        final n = r.asked;
+        r.on = {...AppModule.values}..remove(AppModule.myTenants);
+        await pull(tester);
+        expect(r.asked, greaterThan(n), reason: path);
+        expect(s.permissions.allows(AppModule.myTenants), isFalse);
+        await _close(tester);
+      });
+    }
+
+    testWidgets('a failed pull says so in a toast; a good one does not', (tester) async {
+      final r = _Repo();
+      final s = await _home(tester, r);
+      await pull(tester);
+      expect(s.toastMsg, isNot(contains('refresh')));
+      r.failWith = Exception('offline');
+      await tester.fling(vertical, const Offset(0, 500), 1000);
+      await tester.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (s.toastOn) break;
+      }
+      expect(s.toastOn, isTrue);
+      expect(s.toastMsg, 'Couldn’t refresh · Try again');
+      await tester.pump(const Duration(seconds: 3));
+      await _close(tester);
+    });
+
+    testWidgets('the New ticket form has nothing to pull', (tester) async {
+      final r = _Repo();
+      await _home(tester, r);
+      await pushTo(tester, Paths.helpdeskNew);
+      final n = r.asked;
+      await pull(tester);
+      expect(r.asked, n);
+      await _close(tester);
+    });
+  });
 }
 
 class _Gate implements PermissionRepository {
   final done = Completer<Permissions>();
   @override
   Future<Permissions> fetch(ClientConfig c, SessionContext x) => done.future;
+}
+
+class _Fn implements PermissionRepository {
+  _Fn(this.f);
+  final Future<Permissions> Function() f;
+  @override
+  Future<Permissions> fetch(ClientConfig c, SessionContext x) => f();
 }
 
 class _Slow implements PermissionRepository {

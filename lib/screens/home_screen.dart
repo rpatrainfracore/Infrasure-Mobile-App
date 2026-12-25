@@ -86,7 +86,10 @@ class HomeScreen extends StatelessWidget {
             ),
         ]);
 
-    return MainPage(id: 'home', children: [
+    return MainPage(id: 'home', onRefresh: () async {
+      await s.maintenance.load(refresh: true);
+      if (s.maintenance.err != null) throw StateError('bills not loaded');
+    }, children: [
       Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 22),
         // The society's line sits under the row, so the three buttons never squeeze it.
@@ -146,7 +149,7 @@ class HomeScreen extends StatelessWidget {
       AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
         child: KeyedSubtree(
-          key: ValueKey(p.pending),
+          key: ValueKey(p.pending ? 'pending' : [for (final m in AppModule.values) if (p.allows(m)) m.key].join(' ')), // a module comes or goes: the tiles fade
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: p.pending
               ? [
                   const SkeletonDue(),

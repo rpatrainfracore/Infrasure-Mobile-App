@@ -4,6 +4,7 @@ import '../app/app_state.dart';
 import '../theme/tokens.dart';
 import '../core/styles.dart';
 import 'app_page.dart';
+import 'refresh_wrapper.dart';
 
 /// `.auth`: flex column, vertically centred, min-height 100%, padding 28 24.
 class AuthPage extends StatelessWidget {
@@ -35,15 +36,22 @@ class AuthPage extends StatelessWidget {
 
 /// `.page`: a tab's scrolling block, with room for the floating tab bar; [id] is the tab (its scroll is kept).
 class MainPage extends StatelessWidget {
-  const MainPage({super.key, required this.id, required this.children});
+  const MainPage({super.key, required this.id, required this.children, this.onRefresh});
   final String id;
   final List<Widget> children;
 
+  /// What a pull to refresh loads besides the modules and the society's settings (the page's own data).
+  final Future<void> Function()? onRefresh;
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        controller: AppScope.of(context).scrolls[id],
-        padding: pagePad + MediaQuery.paddingOf(context), // the status bar above, the navigation bar below
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  Widget build(BuildContext context) => RefreshWrapper(
+        onRefresh: onRefresh,
+        edge: MediaQuery.paddingOf(context).top, // the page starts under the status bar
+        child: SingleChildScrollView(
+          controller: AppScope.of(context).scrolls[id],
+          padding: pagePad + MediaQuery.paddingOf(context), // the status bar above, the navigation bar below
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        ),
       );
 }
 

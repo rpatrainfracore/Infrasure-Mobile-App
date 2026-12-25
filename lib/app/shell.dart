@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
 import '../tenant/permissions.dart';
+import '../screens/modules.dart' show noAccessNow;
 import '../widgets/app_page.dart';
 import '../widgets/box.dart';
 import '../widgets/tab_bar.dart';
@@ -41,6 +42,7 @@ class _TabShellState extends State<TabShell> {
   }
 
   List<int>? _lastVis;
+  bool _hadProfile = false;
 
   /// Where the pager is (null while two pagers are attached for a frame, as a tab comes or goes).
   double? get _page => pages.positions.length == 1 ? pages.page : null;
@@ -143,6 +145,17 @@ class _TabShellState extends State<TabShell> {
     final mq = MediaQuery.of(context);
     final typing = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom) > 0;
     final vis = _vis;
+    final p = AppScope.of(context).permissions, has = p.allows(AppModule.myProfile);
+    final profile = tabItems.indexWhere((t) => t.$1 == 'profile');
+    if (_hadProfile && !has && p.perms != null && widget.shell.currentIndex == profile) {
+      // Profile was switched off while it is open: Home.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        AppScope.of(context).toast(noAccessNow);
+        widget.shell.goBranch(0);
+      });
+    }
+    _hadProfile = has;
     if (_lastVis != null && !(_lastVis!.length == vis.length && _lastVis!.indexed.every((e) => e.$2 == vis[e.$1]))) {
       // A tab came or went: the pager and the bar keep to the tab on show.
       WidgetsBinding.instance.addPostFrameCallback((_) {

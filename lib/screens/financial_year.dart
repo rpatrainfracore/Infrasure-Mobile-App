@@ -33,7 +33,10 @@ class _FinancialYearScreenState extends State<FinancialYearScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    return InnerPage(title: 'Financial year', sub: 'Choose the year to look at', children: [
+    return InnerPage(title: 'Financial year', sub: 'Choose the year to look at', onRefresh: () async {
+      await s.loadFinancialYears(retry: true);
+      if (s.financialYearsErr != null) throw StateError('years not loaded');
+    }, children: [
       FinancialYearRows(app: s, onPick: (y) => showFinancialYearSheet(context, s, pending: y)),
     ]);
   }
