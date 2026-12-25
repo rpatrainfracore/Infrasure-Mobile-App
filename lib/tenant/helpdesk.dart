@@ -128,6 +128,9 @@ class NewTicket {
 }
 
 abstract class HelpdeskRepository {
+  /// False while the server's paths are not agreed (see [apiReady]): the screens say "almost ready", nothing is asked.
+  bool get ready => true;
+
   /// Whether the server takes a reply on a ticket; the detail screen shows its reply box only if it does.
   bool get canReply;
   Future<HelpdeskMasters> masters(ClientConfig c, SessionContext x);
@@ -165,6 +168,9 @@ class HttpHelpdeskRepository implements HelpdeskRepository {
 
   @override
   bool get canReply => replies;
+
+  @override
+  bool get ready => apiReady(ticketsPath) && apiReady(mastersPath);
 
   Dio _dio(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, adapter: adapter, refresh: (s) => refresh(c, s))).dio;
 
@@ -303,6 +309,9 @@ class HelpdeskController extends ChangeNotifier {
   bool _disposed = false;
 
   bool get canReply => repo.canReply;
+
+  /// The server's helpdesk is not there yet: "almost ready", no calls. (A demo server's session has no server to ask.)
+  bool get soon => !repo.ready && _context() != null;
   /// What the chip and the search box leave of the list.
   List<Ticket> shown([String query = '']) => [...?tickets?.where((t) => filter.allows(t.status) && t.matches(query))];
 
@@ -339,7 +348,7 @@ class HelpdeskController extends ChangeNotifier {
   /// Loads the list (again, with [refresh]); a pull to refresh keeps the old list on screen until the new one is there.
   Future<void> load({bool refresh = false}) async {
     final c = _client(), x = _context();
-    if (c == null || loading || (tickets != null && !refresh)) return;
+    if (c == null || soon || loading || (tickets != null && !refresh)) return;
     if (x == null) {
       tickets = const []; // a demo server's session has no tickets
       notifyListeners();
@@ -366,7 +375,7 @@ class HelpdeskController extends ChangeNotifier {
 
   Future<void> loadMasters({bool retry = false}) async {
     final c = _client(), x = _context();
-    if (c == null || mastersLoading || (masters != null && !retry)) return;
+    if (c == null || soon || mastersLoading || (masters != null && !retry)) return;
     final era = _era;
     mastersLoading = true;
     mastersErr = null;

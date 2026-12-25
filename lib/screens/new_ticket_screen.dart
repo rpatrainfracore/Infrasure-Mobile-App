@@ -17,6 +17,7 @@ import '../widgets/controls.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
 import '../widgets/sheet.dart';
+import 'helpdesk_screen.dart' show helpdeskSoon;
 
 /// The longest subject.
 const maxSubject = 120;
@@ -163,6 +164,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context), h = s.helpdesk;
+    if (h.soon) return const InnerPage(title: 'New ticket', sub: 'Tell us what you need help with', refreshable: false, children: [helpdeskSoon]);
     return ListenableBuilder(
       listenable: Listenable.merge([h, _type, _category, _priority, _subject, _description]),
       builder: (context, _) {

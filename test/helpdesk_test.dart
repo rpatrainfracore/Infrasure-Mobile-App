@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
+import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/core/icons.dart';
 import 'package:community_app/core/photo_picker.dart';
 import 'package:community_app/tenant/auth.dart';
@@ -59,6 +60,8 @@ class _Desk implements HelpdeskRepository {
   _Desk({List<Ticket>? tickets, this.replies = false}) : tickets = tickets ?? [];
   final List<Ticket> tickets;
   final bool replies;
+  @override
+  bool ready = true;
   bool mastersDown = false, refuse = false;
   int mastersCalls = 0, listCalls = 0, creates = 0;
   Completer<void>? listGate; // holds list until the test lets it go
@@ -320,7 +323,7 @@ void main() {
       s.dispose();
     });
 
-    test('a server whose paths are not there yet is the same failure, not a crash', () async {
+    test('a server whose paths are not there yet: "soon", no calls, no error', () async {
       final store = ClientStore(MemoryStore());
       await store.saveSession(_c1004, _session());
       final http = FakeHttp((o) async => jsonResponse(404, {'message': 'Not found'}));
@@ -328,7 +331,8 @@ void main() {
       final h = HelpdeskController(HttpHelpdeskRepository(store, refresh: (c, s) async => s, adapter: http), () => _c1004, _context);
       await h.loadMasters();
       await h.load();
-      expect((h.masters, h.mastersErr, h.tickets, h.err), (null, 'Couldn’t load options', null, 'We couldn’t load your tickets'));
+      expect((h.soon, h.masters, h.mastersErr, h.tickets, h.err), (true, null, null, null, null));
+      expect(http.seen, isEmpty);
       h.dispose();
       s.dispose();
     });
@@ -392,6 +396,31 @@ void main() {
   });
 
   group('screens', () {
+    testWidgets('paths not agreed yet: "almost ready" instead of an error, a disabled New ticket, nothing asked of the server', (tester) async {
+      final desk = _Desk()..ready = false;
+      await _open(tester, _app(desk), path: Paths.helpdesk);
+      expect(find.text('Helpdesk is almost ready'), findsOneWidget);
+      expect(find.text('You’ll be able to raise and track tickets here soon.'), findsOneWidget);
+      expect(find.textContaining('couldn’t load', findRichText: true), findsNothing);
+      final btn = tester.widget<PrimaryBtn>(find.byType(PrimaryBtn));
+      expect(btn.disabled, isTrue);
+      await tester.tap(find.byType(PrimaryBtn), warnIfMissed: false);
+      await settle(tester);
+      expect(where(tester), Paths.helpdesk);
+      await goTo(tester, Paths.helpdeskNew);
+      expect(find.text('Helpdesk is almost ready'), findsOneWidget);
+      expect(desk.listCalls + desk.mastersCalls, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    test('the real repository is "not ready" while its paths say TODO; a path without it is', () {
+      final r = HttpHelpdeskRepository(ClientStore(MemoryStore()), refresh: (c, s) async => s);
+      expect(r.ready, !(HttpHelpdeskRepository.ticketsPath.contains('TODO') || HttpHelpdeskRepository.mastersPath.contains('TODO')));
+      expect(apiReady('/api/TODO/x'), isFalse);
+      expect(apiReady('/api/mobile-app/helpdesk'), isTrue);
+    });
+
     testWidgets('Home\'s Helpdesk tile opens the list: no "Coming soon"', (tester) async {
       final s = await _open(tester, _app(_Desk(tickets: [_t('1', TicketStatus.open)])));
       await _tapIt(tester, find.text('Helpdesk').first, belowHeader: false);

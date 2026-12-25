@@ -27,6 +27,9 @@ class FeedController extends ChangeNotifier {
   ClientConfig? _client;
   int _page = 1, _run = 0; // _run: a newer load makes older answers stale
 
+  /// The server's feed is not there yet: Community says "almost ready", no calls.
+  bool get soon => !repo.ready;
+
   bool get empty => _loaded && !loading && !error && posts.isEmpty;
 
   /// Every post of the society, for search; null until [loadAll] has them. [allFailed]: it could not, and has none.
@@ -38,7 +41,7 @@ class FeedController extends ChangeNotifier {
 
   Future<void> loadAll([ClientConfig? c]) async {
     c ??= _client;
-    if (c == null) return;
+    if (c == null || soon) return;
     _client ??= c;
     final run = ++_allRun;
     allFailed = false;
@@ -81,6 +84,7 @@ class FeedController extends ChangeNotifier {
 
   Future<void> _first({bool keep = false}) async {
     final c = _client!;
+    if (soon) return;
     final run = ++_run;
     loading = true;
     error = moreError = loadingMore = refreshFailed = false;

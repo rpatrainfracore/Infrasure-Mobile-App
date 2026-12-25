@@ -55,11 +55,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
         final q = s.postSearch ? s.postQuery.text.trim() : '';
         final searching = q.isNotEmpty;
         final posts = searching ? [...?feed.all?.where((p) => feed.filter.matches(p.type) && p.matches(q, type: true))] : feed.posts;
-        final failed = searching ? feed.allFailed : feed.error;
+        final soon = feed.soon;
+        final failed = !soon && (searching ? feed.allFailed : feed.error);
         // Also before the first load starts: no blank flash.
-        final skeletons = searching ? feed.all == null && !failed : posts.isEmpty && !failed && !feed.empty;
+        final skeletons = !soon && (searching ? feed.all == null && !failed : posts.isEmpty && !failed && !feed.empty);
         final none = searching ? !skeletons && !failed && posts.isEmpty : feed.empty;
-        final state = !skeletons && (failed || none);
+        final state = soon || (!skeletons && (failed || none));
         final n = skeletons ? 3 : (state ? 1 : posts.length);
         final footer = !searching && !skeletons && !state && (feed.loadingMore || feed.moreError);
         Future<void> retry() => searching ? feed.loadAll() : feed.refresh();
@@ -70,7 +71,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
         return RefreshWrapper(
           onRefresh: pull,
-          edge: MediaQuery.paddingOf(context).top, // the list starts under the status bar
+          edge: MediaQuery.paddingOf(context).top + RefreshWrapper.gap, // the room between the status bar and the heading
           child: NotificationListener<ScrollNotification>(
             onNotification: (note) {
               if (!searching && note.metrics.axis == Axis.vertical && note.metrics.extentAfter < 700) feed.loadMore();
@@ -87,7 +88,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       if (i == 0) return _Head(app: s, name: ClientScope.nameOf(context), searchFocus: _searchFocus);
                       if (i > n) return _Footer(feed: feed);
                       final Widget w;
-                      if (skeletons) {
+                      if (soon) {
+                        w = _Notice(icon: 'news', title: 'Community is almost ready', sub: 'Posts from ${ClientScope.nameOf(context)} will show up here soon.');
+                      } else if (skeletons) {
                         w = const SkeletonCard();
                       } else if (failed) {
                         w = _Notice(icon: 'warn', title: 'Couldn’t load updates', sub: 'Check your connection and try again.', retry: retry);

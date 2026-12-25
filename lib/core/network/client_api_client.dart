@@ -4,6 +4,10 @@ import '../../tenant/auth.dart';
 import '../../tenant/client.dart';
 import '../../tenant/store.dart';
 
+/// False for a path still marked TODO: the server's real endpoint is not agreed yet, so nothing is asked of it and the
+/// screen says "almost ready" rather than an error.
+bool apiReady(String path) => !path.contains('TODO');
+
 /// Calls one society's own ERP ([ClientConfig.baseUrl]) as the signed-in resident: their user token from secure
 /// storage, and the building and financial year they signed in to, on every call (all added here, once); on a 401 one
 /// refresh and one retry if the refresh brings a different token. Never carries the central ERP's token.

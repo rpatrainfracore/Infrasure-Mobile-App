@@ -46,7 +46,7 @@ class MainPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RefreshWrapper(
         onRefresh: onRefresh,
-        edge: MediaQuery.paddingOf(context).top, // the page starts under the status bar
+        edge: MediaQuery.paddingOf(context).top + RefreshWrapper.gap, // the room between the status bar and the heading
         child: SingleChildScrollView(
           controller: AppScope.of(context).scrolls[id],
           padding: pagePad + MediaQuery.paddingOf(context), // the status bar above, the navigation bar below

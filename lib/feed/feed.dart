@@ -290,6 +290,9 @@ String eventWhen(DateTime d) {
 
 /// Where the feed comes from. Every call is for one society ([ClientConfig]).
 abstract class FeedRepository {
+  /// False while the server's paths are not agreed (see [apiReady]): Community says "almost ready", nothing is asked.
+  bool get ready => true;
+
   /// [page] counts from 1.
   Future<FeedPage> list(ClientConfig c, {FeedFilter filter = FeedFilter.all, int page = 1, int pageSize = 8});
 
@@ -315,6 +318,9 @@ abstract class FeedRepository {
 /// one's name and logo. Images are drawn by the app (`mock://tile/<n>`); `mock://broken` stands for one that fails.
 class MockFeedRepository implements FeedRepository {
   MockFeedRepository({this.delay = const Duration(milliseconds: 450), DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  @override
+  bool get ready => true;
   final Duration delay;
   final DateTime Function() _now;
 
@@ -589,6 +595,9 @@ class HttpFeedRepository implements FeedRepository {
       commentsPath = '/TODO/feed/{id}/comments',
       commentPath = '/TODO/feed/{id}/comments/{cid}',
       commentReactPath = '/TODO/feed/{id}/comments/{cid}/react';
+
+  @override
+  bool get ready => apiReady(listPath);
 
   ClientApiClient _api(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, refresh: (s) => refresh(c, s)));
 

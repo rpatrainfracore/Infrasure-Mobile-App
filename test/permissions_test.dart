@@ -698,6 +698,38 @@ void main() {
       await _close(tester);
     });
 
+    for (final path in [Paths.home, Paths.community, Paths.profile, Paths.settings, Paths.notifications, Paths.maintenance, Paths.helpdesk, Paths.search]) {
+      testWidgets('$path: the spinner comes in above the first heading, covering no title or chip', (tester) async {
+        tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90); // a 30dp status bar
+        await _home(tester, _Repo());
+        tester.view.devicePixelRatio = 375 / 160; // the phone's 462dp width
+        await tester.pump();
+        if (path != Paths.home) [Paths.community, Paths.profile, Paths.settings].contains(path) ? await goTo(tester, path) : await pushTo(tester, path);
+        final g = await tester.startGesture(tester.getCenter(vertical));
+        await g.moveBy(const Offset(0, 140));
+        await tester.pump(const Duration(milliseconds: 200));
+        await g.moveBy(const Offset(0, 140));
+        await tester.pump(const Duration(milliseconds: 400));
+        final spin = tester.getRect(find.byType(RefreshProgressIndicator)).deflate(4); // the circle, without its shadow room
+        // Everything that says something on the page (but the spinner) is below it, or beside it, not under it.
+        bool hidden(Element e) {
+          var gone = false;
+          e.visitAncestorElements((a) {
+            final w = a.widget;
+            if (w is Opacity && w.opacity == 0) gone = true;
+            return !gone;
+          });
+          return gone;
+        }
+
+        final texts = find.byType(RichText).evaluate().where((e) => !hidden(e)).map((e) => tester.getRect(find.byWidget(e.widget))).where((r) => r.overlaps(spin) && r.height > 0);
+        expect(texts, isEmpty, reason: '$path: $spin');
+        await g.up();
+        await tester.pump(const Duration(seconds: 3));
+        await _close(tester);
+      });
+    }
+
     testWidgets('the New ticket form has nothing to pull', (tester) async {
       final r = _Repo();
       await _home(tester, r);

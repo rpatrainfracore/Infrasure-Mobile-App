@@ -15,6 +15,10 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/pressable.dart';
 import 'feed_cards.dart';
+import 'modules.dart' show SoonCard;
+
+/// What Helpdesk says while the server's helpdesk is not there yet.
+const helpdeskSoon = SoonCard(icon: 'chat', title: 'Helpdesk is almost ready', sub: 'You’ll be able to raise and track tickets here soon.');
 
 /// `/helpdesk` — "Ticket history": the resident's tickets, newest first, with a search, a filter and a sticky "New
 /// ticket"; pull down (or the refresh button) to load again.
@@ -53,6 +57,15 @@ class _HelpdeskScreenState extends State<HelpdeskScreen> {
       if (h.err != null) throw StateError('tickets not loaded');
     }
 
+    if (h.soon) {
+      return InnerPage(
+        title: 'Ticket history',
+        eyebrow: 'Support activity',
+        sub: 'A complete view of the requests you’ve raised.',
+        footer: PrimaryBtn('+ New ticket', disabled: true, onTap: () {}),
+        children: const [helpdeskSoon],
+      );
+    }
     return ListenableBuilder(
       listenable: Listenable.merge([h, _q]),
       builder: (context, _) {

@@ -192,19 +192,28 @@ class ModuleSoonScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return InnerPage(title: module.title, sub: module.sub, children: [SoonCard(icon: module.icon, title: 'Coming soon', sub: 'We’re building this. It’ll be available soon.')]);
+  }
+}
+
+/// What a screen says while its server side is not there yet: a plain state, not an error.
+class SoonCard extends StatelessWidget {
+  const SoonCard({super.key, required this.icon, required this.title, required this.sub});
+  final String icon, title, sub;
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.tokens;
-    return InnerPage(title: module.title, sub: module.sub, children: [
-      Glass(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-        child: Column(children: [
-          Ico(module.icon),
-          const SizedBox(height: 16),
-          Text('Coming soon', textAlign: TextAlign.center, style: Txt.title(c.ink)),
-          const SizedBox(height: 6),
-          Text('We’re building this. It’ll be available soon.', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
-        ]),
-      ),
-    ]);
+    return Glass(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+      child: Column(children: [
+        Ico(icon),
+        const SizedBox(height: 16),
+        Text(title, textAlign: TextAlign.center, style: Txt.title(c.ink)),
+        const SizedBox(height: 6),
+        Text(sub, textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+      ]),
+    );
   }
 }
 

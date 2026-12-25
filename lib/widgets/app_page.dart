@@ -177,7 +177,7 @@ class _InnerPageState extends State<InnerPage> {
                 child: _Refresh(
                   onRefresh: widget.onRefresh,
                   on: widget.refreshable,
-                  edge: top + _bar,
+                  edge: top + (_bar - 40) / 2, // centred in the Back button's row, beside it
                   child: SingleChildScrollView(
                   controller: _scroll,
                   padding: EdgeInsets.fromLTRB(20, top + _bar + 6, 20, bottom + (footer == null ? 32 : _foot + 16)),
