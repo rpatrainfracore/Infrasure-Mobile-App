@@ -394,7 +394,7 @@ void main() {
   group('screens', () {
     testWidgets('Home\'s Helpdesk tile opens the list: no "Coming soon"', (tester) async {
       final s = await _open(tester, _app(_Desk(tickets: [_t('1', TicketStatus.open)])));
-      await _tapIt(tester, find.text('Helpdesk'), belowHeader: false);
+      await _tapIt(tester, find.text('Helpdesk').first, belowHeader: false);
       expect(where(tester), Paths.helpdesk);
       expect(find.text('Lift is stuck'), findsOneWidget);
       expect(s.toastOn, isFalse);

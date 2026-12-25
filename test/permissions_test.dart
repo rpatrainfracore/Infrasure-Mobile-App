@@ -293,7 +293,7 @@ void main() {
   group('screens', () {
     testWidgets('Home: the tiles are the modules that are on, in order, then Helpdesk; no Visitors or Meetings', (tester) async {
       await _home(tester, _Repo({AppModule.myBuilding, AppModule.myMaintenance, AppModule.myApprovals}));
-      final order = [for (final t in ['My Maintenance', 'My Building', 'My Approvals', 'Helpdesk']) tester.getTopLeft(_t(t))];
+      final order = [for (final t in ['My Maintenance', 'My Building', 'My Approvals', 'Helpdesk']) tester.getTopLeft(_t(t).last)];
       expect(order[0].dy < order[1].dy || order[0].dx < order[1].dx, isTrue);
       for (final off in ['My Profile', 'My Committee', 'My Tenants', 'My Bookings', 'Visitors', 'Meetings']) {
         expect(_t(off), findsNothing, reason: off);
@@ -304,9 +304,11 @@ void main() {
     testWidgets('all modules on: seven tiles and Helpdesk, four tabs, and the Profile avatar opens Profile', (tester) async {
       await _home(tester, _Repo());
       for (final m in AppModule.values) {
-        expect(_t(m.title), findsOneWidget, reason: m.title);
+        // My Maintenance is also a Quick action.
+        expect(_t(m.title), m == AppModule.myMaintenance ? findsNWidgets(2) : findsOneWidget, reason: m.title);
       }
-      expect(_t('Helpdesk'), findsOneWidget);
+      expect(_t('Quick actions'), findsOneWidget);
+      expect(_t('Helpdesk'), findsNWidgets(2)); // Quick actions and Services
       for (final t in ['Home', 'Community', 'Profile', 'Settings']) {
         expect(_tabLabel(t), findsOneWidget, reason: t);
       }
@@ -370,7 +372,7 @@ void main() {
       expect(_t('Coming soon'), findsOneWidget);
       expect(_t('We’re building this. It’ll be available soon.'), findsOneWidget);
       await back(tester);
-      await tester.tap(_t('My Maintenance'));
+      await tester.tap(_t('My Maintenance').first);
       await settle(tester);
       expect(where(tester), Paths.maintenance);
       expect(_t('Pending (1)'), findsOneWidget);
@@ -384,13 +386,13 @@ void main() {
       expect(_t('Retry'), findsOneWidget);
       expect(_t('My Maintenance'), findsNothing);
       expect(_t('OCTOBER MAINTENANCE'), findsNothing);
-      expect(_t('Helpdesk'), findsOneWidget);
+      expect(_t('Helpdesk'), findsNWidgets(2));
       expect(_tabLabel('Profile'), findsNothing);
       r.failWith = null;
       await tester.tap(_t('Retry'));
       await settle(tester);
       expect(_t('Couldn’t load your modules'), findsNothing);
-      expect(_t('My Maintenance'), findsOneWidget);
+      expect(_t('My Maintenance'), findsNWidgets(2));
       expect(_tabLabel('Profile'), findsOneWidget);
       expect(s.permissions.perms, isNotNull);
       await _close(tester);

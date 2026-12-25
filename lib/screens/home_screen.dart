@@ -143,6 +143,8 @@ class HomeScreen extends StatelessWidget {
       ),
       const ModulesBanner(),
       if (p.allows(AppModule.myMaintenance)) _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
+      const H3('Quick actions'),
+      grid([for (final x in list) if (x.$4 == AppModule.myMaintenance || x.$4 == null) x]), // My Maintenance (when allowed) and Helpdesk
       const H3('Services'),
       grid(list),
     ]);
