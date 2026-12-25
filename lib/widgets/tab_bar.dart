@@ -53,10 +53,13 @@ class _TabAnim {
 
 /// `.tabbar` with the liquid `.drop` that follows the active tab and squishes.
 class GlassTabBar extends StatefulWidget {
-  const GlassTabBar({super.key, required this.tabs, required this.active, required this.swipe, required this.pages, required this.squish, required this.onTap});
+  const GlassTabBar({super.key, required this.tabs, this.disabled = const {}, required this.active, required this.swipe, required this.pages, required this.squish, required this.onTap});
 
   /// The tabs to show, in order (a resident without a module has no tab for it).
   final List<(String, String, String)> tabs;
+
+  /// Tabs that show but do not answer a tap (their module is not known yet).
+  final Set<String> disabled;
   final String active;
   final ValueListenable<String?> swipe; // during a finger swipe, the tab to show as active already
   final PageController pages; // the tabs' pager: the drop follows its offset live
@@ -236,8 +239,8 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
         onPointerCancel: (_) => setState(() => _pressed = null),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onTap(id),
-          child: Center(
+          onTap: widget.disabled.contains(id) ? null : () => widget.onTap(id),
+          child: Opacity(opacity: widget.disabled.contains(id) ? .4 : 1, child: Center(
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               ic,
               const SizedBox(width: 7),
@@ -259,7 +262,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
                 ),
               ),
             ]),
-          ),
+          )),
         ),
       ),
     );

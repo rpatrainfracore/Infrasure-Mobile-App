@@ -41,7 +41,7 @@ class HomeScreen extends StatelessWidget {
     double subHeight(BuildContext context, double width) {
       final style = DefaultTextStyle.of(context).style.merge(subStyle);
       var h = 0.0;
-      for (final (_, _, t, _) in list) {
+      for (final t in [for (final m in AppModule.values) m.sub, helpdeskService.$3]) { // the tallest of all, so no tile changes height
         final p = TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
           ..layout(maxWidth: width);
         h = math.max(h, p.height);
@@ -74,14 +74,14 @@ class HomeScreen extends StatelessWidget {
     }
 
     // Two to a row; a last one alone keeps its half.
-    Widget grid(List<Service> items) => Column(children: [
+    Widget grid(List<Widget> items) => Column(children: [
           for (var i = 0; i < items.length; i += 2)
             Padding(
               padding: EdgeInsets.only(bottom: i + 2 < items.length ? 12 : 0),
               child: Row(children: [
-                Expanded(child: tile(items[i])),
+                Expanded(child: items[i]),
                 const SizedBox(width: 12),
-                Expanded(child: i + 1 < items.length ? tile(items[i + 1]) : const SizedBox.shrink()),
+                Expanded(child: i + 1 < items.length ? items[i + 1] : const SizedBox.shrink()),
               ]),
             ),
         ]);
@@ -142,11 +142,28 @@ class HomeScreen extends StatelessWidget {
         ]),
       ),
       const ModulesBanner(),
-      if (p.allows(AppModule.myMaintenance)) _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
-      const H3('Quick actions'),
-      grid([for (final x in list) if (x.$4 == AppModule.myMaintenance || x.$4 == null) x]), // My Maintenance (when allowed) and Helpdesk
-      const H3('Services'),
-      grid(list),
+      // While the modules are asked for, their places show skeletons; the real ones fade in over them.
+      AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+        child: KeyedSubtree(
+          key: ValueKey(p.pending),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: p.pending
+              ? [
+                  const SkeletonDue(),
+                  const H3('Quick actions'),
+                  grid([const SkeletonTile(), tile(helpdeskService)]),
+                  const H3('Services'),
+                  grid([for (var i = 0; i < AppModule.values.length - 1; i++) const SkeletonTile(), tile(helpdeskService)]),
+                ]
+              : [
+                  if (p.allows(AppModule.myMaintenance)) _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
+                  const H3('Quick actions'),
+                  grid([for (final x in list) if (x.$4 == AppModule.myMaintenance || x.$4 == null) tile(x)]), // My Maintenance (when allowed) and Helpdesk
+                  const H3('Services'),
+                  grid([for (final x in list) tile(x)]),
+                ]),
+        ),
+      ),
     ]);
   }
 }

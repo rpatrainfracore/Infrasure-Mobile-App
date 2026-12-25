@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
+import 'package:community_app/screens/modules.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/permissions.dart';
@@ -379,6 +380,49 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('while the modules are on their way: skeleton tiles (not gaps), Profile shown but disabled; then the tiles fade in and Profile answers', (tester) async {
+      final h = tester.ensureSemantics();
+      final gate = _Gate();
+      await _home(tester, gate);
+      final profileTab = find.descendant(of: find.byType(GlassTabBar), matching: find.bySemanticsLabel('Profile'));
+      expect(find.byType(SkeletonTile), findsNWidgets(1 + 6)); // one under Quick actions, six in Services
+      expect(find.byType(SkeletonDue), findsOneWidget);
+      expect(_t('Helpdesk'), findsNWidgets(2)); // always there, even now
+      expect(_t('My Building'), findsNothing);
+      expect(_t('Couldn’t load your modules'), findsNothing);
+      expect(_tabLabel('Profile'), findsOneWidget);
+      expect(profileTab, findsOneWidget);
+      await tester.tap(profileTab);
+      await settle(tester);
+      expect(where(tester), Paths.home); // disabled
+      gate.done.complete(Permissions({...AppModule.values}));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150)); // half way: both are there
+      expect(find.byType(SkeletonTile), findsWidgets);
+      expect(_t('My Building'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SkeletonTile), findsNothing);
+      expect(find.byType(SkeletonDue), findsNothing);
+      expect(_t('My Building'), findsOneWidget);
+      expect(_tabLabel('Profile'), findsOneWidget);
+      await tester.tap(profileTab);
+      await settle(tester);
+      expect(where(tester), Paths.profile);
+      await _close(tester);
+      h.dispose();
+    });
+
+    testWidgets('the answer says Profile is off: its tab goes (it was only waiting)', (tester) async {
+      final gate = _Gate();
+      await _home(tester, gate);
+      expect(_tabLabel('Profile'), findsOneWidget);
+      gate.done.complete(Permissions({...AppModule.values}..remove(AppModule.myProfile)));
+      await settle(tester);
+      expect(_tabLabel('Profile'), findsNothing);
+      expect(find.byType(SkeletonTile), findsNothing);
+      await _close(tester);
+    });
+
     testWidgets('no answer and nothing saved: the gated modules are hidden, Helpdesk stays, and a banner offers Retry', (tester) async {
       final r = _Repo()..failWith = StateError('offline');
       final s = await _home(tester, r);
@@ -438,6 +482,12 @@ void main() {
       await _close(tester);
     });
   });
+}
+
+class _Gate implements PermissionRepository {
+  final done = Completer<Permissions>();
+  @override
+  Future<Permissions> fetch(ClientConfig c, SessionContext x) => done.future;
 }
 
 class _Slow implements PermissionRepository {

@@ -36,6 +36,84 @@ void openModule(BuildContext context, AppModule m) {
   }
 }
 
+/// A tile's shape while the modules are asked for: blocks that breathe.
+class SkeletonTile extends StatelessWidget {
+  const SkeletonTile({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _Breathing(
+        label: 'Loading modules',
+        child: _Shape(rows: [(46, 46, 23), (0, 14, 0), (110, 16, 8), (0, 8, 0), (80, 12, 8)]),
+      );
+}
+
+/// The due card's place while the modules are asked for.
+class SkeletonDue extends StatelessWidget {
+  const SkeletonDue({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _Breathing(
+        label: 'Loading',
+        child: _Shape(rows: [(120, 12, 6), (0, 14, 0), (180, 34, 10), (0, 10, 0), (140, 14, 7), (0, 14, 0)]),
+      );
+}
+
+/// (width, height, radius) per row; a zero width is a gap.
+class _Shape extends StatelessWidget {
+  const _Shape({required this.rows});
+  final List<(double, double, double)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    return Glass(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (w, h, r) in rows)
+          w == 0 ? SizedBox(height: h) : Container(width: w, height: h, decoration: BoxDecoration(color: c.ink.withValues(alpha: .09), borderRadius: BorderRadius.circular(r))),
+      ]),
+    );
+  }
+}
+
+class _Breathing extends StatefulWidget {
+  const _Breathing({required this.child, required this.label});
+  final Widget child;
+  final String label;
+  @override
+  State<_Breathing> createState() => _BreathingState();
+}
+
+class _BreathingState extends State<_Breathing> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!MediaQuery.disableAnimationsOf(context)) _t.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: widget.label,
+        excludeSemantics: true,
+        child: AnimatedBuilder(
+          animation: _t,
+          builder: (context, child) => Opacity(opacity: 1 - .5 * Curves.easeInOut.transform(_t.value), child: child),
+          child: widget.child,
+        ),
+      );
+}
+
 /// A module's screen: [child] when the resident may use it, "no access" when not. While nothing is known yet (the
 /// first answer is on its way) it waits.
 class ModuleGate extends StatelessWidget {
@@ -50,7 +128,7 @@ class ModuleGate extends StatelessWidget {
       listenable: p,
       builder: (context, _) {
         if (p.allows(module)) return child;
-        if (p.perms == null && p.loading) return InnerPage(title: module.title, sub: module.sub, onBack: () => _back(context), children: const [SkeletonCard()]);
+        if (p.pending) return InnerPage(title: module.title, sub: module.sub, onBack: () => _back(context), children: const [SkeletonCard()]);
         return NoAccessScreen(module);
       },
     );

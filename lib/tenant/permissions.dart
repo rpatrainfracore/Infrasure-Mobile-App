@@ -172,6 +172,9 @@ class PermissionController extends ChangeNotifier {
 
   bool allows(AppModule m) => _context() == null || (perms?.allows(m) ?? false);
 
+  /// Nothing is known yet and nothing has failed: the answer is on its way (screens show a skeleton, not a gap).
+  bool get pending => _context() != null && perms == null && !failed;
+
   /// Nothing is known and the last try failed: Home says so, with a Retry.
   bool get unavailable => _context() != null && perms == null && failed;
 

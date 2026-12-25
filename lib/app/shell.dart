@@ -35,7 +35,8 @@ class TabShell extends StatefulWidget {
 class _TabShellState extends State<TabShell> {
   /// The tabs the resident has, as branch numbers: Profile only with its module (or while a link has them on it).
   List<int> get _vis {
-    final profile = AppScope.of(context).permissions.allows(AppModule.myProfile);
+    final p = AppScope.of(context).permissions;
+    final profile = p.allows(AppModule.myProfile) || p.pending; // pending: it shows, disabled, so it does not appear later
     return [for (var i = 0; i < tabItems.length; i++) if (profile || tabItems[i].$1 != 'profile' || i == widget.shell.currentIndex) i];
   }
 
@@ -187,7 +188,7 @@ class _TabShellState extends State<TabShell> {
                 typing: typing,
                 child: ListenableBuilder(
                   listenable: Listenable.merge([index, squish]),
-                  builder: (context, _) => GlassTabBar(tabs: [for (final i in vis) tabItems[i]], active: tabItems[vis[index.value.clamp(0, vis.length - 1)]].$1, swipe: swipeTab, pages: pages, squish: squish.value, onTap: _tap),
+                  builder: (context, _) => GlassTabBar(tabs: [for (final i in vis) tabItems[i]], disabled: {if (AppScope.of(context).permissions.pending) 'profile'}, active: tabItems[vis[index.value.clamp(0, vis.length - 1)]].$1, swipe: swipeTab, pages: pages, squish: squish.value, onTap: _tap),
                 ),
               ),
             ),
