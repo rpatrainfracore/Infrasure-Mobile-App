@@ -24,6 +24,9 @@ const appIcons = <String, IconData>{
   'sync': IconData(0xe094, fontFamily: _reg, fontPackage: _pkg), // arrows-clockwise
   'out': IconData(0xe42a, fontFamily: _reg, fontPackage: _pkg), // sign-out
   'bld': IconData(0xe102, fontFamily: _reg, fontPackage: _pkg), // buildings
+  'users3': IconData(0xe68e, fontFamily: _reg, fontPackage: _pkg), // users-three
+  'calchk': IconData(0xe712, fontFamily: _reg, fontPackage: _pkg), // calendar-check
+  'chksq': IconData(0xe186, fontFamily: _reg, fontPackage: _pkg), // check-square
   'lock': IconData(0xe2fa, fontFamily: _reg, fontPackage: _pkg), // lock
   'hash': IconData(0xe2a2, fontFamily: _reg, fontPackage: _pkg), // hash
   'receipt': IconData(0xe3ec, fontFamily: _reg, fontPackage: _pkg), // receipt

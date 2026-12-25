@@ -112,6 +112,7 @@ AppState _app(FakeHttp http, {MemoryStore? mem, ClientConfig client = _c1004, Se
       auth: HttpAuthRepository(adapter: http, deviceName: () async => 'Pixel 7, Android 14'),
       bio: NoBio(),
       clients: ClientStore(mem ?? MemoryStore()),
+      permissionRepo: FixedPermissions(),
       client: client,
       session: session,
     );

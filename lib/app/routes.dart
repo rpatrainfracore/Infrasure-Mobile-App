@@ -11,6 +11,7 @@ import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/maintenance_screen.dart';
+import '../screens/modules.dart';
 import '../screens/new_ticket_screen.dart';
 import '../screens/notifications_screen.dart';
 import '../screens/otp_screen.dart';
@@ -21,6 +22,7 @@ import '../screens/register_screen.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/ticket_screen.dart';
+import '../tenant/permissions.dart';
 import '../widgets/app_page.dart';
 import 'app_state.dart';
 import 'shell.dart';
@@ -32,6 +34,7 @@ abstract final class Paths {
   static const helpdesk = '/helpdesk', helpdeskNew = '/helpdesk/new';
   static String ticket(String id) => '/helpdesk/ticket/${Uri.encodeComponent(id)}';
   static const maintenance = '/maintenance', notifications = '/notifications', search = '/search';
+  static String module(AppModule m) => '/module/${m.key}';
   static String post(String id) => '/community/post/${Uri.encodeComponent(id)}';
   static const password = '/settings/password', linkedAccounts = '/settings/linked-accounts', financialYear = '/settings/financial-year';
 
@@ -92,7 +95,11 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
         branches: [
           StatefulShellBranch(preload: true, routes: [
             GoRoute(path: Paths.home, builder: (_, _) => const HomeScreen(), routes: [
-              GoRoute(path: 'maintenance', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const MaintenanceScreen())),
+              GoRoute(path: 'maintenance', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ModuleGate(module: AppModule.myMaintenance, child: MaintenanceScreen()))),
+              GoRoute(path: 'module/:key', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) {
+                final m = AppModule.byKey(st.pathParameters['key']);
+                return _slide(st, m == null ? const ComingSoon(title: 'Not found', sub: '') : ModuleGate(module: m, child: ModuleSoonScreen(m)));
+              }),
               GoRoute(path: 'helpdesk', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const HelpdeskScreen()), routes: [
                 GoRoute(path: 'new', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const NewTicketScreen())),
                 GoRoute(path: 'ticket/:id', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, TicketScreen(id: st.pathParameters['id']!))),
@@ -106,7 +113,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
               GoRoute(path: 'post/:id', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, PostScreen(id: st.pathParameters['id']!))),
             ]),
           ]),
-          StatefulShellBranch(preload: true, routes: [GoRoute(path: Paths.profile, builder: (_, _) => const ProfileScreen())]),
+          StatefulShellBranch(preload: true, routes: [GoRoute(path: Paths.profile, builder: (_, _) => const ModuleGate(module: AppModule.myProfile, child: ProfileScreen()))]),
           StatefulShellBranch(preload: true, routes: [
             GoRoute(path: Paths.settings, builder: (_, _) => const SettingsScreen(), routes: [
               GoRoute(path: 'password', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ComingSoon(title: 'Change password', sub: 'Keep your account safe'))),

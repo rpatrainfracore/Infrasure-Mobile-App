@@ -1,0 +1,130 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app/app_state.dart';
+import '../app/routes.dart';
+import '../core/styles.dart';
+import '../tenant/permissions.dart';
+import '../theme/tokens.dart';
+import '../widgets/app_page.dart';
+import '../widgets/bits.dart';
+import '../widgets/box.dart';
+import '../widgets/controls.dart';
+import 'feed_cards.dart';
+
+/// A service Home shows and Search finds: icon, name, what for, and the module it belongs to (null: always there).
+typedef Service = (String icon, String title, String sub, AppModule? module);
+
+const helpdeskService = ('chat', 'Helpdesk', 'Raise a request', null);
+
+/// What this resident may use, in Home's order, then the Helpdesk (which needs no permission).
+List<Service> servicesFor(PermissionController p) => [
+      for (final m in AppModule.values)
+        if (p.allows(m)) (m.icon, m.title, m.sub, m),
+      helpdeskService,
+    ];
+
+/// Opens [m]: Maintenance and Profile have their screens, the rest say they are coming.
+void openModule(BuildContext context, AppModule m) {
+  switch (m) {
+    case AppModule.myMaintenance:
+      context.push(Paths.maintenance);
+    case AppModule.myProfile:
+      context.go(Paths.profile);
+    default:
+      context.push(Paths.module(m));
+  }
+}
+
+/// A module's screen: [child] when the resident may use it, "no access" when not. While nothing is known yet (the
+/// first answer is on its way) it waits.
+class ModuleGate extends StatelessWidget {
+  const ModuleGate({super.key, required this.module, required this.child});
+  final AppModule module;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppScope.of(context).permissions;
+    return ListenableBuilder(
+      listenable: p,
+      builder: (context, _) {
+        if (p.allows(module)) return child;
+        if (p.perms == null && p.loading) return InnerPage(title: module.title, sub: module.sub, onBack: () => _back(context), children: const [SkeletonCard()]);
+        return NoAccessScreen(module);
+      },
+    );
+  }
+}
+
+void _back(BuildContext context) {
+  final r = GoRouter.of(context);
+  r.canPop() ? r.pop() : r.go(Paths.home);
+}
+
+class NoAccessScreen extends StatelessWidget {
+  const NoAccessScreen(this.module, {super.key});
+  final AppModule module;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    return InnerPage(title: module.title, sub: module.sub, onBack: () => _back(context), children: [
+      Glass(
+        padding: const EdgeInsets.all(24),
+        child: Column(children: [
+          Ico('lock', color: c.sub),
+          const SizedBox(height: 14),
+          Text('You don’t have access to this module', textAlign: TextAlign.center, style: Txt.body(c.ink, w: w700)),
+          const SizedBox(height: 4),
+          Text('Ask your society if you need it.', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// A module that is switched on but not built yet.
+class ModuleSoonScreen extends StatelessWidget {
+  const ModuleSoonScreen(this.module, {super.key});
+  final AppModule module;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    return InnerPage(title: module.title, sub: module.sub, children: [
+      Glass(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+        child: Column(children: [
+          Ico(module.icon),
+          const SizedBox(height: 16),
+          Text('Coming soon', textAlign: TextAlign.center, style: Txt.title(c.ink)),
+          const SizedBox(height: 6),
+          Text('We’re building this. It’ll be available soon.', textAlign: TextAlign.center, style: Txt.sub(c.sub)),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// "Couldn't load your modules · Retry", shown on Home while the modules are unknown after a failed try.
+class ModulesBanner extends StatelessWidget {
+  const ModulesBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppScope.of(context).permissions;
+    final c = context.tokens;
+    if (!p.unavailable) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Glass(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Expanded(child: Text('Couldn’t load your modules', style: Txt.sub(c.sub, w: w600))),
+          LinkBtn(bold: 'Retry', top: 0, onTap: p.loading ? null : () => p.load()),
+        ]),
+      ),
+    );
+  }
+}

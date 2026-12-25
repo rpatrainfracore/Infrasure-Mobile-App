@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
+import '../tenant/permissions.dart';
 import '../widgets/app_page.dart';
 import '../widgets/box.dart';
 import '../widgets/tab_bar.dart';
@@ -32,8 +33,21 @@ class TabShell extends StatefulWidget {
 }
 
 class _TabShellState extends State<TabShell> {
-  late final pages = PageController(initialPage: widget.shell.currentIndex);
-  late final index = ValueNotifier(widget.shell.currentIndex);
+  /// The tabs the resident has, as branch numbers: Profile only with its module (or while a link has them on it).
+  List<int> get _vis {
+    final profile = AppScope.of(context).permissions.allows(AppModule.myProfile);
+    return [for (var i = 0; i < tabItems.length; i++) if (profile || tabItems[i].$1 != 'profile' || i == widget.shell.currentIndex) i];
+  }
+
+  List<int>? _lastVis;
+
+  /// Where the pager is (null while two pagers are attached for a frame, as a tab comes or goes).
+  double? get _page => pages.positions.length == 1 ? pages.page : null;
+
+  late final pages = PageController(initialPage: _vis.indexOf(widget.shell.currentIndex));
+
+  /// The showing tab's place among [_vis] (not its branch number).
+  late final index = ValueNotifier(_vis.indexOf(widget.shell.currentIndex));
 
   /// True while the pager is between tabs or a tab's page scrolls. Neither of these rebuilds anything: only the glass,
   /// the background and the tab bar listen, so a swipe or a scroll costs the screens nothing.
@@ -55,11 +69,11 @@ class _TabShellState extends State<TabShell> {
   @override
   void didUpdateWidget(TabShell old) {
     super.didUpdateWidget(old);
-    final i = widget.shell.currentIndex;
+    final i = _vis.indexOf(widget.shell.currentIndex);
     if (index.value == i) return;
     index.value = i;
     squish.value++;
-    final p = pages.hasClients ? pages.page : null;
+    final p = _page;
     if (p != null && (p - i).abs() > .001) pages.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Ease.css);
   }
 
@@ -105,16 +119,17 @@ class _TabShellState extends State<TabShell> {
   bool _scrolled(ScrollNotification n) {
     if (n.depth == 1 && n.metrics.axis == Axis.vertical) _pageScrolled(n);
     if (n.depth != 0) return false; // from here on, the pager
-    final p = pages.page;
-    final cur = widget.shell.currentIndex;
+    final p = _page;
+    final vis = _vis, cur = vis.indexOf(widget.shell.currentIndex);
     if (n is ScrollStartNotification) {
       _paging = true;
       _hold();
-      if (n.dragDetails != null && p != null) swipeTab.value = tabItems[cur].$1;
+      if (n.dragDetails != null && p != null) swipeTab.value = tabItems[vis[cur]].$1;
     } else if (n is ScrollUpdateNotification) {
-      if (swipeTab.value != null && p != null) swipeTab.value = tabItems[p.round().clamp(0, tabItems.length - 1)].$1; // iOS overscroll goes past the ends
+      if (swipeTab.value != null && p != null) swipeTab.value = tabItems[vis[p.round().clamp(0, vis.length - 1)]].$1; // iOS overscroll goes past the ends
     } else if (n is ScrollEndNotification) {
-      if (p != null && p.round() != cur) widget.shell.goBranch(p.round());
+      // Only a finger's swipe moves the tab: the pager also jumps when a tab comes or goes, and that is no swipe.
+      if (swipeTab.value != null && p != null && p.round() != cur) widget.shell.goBranch(vis[p.round().clamp(0, vis.length - 1)]);
       swipeTab.value = null;
       _paging = false;
       _hold();
@@ -126,6 +141,17 @@ class _TabShellState extends State<TabShell> {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final typing = math.max(0.0, mq.viewInsets.bottom - mq.viewPadding.bottom) > 0;
+    final vis = _vis;
+    if (_lastVis != null && !(_lastVis!.length == vis.length && _lastVis!.indexed.every((e) => e.$2 == vis[e.$1]))) {
+      // A tab came or went: the pager and the bar keep to the tab on show.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final i = _vis.indexOf(widget.shell.currentIndex);
+        if (pages.hasClients && _page?.round() != i) pages.jumpToPage(i);
+        index.value = i;
+      });
+    }
+    _lastVis = vis;
     return _Back(
       tab: index,
       goHome: () => widget.shell.goBranch(0),
@@ -143,11 +169,12 @@ class _TabShellState extends State<TabShell> {
                   valueListenable: frost,
                   builder: (context, frost, pager) => FrostScope(frost: frost, ticks: _ticks, child: pager!),
                   child: PageView(
+                    key: ValueKey(vis.join()), // a tab came or went: a fresh pager (the old one kept its old extent)
                     controller: pages,
                     // The keyboard is up: a sideways drag must not change the tab while typing.
                     physics: typing ? const NeverScrollableScrollPhysics() : null,
                     allowImplicitScrolling: true,
-                    children: [for (final c in widget.children) _Group(child: c)],
+                    children: [for (final i in vis) _Group(key: ValueKey(i), child: widget.children[i])],
                   ),
                 ),
               ),
@@ -160,7 +187,7 @@ class _TabShellState extends State<TabShell> {
                 typing: typing,
                 child: ListenableBuilder(
                   listenable: Listenable.merge([index, squish]),
-                  builder: (context, _) => GlassTabBar(active: tabItems[index.value].$1, swipe: swipeTab, pages: pages, squish: squish.value, onTap: _tap),
+                  builder: (context, _) => GlassTabBar(tabs: [for (final i in vis) tabItems[i]], active: tabItems[vis[index.value.clamp(0, vis.length - 1)]].$1, swipe: swipeTab, pages: pages, squish: squish.value, onTap: _tap),
                 ),
               ),
             ),
@@ -221,7 +248,7 @@ class _AwayWhileTyping extends StatelessWidget {
 /// One shared backdrop per tab so its non-overlapping glass blurs in one pass.
 /// Kept alive, so a tab keeps its scroll and state when swiped away.
 class _Group extends StatefulWidget {
-  const _Group({required this.child});
+  const _Group({super.key, required this.child});
   final Widget child;
   @override
   State<_Group> createState() => _GroupState();

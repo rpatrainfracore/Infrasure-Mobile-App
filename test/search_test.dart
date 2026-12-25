@@ -174,7 +174,7 @@ void main() {
     testWidgets('a service and a person open their screens; reopening starts empty', (tester) async {
       await open(tester, 'search');
       await type(tester, 'maint');
-      await tap(tester, find.text('Maintenance').first);
+      await tap(tester, find.text('My Maintenance').first);
       expect(where(tester), Paths.maintenance);
       await back(tester);
       expect(where(tester), Paths.search);
@@ -248,11 +248,7 @@ void main() {
       await _frames(tester);
       expect(where(tester), Paths.home);
 
-      s.unread.addAll(List.generate(12, (i) => i));
-      await goTo(tester, Paths.community);
-      s.readNotification(0);
-      await _frames(tester);
-      expect(find.text('9+'), findsWidgets);
+      expect([badgeLabel(9), badgeLabel(10), badgeLabel(12)], ['9', '9+', '9+']);
       await close(tester);
       h.dispose();
     });

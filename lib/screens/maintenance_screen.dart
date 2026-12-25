@@ -5,6 +5,7 @@ import '../core/css.dart';
 import '../core/styles.dart';
 import '../tenant/helpdesk.dart' show ticketDate;
 import '../tenant/maintenance.dart';
+import '../tenant/permissions.dart';
 import '../theme/tokens.dart';
 import '../theme/tones.dart';
 import '../widgets/app_icon.dart';
@@ -77,7 +78,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
           ];
         }
         return InnerPage(
-          title: 'Maintenance',
+          title: AppModule.myMaintenance.title,
           sub: 'Your dues and payment history',
           onRefresh: () async {
             await m.load(refresh: true);

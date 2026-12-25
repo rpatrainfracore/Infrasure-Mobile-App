@@ -53,7 +53,10 @@ class _TabAnim {
 
 /// `.tabbar` with the liquid `.drop` that follows the active tab and squishes.
 class GlassTabBar extends StatefulWidget {
-  const GlassTabBar({super.key, required this.active, required this.swipe, required this.pages, required this.squish, required this.onTap});
+  const GlassTabBar({super.key, required this.tabs, required this.active, required this.swipe, required this.pages, required this.squish, required this.onTap});
+
+  /// The tabs to show, in order (a resident without a module has no tab for it).
+  final List<(String, String, String)> tabs;
   final String active;
   final ValueListenable<String?> swipe; // during a finger swipe, the tab to show as active already
   final PageController pages; // the tabs' pager: the drop follows its offset live
@@ -66,14 +69,15 @@ class GlassTabBar extends StatefulWidget {
 
 class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStateMixin {
   late String _shown = _target;
-  late final List<_TabAnim> _tabs = [for (final t in tabItems) _TabAnim(t.$1 == _shown ? 1 : 0)];
+  final _anims = <String, _TabAnim>{};
+  List<_TabAnim> get _tabs => [for (final t in widget.tabs) _anims.putIfAbsent(t.$1, () => _TabAnim(t.$1 == _shown ? 1 : 0))];
   late final Ticker _ticker = createTicker(_tick);
   double _now = 0, _squishAt = -1e9;
   String? _pressed;
 
   void _tick(Duration d) {
     setState(() => _now = d.inMicroseconds / 1000);
-    final busy = _now - _squishAt < 600 || _tabs.any((t) => t.all.any((x) => x.busy(_now)));
+    final busy = _now - _squishAt < 600 || _anims.values.any((t) => t.all.any((x) => x.busy(_now)));
     if (!busy) _ticker.stop();
   }
 
@@ -88,9 +92,10 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
 
   void _show(bool snap) {
     _shown = _target;
-    for (var i = 0; i < tabItems.length; i++) {
-      final on = tabItems[i].$1 == _shown ? 1.0 : 0.0;
-      for (final x in _tabs[i].all) {
+    final tabs = _tabs;
+    for (var i = 0; i < tabs.length; i++) {
+      final on = widget.tabs[i].$1 == _shown ? 1.0 : 0.0;
+      for (final x in tabs[i].all) {
         x.go(on, _now, snap: snap);
       }
     }
@@ -120,7 +125,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
       final shift = _now;
       _now = 0;
       _squishAt -= shift;
-      for (final t in _tabs) {
+      for (final t in _anims.values) {
         for (final x in t.all) {
           x.start -= shift;
         }
@@ -166,20 +171,21 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
       shadows: [sh(0, 22, 40, -14, c.glassShadow), sh(0, 2, 6, 0, c.tabShadow)],
       child: ListenableBuilder(listenable: widget.pages, builder: (context, _) => LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth - 14; // padding 7px
+        final tabs = widget.tabs;
         final grows = [for (final t in _tabs) 1 + 1.3 * t.grow.at(_now)];
         final sum = grows.fold<double>(0, (a, b) => a + b);
         final kids = <Widget>[];
         final rects = <Rect>[];
         var x = 7.0;
-        for (var i = 0; i < tabItems.length; i++) {
+        for (var i = 0; i < tabs.length; i++) {
           final tw = w * grows[i] / sum;
           rects.add(Rect.fromLTWH(x, 7, tw, box.maxHeight - 14));
           kids.add(Positioned(left: x, top: 7, width: tw, bottom: 7, child: _tab(i, c)));
           x += tw;
         }
         // The drop sits on the active tab, or between the two tabs a swipe (or a tap's slide) is crossing.
-        final ai = tabItems.indexWhere((t) => t.$1 == widget.active);
-        final p = ((widget.pages.hasClients ? widget.pages.page : null) ?? ai.toDouble()).clamp(0.0, tabItems.length - 1.0);
+        final ai = tabs.indexWhere((t) => t.$1 == widget.active);
+        final p = ((widget.pages.positions.length == 1 ? widget.pages.page : null) ?? ai.toDouble()).clamp(0.0, tabs.length - 1.0);
         final drop = ai < 0 ? null : Rect.lerp(rects[p.floor()], rects[p.ceil()], p - p.floor());
         final (sx, sy) = _squish();
         return Stack(children: [
@@ -210,7 +216,7 @@ class _GlassTabBarState extends State<GlassTabBar> with SingleTickerProviderStat
   }
 
   Widget _tab(int i, AppTokens c) {
-    final (id, icon, label) = tabItems[i];
+    final (id, icon, label) = widget.tabs[i];
     final a = _tabs[i];
     final col = Color.lerp(c.muted, c.primaryInk, a.color.at(_now).clamp(0.0, 1.0))!;
     final ic = AnimatedScale(

@@ -2,6 +2,7 @@ import 'auth.dart';
 import 'client.dart';
 import 'helpdesk.dart' show ticketDate;
 import 'maintenance.dart';
+import 'permissions.dart';
 
 // TODO(erp): everything here is demo data for the signed-in resident (name, flat, household, dues, a visitor). Replace
 // it with the resident's own data from the client's ERP API once that API exists. Never add a society's name, logo or
@@ -9,10 +10,13 @@ import 'maintenance.dart';
 
 /// One entry of the resident's notifications.
 class AppNotice {
-  const AppNotice({required this.id, required this.icon, required this.title, required this.body, required this.at});
+  const AppNotice({required this.id, required this.icon, required this.title, required this.body, required this.at, this.module});
   final int id;
   final String icon, title, body;
   final DateTime at;
+
+  /// The module it is about: without access to it, the resident does not see this notification.
+  final AppModule? module;
 }
 
 /// The signed-in resident, until the client's ERP API serves them.
@@ -49,7 +53,7 @@ abstract final class DemoResidentData {
     DateTime today(double part) => midnight.add(now.difference(midnight) * part);
     return [
       // No-break spaces keep dates and times whole.
-      AppNotice(id: 0, icon: 'tool', title: 'Maintenance due', body: '${rupees(dueAmount)} due on ${ticketDate(DateTime(now.year, now.month, now.day + 12))}', at: today(.9)),
+      AppNotice(id: 0, icon: 'tool', title: 'Maintenance due', body: '${rupees(dueAmount)} due on ${ticketDate(DateTime(now.year, now.month, now.day + 12))}', at: today(.9), module: AppModule.myMaintenance),
       AppNotice(id: 1, icon: 'users', title: 'Visitor at the gate', body: '$visitor is waiting at Gate 2', at: today(.6)),
       AppNotice(id: 2, icon: 'cal', title: 'AGM notice', body: 'Annual meeting on 2\u00A0Aug at 6\u00A0PM', at: DateTime(now.year, now.month, now.day - 1, 18)),
     ];

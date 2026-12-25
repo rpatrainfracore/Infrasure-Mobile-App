@@ -11,7 +11,8 @@ import '../theme/tokens.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
-import 'home_screen.dart';
+import '../tenant/permissions.dart';
+import 'modules.dart';
 
 const _postIcons = {PostType.event: 'cal', PostType.notice: 'news', PostType.thought: 'quote', PostType.quick: 'megaphone'};
 
@@ -87,8 +88,9 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<Widget> _results(BuildContext context, AppState s, String q) {
     final c = context.tokens;
-    final found = [for (final x in services) if (textMatches('${x.$2} ${x.$3}', q)) x];
-    final people = [for (final (name, relation) in DemoResidentData.household) if (textMatches('$name $relation', q)) (name, relation)];
+    final found = [for (final x in servicesFor(s.permissions)) if (textMatches('${x.$2} ${x.$3}', q)) x];
+    // The household is on Profile: without that module there is nowhere to open it.
+    final people = [if (s.permissions.allows(AppModule.myProfile)) for (final (name, relation) in DemoResidentData.household) if (textMatches('$name $relation', q)) (name, relation)];
     final posts = [...?s.feed.all?.where((p) => p.matches(q))];
     final failed = s.feed.allFailed;
     final loading = s.client != null && s.feed.all == null && !failed;
@@ -101,12 +103,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return [
       if (found.isNotEmpty) const Eyebrow('Services', top: 0),
-      for (final (icon, name, sub) in found)
-        _Result(icon: icon, title: name, sub: sub, onTap: () => open(() => switch (name) {
-          'Maintenance' => context.push(Paths.maintenance),
-          'Helpdesk' => context.push(Paths.helpdesk),
-          _ => s.toast('Coming soon — we’re working on it'),
-        })),
+      for (final (icon, name, sub, module) in found)
+        _Result(icon: icon, title: name, sub: sub, onTap: () => open(() => module == null ? context.push(Paths.helpdesk) : openModule(context, module))),
       if (people.isNotEmpty) const Eyebrow('People', top: 6),
       for (final (name, relation) in people) _Result(icon: 'user', title: name, sub: 'Household · $relation', onTap: () => open(() => _household(context, s))),
       if (posts.isNotEmpty || loading || failed) const Eyebrow('Community posts', top: 6),

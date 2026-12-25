@@ -22,7 +22,7 @@ class NotificationBell extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final c = context.tokens;
-    final n = s.unread.length;
+    final n = s.unreadCount;
     return Stack(clipBehavior: Clip.none, children: [
       GlassIconButton('bell', label: n == 0 ? 'Notifications' : 'Notifications, $n unread', onTap: () => context.push(Paths.notifications)),
       if (n > 0)
@@ -69,7 +69,7 @@ class NotificationsScreen extends StatelessWidget {
         ];
 
     return InnerPage(title: 'Notifications', sub: 'Updates from ${ClientScope.nameOf(context)}', children: [
-      if (s.unread.isNotEmpty) LinkBtn(bold: 'Mark all as read', top: 0, align: Alignment.centerRight, onTap: s.readAllNotifications),
+      if (s.unreadCount > 0) LinkBtn(bold: 'Mark all as read', top: 0, align: Alignment.centerRight, onTap: s.readAllNotifications),
       ...group('Today', today, top: 8),
       ...group('Earlier', earlier, top: today.isEmpty ? 8 : 14),
     ]);

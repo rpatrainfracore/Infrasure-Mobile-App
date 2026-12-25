@@ -8,6 +8,7 @@ import '../app/routes.dart';
 import '../tenant/demo_resident.dart';
 import '../tenant/helpdesk.dart' show ticketDate;
 import '../tenant/maintenance.dart';
+import '../tenant/permissions.dart';
 import '../theme/tokens.dart';
 import '../core/css.dart';
 import '../core/styles.dart';
@@ -16,16 +17,8 @@ import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
 import 'financial_year.dart';
+import 'modules.dart';
 import 'notifications_screen.dart';
-
-/// The services (icon, name, what for): Home's tiles, and what Search finds. Each tile keeps room for the tallest
-/// sub line, so all tiles stay one height.
-const services = [
-  ('tool', 'Maintenance', 'Bills & receipts'),
-  ('users', 'Visitors', 'Pre-approve guests'),
-  ('cal', 'Meetings', 'AGM & notices'),
-  ('chat', 'Helpdesk', 'Raise a request'),
-];
 
 /// `#home` — greeting, maintenance due card, quick actions, services.
 class HomeScreen extends StatelessWidget {
@@ -41,13 +34,14 @@ class HomeScreen extends StatelessWidget {
     // The chip: the building (the society's name before one is known) and the financial year being looked at.
     final fy = me == null ? s.financialYear : me.financialYearLabel;
     final chip = [me?.buildingName ?? ClientScope.nameOf(context), ?fy].join(' · ');
-    void soon() => s.toast('Coming soon — we’re working on it');
     final subStyle = Txt.sub(c.sub);
+    final p = s.permissions;
+    final list = servicesFor(p);
 
     double subHeight(BuildContext context, double width) {
       final style = DefaultTextStyle.of(context).style.merge(subStyle);
       var h = 0.0;
-      for (final (_, _, t) in services) {
+      for (final (_, _, t, _) in list) {
         final p = TextPainter(text: TextSpan(text: t, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
           ..layout(maxWidth: width);
         h = math.max(h, p.height);
@@ -56,8 +50,9 @@ class HomeScreen extends StatelessWidget {
       return h;
     }
 
-    Widget tile((String, String, String) service, VoidCallback onTap) {
-      final (icon, title, sub) = service;
+    Widget tile(Service service) {
+      final (icon, title, sub, module) = service;
+      void onTap() => module == null ? context.push(Paths.helpdesk) : openModule(context, module);
       return Pressable(
           onTap: onTap,
           child: Glass(
@@ -78,9 +73,18 @@ class HomeScreen extends StatelessWidget {
         );
     }
 
-    final maint = tile(services[0], () => context.push(Paths.maintenance));
-    final visitor = tile(services[1], soon);
-    final helpdesk = tile(services[3], () => context.push(Paths.helpdesk));
+    // Two to a row; a last one alone keeps its half.
+    Widget grid(List<Service> items) => Column(children: [
+          for (var i = 0; i < items.length; i += 2)
+            Padding(
+              padding: EdgeInsets.only(bottom: i + 2 < items.length ? 12 : 0),
+              child: Row(children: [
+                Expanded(child: tile(items[i])),
+                const SizedBox(width: 12),
+                Expanded(child: i + 1 < items.length ? tile(items[i + 1]) : const SizedBox.shrink()),
+              ]),
+            ),
+        ]);
 
     return MainPage(id: 'home', children: [
       Padding(
@@ -104,7 +108,7 @@ class HomeScreen extends StatelessWidget {
               scale: 1,
               haptic: Haptic.click,
               label: 'Profile',
-              onTap: () => context.go(Paths.profile),
+              onTap: p.allows(AppModule.myProfile) ? () => context.go(Paths.profile) : null, // no Profile tab either
               child: CssBox(
                 radius: 999,
                 width: 50,
@@ -137,17 +141,10 @@ class HomeScreen extends StatelessWidget {
           ),
         ]),
       ),
-      _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
-      const H3('Quick actions'),
-      Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
+      const ModulesBanner(),
+      if (p.allows(AppModule.myMaintenance)) _DueCard(state: s, onTap: () => context.push(Paths.maintenance)),
       const H3('Services'),
-      Row(children: [Expanded(child: maint), const SizedBox(width: 12), Expanded(child: visitor)]),
-      const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: tile(services[2], soon)),
-        const SizedBox(width: 12),
-        Expanded(child: helpdesk),
-      ]),
+      grid(list),
     ]);
   }
 }

@@ -17,6 +17,7 @@ import '../tenant/financial_years.dart';
 import '../tenant/helpdesk.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/maintenance.dart';
+import '../tenant/permissions.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
 import '../tenant/store.dart';
@@ -27,7 +28,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -50,7 +51,9 @@ class AppState extends ChangeNotifier {
       helpdesk.reset();
       maintenance.reset();
       maintenance.load().ignore();
+      permissions.load().ignore();
     });
+    permissions.addListener(notifyListeners); // Home, the tabs and Search follow what the resident may use
   }
 
   final TenantRepository tenants;
@@ -72,6 +75,17 @@ class AppState extends ChangeNotifier {
   /// The resident's bills and the society's payment settings. Until the society's server serves them it runs on the demo
   /// bills, and UPI stays off unless a debug or profile build is given a test UPI ID.
   late final maintenance = MaintenanceController(_maintenanceRepo ?? const DemoMaintenanceRepository(), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
+  final PermissionRepository? _permissionRepo;
+
+  /// Which modules the signed-in resident may use (the society's menu permissions): kept per user on the phone and asked
+  /// again after sign-in, at start and on resume. A demo server's session has all of them.
+  late final permissions = PermissionController(
+    _permissionRepo ?? HttpPermissionRepository(clients, refresh: (c, s) => auth.refresh(c, s)),
+    clients,
+    () => client,
+    () => me,
+    onExpired: () => usePassword(message: AuthError.sessionEnded.message).ignore(),
+  );
   final ClientSettingsRepository settingsRepo;
   final BuildingRepository buildingRepo;
   final FinancialYearRepository financialYearRepo;
@@ -170,8 +184,14 @@ class AppState extends ChangeNotifier {
   bool splash = true, busy = false;
 
   /// The resident's notifications (demo until the ERP serves them) and the ids still unread.
-  final notices = DemoResidentData.notices(DateTime.now());
+  final _notices = DemoResidentData.notices(DateTime.now());
   final unread = {...DemoResidentData.unreadNotices};
+
+  /// The notifications of the modules the resident may use.
+  List<AppNotice> get notices => [for (final n in _notices) if (n.module == null || permissions.allows(n.module!)) n];
+
+  /// How many of [notices] are unread (the bell's number).
+  int get unreadCount => notices.where((n) => unread.contains(n.id)).length;
   String synced = 'Last synced at 8:14 AM';
 
   String toastMsg = '';
@@ -242,6 +262,7 @@ class AppState extends ChangeNotifier {
     feed.reset();
     helpdesk.reset();
     maintenance.reset();
+    permissions.reset();
     financialYears = null;
     financialYearsErr = null;
   }
@@ -404,7 +425,8 @@ class AppState extends ChangeNotifier {
     final c = client;
     if (c == null) return;
     recheckClient().ignore();
-    if (!locked && session != null) checkSession().ignore();
+    await permissions.restore(); // the saved modules are there when the splash goes
+    if (!locked && session != null) checkSession().then((ok) => ok ? permissions.load() : null).ignore();
     await refreshSettings();
   }
 
@@ -477,6 +499,7 @@ class AppState extends ChangeNotifier {
       loginErr = null;
       notifyListeners(); // the router opens Home
       await _keep(clients.saveSession(c, s));
+      permissions.load().ignore(); // right after sign-in: Home shows what this resident may use
       if (username != null && username.isNotEmpty) await _keep(clients.saveUser(c, username));
       _offerBiometric(c).ignore();
       return null;
@@ -585,7 +608,7 @@ class AppState extends ChangeNotifier {
       locked = false;
       lockMsg = null;
       notifyListeners();
-      checkSession().ignore(); // a slow or offline server never holds up Home
+      checkSession().then((ok) => ok ? permissions.load() : null).ignore(); // a slow or offline server never holds up Home
     } finally {
       _unlocking = false;
       _checkEnded = DateTime.now();
@@ -649,7 +672,11 @@ class AppState extends ChangeNotifier {
         recheckClient().ignore();
         refreshSettings().ignore();
         final s = session;
-        if (s != null && !s.valid) usePassword(message: AuthError.sessionEnded.message).ignore(); // expired while away, biometrics or not
+        if (s != null && !s.valid) {
+          usePassword(message: AuthError.sessionEnded.message).ignore(); // expired while away, biometrics or not
+        } else if (s != null && !locked) {
+          permissions.load().ignore();
+        }
       }
       if (at != null && bioOn && session != null && !locked && DateTime.now().difference(at) >= lockAfter) {
         locked = true;
@@ -774,6 +801,7 @@ class AppState extends ChangeNotifier {
     feed.dispose();
     helpdesk.dispose();
     maintenance.dispose();
+    permissions.dispose();
     reg.dispose();
     postQuery.dispose();
     loginId.dispose();

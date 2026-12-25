@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'auth.dart';
 import 'client.dart';
+import 'permissions.dart';
 import 'settings.dart';
 
 /// Key-value secrets: the device keystore in the app, memory in tests.
@@ -49,6 +50,7 @@ class ClientStore {
   static String _searchKey(ClientConfig c) => 'search.${c.clientId}';
   static String _tokenKey(ClientConfig c) => 'token.${c.clientId}';
   static String _buildingKey(ClientConfig c) => 'building.${c.clientId}';
+  static String _permissionsKey(ClientConfig c) => 'permissions.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
@@ -123,6 +125,18 @@ class ClientStore {
 
   Future<void> saveRecentSearches(ClientConfig c, List<String> q) => _s.write(_searchKey(c), jsonEncode(q));
 
+  /// The modules the server last allowed [userId] in [c] (a copy for when it cannot be asked), or null.
+  Future<Permissions?> permissions(ClientConfig c, String userId) async {
+    try {
+      final j = jsonDecode(await _s.read(_permissionsKey(c)) ?? 'null');
+      return j is Map && j['user'] == userId ? Permissions.tryParse(j['on'] as String?) : null; // someone else's copy is not used
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> savePermissions(ClientConfig c, String userId, Permissions p) => _s.write(_permissionsKey(c), jsonEncode({'user': userId, 'on': p.encode()}));
+
   /// Ends the session (tokens) but keeps the society. The searches go too: the next sign-in may be someone else.
   Future<void> dropSession(ClientConfig c) async {
     await _s.delete(_searchKey(c));
@@ -132,7 +146,7 @@ class ClientStore {
   /// Ends [c]'s resident on this phone: the session (user token and context), searches, biometric setting and username.
   /// The society, its mobile token, settings and chosen building stay: the next sign-in is to the same society.
   Future<void> signOut(ClientConfig c) async {
-    for (final k in [_sessionKey(c), _searchKey(c), _bioKey(c), _userKey(c)]) {
+    for (final k in [_sessionKey(c), _searchKey(c), _bioKey(c), _userKey(c), _permissionsKey(c)]) {
       await _s.delete(k);
     }
   }
@@ -147,6 +161,7 @@ class ClientStore {
     await _s.delete(_searchKey(c));
     await _s.delete(_tokenKey(c));
     await _s.delete(_buildingKey(c));
+    await _s.delete(_permissionsKey(c));
     await _s.delete(_clientKey);
   }
 }

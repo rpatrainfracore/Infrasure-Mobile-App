@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/biometrics.dart';
+import 'package:community_app/tenant/client.dart';
+import 'package:community_app/tenant/permissions.dart';
 import 'package:dio/dio.dart';
 
 /// A phone without biometrics (the real service waits on a plugin a widget test does not have).
@@ -18,6 +21,18 @@ class NoBio implements BiometricService {
   Future<bool> changed(String id) async => false;
   @override
   Future<void> deleteKey(String id) async {}
+}
+
+/// A society that switches every module on, or just [on].
+class FixedPermissions implements PermissionRepository {
+  FixedPermissions([Set<AppModule>? on]) : on = on ?? {...AppModule.values};
+  final Set<AppModule> on;
+  int asked = 0;
+  @override
+  Future<Permissions> fetch(ClientConfig c, SessionContext x) async {
+    asked++;
+    return Permissions(on);
+  }
 }
 
 /// The network, scripted per request; remembers what was asked.
