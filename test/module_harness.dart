@@ -5,6 +5,7 @@ import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
+import 'package:community_app/tenant/maintenance.dart';
 import 'package:community_app/tenant/module_data.dart';
 import 'package:community_app/tenant/my_approvals.dart';
 import 'package:community_app/tenant/my_bookings.dart';
@@ -56,6 +57,7 @@ AppState makeState({
   ModuleRepository<MyTenants>? tenants,
   BookingsRepository? bookings,
   ApprovalsRepository? approvals,
+  MaintenanceRepository? maintenance,
   ModuleRepository<MyProfile>? profile,
 }) =>
     AppState(
@@ -67,6 +69,7 @@ AppState makeState({
       tenantsRepo: tenants,
       bookingsRepo: bookings,
       approvalsRepo: approvals,
+      maintenanceRepo: maintenance,
       profileRepo: profile,
       openLink: openLink,
       share: share,

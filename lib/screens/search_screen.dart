@@ -6,7 +6,6 @@ import '../app/app_state.dart';
 import '../app/routes.dart';
 import '../core/styles.dart';
 import '../feed/feed.dart';
-import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
@@ -39,6 +38,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
       final s = AppScope.of(context);
       s.loadRecent();
+      if (s.permissions.allows(AppModule.myProfile)) s.profile.load().ignore(); // the household is searched
       s.feed.loadAll(s.client);
       _focus.requestFocus();
     });
@@ -90,7 +90,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final c = context.tokens;
     final found = [for (final x in servicesFor(s.permissions)) if (textMatches('${x.$2} ${x.$3}', q)) x];
     // The household is on Profile: without that module there is nowhere to open it.
-    final people = [if (s.permissions.allows(AppModule.myProfile)) for (final (name, relation) in DemoResidentData.household) if (textMatches('$name $relation', q)) (name, relation)];
+    final people = [if (s.permissions.allows(AppModule.myProfile)) for (final (name, relation) in s.profile.data?.household ?? const <(String, String)>[]) if (textMatches('$name $relation', q)) (name, relation)];
     final posts = [...?s.feed.all?.where((p) => p.matches(q))];
     final failed = s.feed.allFailed;
     final loading = s.client != null && s.feed.all == null && !failed;

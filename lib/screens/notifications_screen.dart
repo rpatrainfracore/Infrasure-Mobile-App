@@ -9,6 +9,7 @@ import '../tenant/demo_resident.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
+import '../widgets/box.dart';
 import '../widgets/controls.dart';
 
 /// The number on the bell: 1 to 9, then "9+".
@@ -72,6 +73,15 @@ class NotificationsScreen extends StatelessWidget {
       if (s.unreadCount > 0) LinkBtn(bold: 'Mark all as read', top: 0, align: Alignment.centerRight, onTap: s.readAllNotifications),
       ...group('Today', today, top: 8),
       ...group('Earlier', earlier, top: today.isEmpty ? 8 : 14),
+      if (s.notices.isEmpty)
+        Glass(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('You’re all caught up', style: Txt.title(context.tokens.ink)),
+            const SizedBox(height: 4),
+            Text('Bills to pay, requests waiting and your next booking will show here.', style: Txt.sub(context.tokens.sub)),
+          ]),
+        ),
     ]);
   }
 }
@@ -85,6 +95,7 @@ class _Row extends StatelessWidget {
 
   /// "10:42 AM" today, "Yesterday", then "12 Dec".
   String get _when {
+    if (n.live) return 'Now';
     if (n.at.isBefore(midnight)) {
       return n.at.isBefore(DateTime(midnight.year, midnight.month, midnight.day - 1)) ? '${n.at.day} ${monthShort(n.at)}' : 'Yesterday';
     }

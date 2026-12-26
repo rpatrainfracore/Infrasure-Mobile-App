@@ -67,7 +67,14 @@ class AppState extends ChangeNotifier {
       }
       permissions.load().ignore();
     });
-    permissions.addListener(notifyListeners); // Home, the tabs and Search follow what the resident may use
+    permissions.addListener(() {
+      notifyListeners(); // Home, the tabs and Search follow what the resident may use
+      _loadNoticeSources();
+    });
+    // The bell counts what these modules hold.
+    maintenance.addListener(notifyListeners);
+    approvals.addListener(notifyListeners);
+    bookings.addListener(notifyListeners);
     this.clients.onForbidden = () => permissions.forbidden(); // a 403 from any call: ask again now
   }
 
@@ -241,15 +248,42 @@ class AppState extends ChangeNotifier {
 
   bool splash = true, busy = false;
 
-  /// The resident's notifications (demo until the ERP serves them) and the ids still unread.
+  /// The resident's notifications. A demo server's session has the demo's; a real one's are what its modules say now: the
+  /// bills to pay, the requests waiting for an answer, the next booking (the ERP has no notification feed of its own yet).
   final _notices = DemoResidentData.notices(DateTime.now());
-  final unread = {...DemoResidentData.unreadNotices};
+  final _read = <int>{};
 
   /// The notifications of the modules the resident may use.
-  List<AppNotice> get notices => [for (final n in _notices) if (n.module == null || permissions.allows(n.module!)) n];
+  List<AppNotice> get notices => me == null ? [for (final n in _notices) if (n.module == null || permissions.allows(n.module!)) n] : _liveNotices();
+
+  /// The ids of [notices] not yet read: the demo starts with its own unread ones, a real session with all.
+  Set<int> get unread => {
+        for (final n in notices)
+          if (!_read.contains(n.id) && (me != null || DemoResidentData.unreadNotices.contains(n.id))) n.id,
+      };
 
   /// How many of [notices] are unread (the bell's number).
-  int get unreadCount => notices.where((n) => unread.contains(n.id)).length;
+  int get unreadCount => unread.length;
+
+  List<AppNotice> _liveNotices() {
+    final now = DateTime.now(), bills = maintenance.pending, waiting = approvals.data?.pending.length ?? 0;
+    final next = bookings.data?.of(BookingPhase.upcoming, now).firstOrNull;
+    final due = bills.map((b) => b.dueDate).whereType<DateTime>().fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
+    // The id follows what it says: a new bill is a new, unread notification.
+    AppNotice make(AppModule m, String icon, String title, String body) => AppNotice(id: Object.hash(m.key, body) & 0x3fffffff, icon: icon, title: title, body: body, at: now, module: m, live: true);
+    return [
+      if (permissions.allows(AppModule.myMaintenance) && bills.isNotEmpty) make(AppModule.myMaintenance, 'tool', 'Maintenance due', '${rupees(maintenance.totalDue)}${due == null ? '' : ' due on ${ticketDate(due)}'}'),
+      if (permissions.allows(AppModule.myApprovals) && waiting > 0) make(AppModule.myApprovals, 'chksq', 'Approvals waiting', waiting == 1 ? '1 request needs your answer' : '$waiting requests need your answer'),
+      if (permissions.allows(AppModule.myBookings) && next != null) make(AppModule.myBookings, 'calchk', 'Upcoming booking', [next.title, ?next.when].join(' · ')),
+    ];
+  }
+
+  /// The bell reads the approvals and bookings: ask for them once the modules the resident may use are known.
+  void _loadNoticeSources() {
+    if (me == null) return;
+    if (permissions.allows(AppModule.myApprovals)) approvals.load().ignore();
+    if (permissions.allows(AppModule.myBookings)) bookings.load().ignore();
+  }
   String synced = 'Last synced at 8:14 AM';
 
   String toastMsg = '';
@@ -313,7 +347,7 @@ class AppState extends ChangeNotifier {
 
   /// Everything typed, found or read, gone with the session.
   void _dropPersonal() {
-    unread.addAll(DemoResidentData.unreadNotices);
+    _read.clear();
     recent = [];
     postSearch = false;
     postQuery.clear();
@@ -848,11 +882,11 @@ class AppState extends ChangeNotifier {
   }
 
   void readNotification(int id) {
-    if (unread.remove(id)) notifyListeners();
+    if (_read.add(id)) notifyListeners();
   }
 
   void readAllNotifications() {
-    unread.clear();
+    _read.addAll(unread);
     notifyListeners();
   }
 
@@ -882,7 +916,9 @@ class AppState extends ChangeNotifier {
     feed.dispose();
     helpdesk.dispose();
     maintenance.dispose();
-    myBuilding.dispose();
+    for (final l in _loaders) {
+      l.dispose();
+    }
     permissions.dispose();
     reg.dispose();
     postQuery.dispose();

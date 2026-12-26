@@ -356,7 +356,7 @@ void main() {
       final s = await _home(tester, _Repo({...AppModule.values}..remove(AppModule.myMaintenance)));
       expect(_t('OCTOBER MAINTENANCE'), findsNothing);
       expect(_t('My Maintenance'), findsNothing);
-      expect(s.unreadCount, 1);
+      expect(s.unreadCount, 0); // a real session's notifications are its modules' own: nothing to pay is shown
       expect(s.notices.map((n) => n.title), isNot(contains('Maintenance due')));
       await pushTo(tester, Paths.search);
       await tester.enterText(find.byType(EditableText), 'maint');

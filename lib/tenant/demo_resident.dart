@@ -12,13 +12,16 @@ import 'permissions.dart';
 
 /// One entry of the resident's notifications.
 class AppNotice {
-  const AppNotice({required this.id, required this.icon, required this.title, required this.body, required this.at, this.module});
+  const AppNotice({required this.id, required this.icon, required this.title, required this.body, required this.at, this.module, this.live = false});
   final int id;
   final String icon, title, body;
   final DateTime at;
 
   /// The module it is about: without access to it, the resident does not see this notification.
   final AppModule? module;
+
+  /// Made from what a module holds now (it says "Now", not a time).
+  final bool live;
 }
 
 /// The signed-in resident, until the client's ERP API serves them.
