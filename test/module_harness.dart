@@ -7,6 +7,7 @@ import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/module_data.dart';
 import 'package:community_app/tenant/my_committee.dart';
+import 'package:community_app/tenant/my_tenants.dart';
 import 'package:community_app/tenant/my_profile.dart';
 import 'package:community_app/tenant/permissions.dart';
 import 'package:community_app/tenant/settings.dart';
@@ -50,6 +51,7 @@ AppState makeState({
   Future<bool> Function(Uri)? openLink,
   Future<void> Function(String)? share,
   ModuleRepository<Committee>? committee,
+  ModuleRepository<MyTenants>? tenants,
   ModuleRepository<MyProfile>? profile,
 }) =>
     AppState(
@@ -58,6 +60,7 @@ AppState makeState({
       auth: HttpAuthRepository(adapter: FakeHttp((o) async => jsonResponse(404, {})), deviceName: () async => 'Pixel'),
       permissionRepo: FixedPermissions(on),
       committeeRepo: committee,
+      tenantsRepo: tenants,
       profileRepo: profile,
       openLink: openLink,
       share: share,

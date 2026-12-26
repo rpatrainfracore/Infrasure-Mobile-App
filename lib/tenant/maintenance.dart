@@ -150,7 +150,7 @@ ReceiptAnswer parseReceipt(List<int> bytes, String? contentType, String name) {
       return;
     }
     final t = '$v'.trim();
-    if (t.isNotEmpty && t != 'null') out.add((_humanise(key), t));
+    if (t.isNotEmpty && t != 'null') out.add((humanise(key), t));
   }
 
   if (d is Map) {
@@ -160,12 +160,6 @@ ReceiptAnswer parseReceipt(List<int> bytes, String? contentType, String name) {
   }
   if (out.isEmpty) throw const FormatException('no receipt');
   return ReceiptFacts(out);
-}
-
-/// "receiptNumber" and "paid_by" read "Receipt number" and "Paid by".
-String _humanise(String key) {
-  final words = key.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}').replaceAll('_', ' ').trim().toLowerCase();
-  return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
 }
 
 /// The bills in a my-maintenance answer: every charge the society bills (grouped as "Monthly Maintenance", "Society Charges"

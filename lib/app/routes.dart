@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
 import '../screens/committee_screen.dart';
+import '../screens/tenants_screen.dart';
 import '../screens/community_screen.dart';
 import '../screens/financial_year.dart';
 import '../screens/find_community_screen.dart';
@@ -147,6 +148,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
 Widget _moduleScreen(AppModule m) => switch (m) {
       AppModule.myBuilding => const MyBuildingScreen(),
       AppModule.myCommittee => const CommitteeScreen(),
+      AppModule.myTenants => const TenantsScreen(),
       _ => ModuleSoonScreen(m),
     };
 

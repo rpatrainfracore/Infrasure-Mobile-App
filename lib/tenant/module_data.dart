@@ -14,7 +14,10 @@ import 'store.dart';
 /// fields in mixed styles (BuildingName, committeeMeetingAddress, building_id). Every field may be missing, null, text or
 /// a number, and every reader here copes with each.
 class Fields {
-  Fields(Map<Object?, Object?> m) : _m = {for (final e in m.entries) _n('${e.key}'): e.value};
+  Fields(Map<Object?, Object?> m)
+      : _raw = m,
+        _m = {for (final e in m.entries) _n('${e.key}'): e.value};
+  final Map<Object?, Object?> _raw;
   final Map<String, Object?> _m;
   static String _n(String k) => k.toLowerCase().replaceAll('_', '');
 
@@ -73,6 +76,25 @@ class Fields {
     return d == null ? s : ticketDate(d);
   }
 
+  /// The plain fields not named in [used], as facts (labelled from the server's own name, a date as "24 Dec 2026", a
+  /// yes/no as Yes/No). Ids, links, tokens, files, photos and ID documents are never listed.
+  List<Fact> others(Iterable<String> used) {
+    final skip = used.map(_n).toSet();
+    final out = <Fact>[];
+    for (final e in _raw.entries) {
+      final k = _n('${e.key}'), v = e.value;
+      if (skip.contains(k) || _hidden(k) || v == null || v is Map || v is List) continue;
+      final t = v is bool ? (v ? 'Yes' : 'No') : '$v'.trim();
+      if (t.isEmpty || t == 'null' || t.startsWith('0000')) continue;
+      final d = RegExp(r'^\d{4}-\d\d-\d\d').hasMatch(t) ? DateTime.tryParse(t) : null;
+      out.add((humanise('${e.key}'), d == null ? t : ticketDate(d)));
+    }
+    return out;
+  }
+
+  static bool _hidden(String k) =>
+      k.endsWith('id') || k.startsWith('id') || const ['url', 'token', 'path', 'password', 'aadhaar', 'aadhar', 'photo', 'image', 'document', 'file', 'gst', 'created', 'updated', 'modified', 'deleted'].any(k.contains) || const {'pan', 'panno', 'pannumber'}.contains(k);
+
   Fields? map(String k) {
     final v = this[k];
     return v is Map ? Fields(v) : null;
@@ -82,6 +104,12 @@ class Fields {
     final v = this[k];
     return v is List ? [for (final x in v) if (x is Map) Fields(x)] : const [];
   }
+}
+
+/// "receiptNumber" and "paid_by" read "Receipt number" and "Paid by".
+String humanise(String key) {
+  final words = key.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}').replaceAll('_', ' ').trim().toLowerCase();
+  return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
 }
 
 /// One line of a module's details: a label and its value, already as text (a date reads "24 Dec 2026").

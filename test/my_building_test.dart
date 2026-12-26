@@ -479,7 +479,7 @@ void main() {
     });
 
     testWidgets('the other modules still say Coming soon', (tester) async {
-      await _home(tester, _Repo(), path: Paths.module(AppModule.myTenants));
+      await _home(tester, _Repo(), path: Paths.module(AppModule.myBookings));
       expect(_t('Coming soon'), findsOneWidget);
       await _close(tester);
     });
