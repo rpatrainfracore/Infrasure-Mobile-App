@@ -84,6 +84,21 @@ class Fields {
   }
 }
 
+/// One line of a module's details: a label and its value, already as text (a date reads "24 Dec 2026").
+typedef Fact = (String label, String value);
+
+/// A titled group of [Fact]s (only the facts the server has are in it, and only groups with any are kept).
+class FactGroup {
+  const FactGroup(this.title, this.facts);
+  final String title;
+  final List<Fact> facts;
+}
+
+FactGroup? factGroup(String title, List<(String, String?)> rows) {
+  final facts = <Fact>[for (final (l, v) in rows) if (v != null) (l, v)];
+  return facts.isEmpty ? null : FactGroup(title, facts);
+}
+
 /// The `data` of a server answer. Throws [FormatException] when the answer says no, is not JSON or has no `data`.
 Object? answerData(Object? body) {
   final j = body is String ? jsonDecode(body) : body;

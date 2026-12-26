@@ -34,18 +34,9 @@ List<Widget> _content(BuildContext context, MyBuilding d) {
     _Head(d),
     if (mine.isNotEmpty) ...[
       const H3('Your units'),
-      Glass(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        child: Column(children: [for (final (i, (block, floor, unit)) in mine.indexed) _Row(unit, [block, floorLabel(floor)].where((s) => s.isNotEmpty).join(' · '), last: i == mine.length - 1)]),
-      ),
+      FactCard([for (final (block, floor, unit) in mine) (unit, [block, floorLabel(floor)].where((s) => s.isNotEmpty).join(' · '))]),
     ],
-    for (final g in d.groups) ...[
-      H3(g.title),
-      Glass(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        child: Column(children: [for (final (i, (label, value)) in g.facts.indexed) _Row(label, value, last: i == g.facts.length - 1)]),
-      ),
-    ],
+    ...factGroupWidgets(d.groups),
     if (d.blocks.isNotEmpty) ...[
       const H3('Blocks'),
       for (final blk in d.blocks) Padding(padding: const EdgeInsets.only(bottom: 12), child: _Block(blk)),
@@ -123,27 +114,6 @@ class _Stat extends StatelessWidget {
           Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(c.sub)),
         ]),
       ),
-    );
-  }
-}
-
-/// A label and its value, with a hairline under it unless [last].
-class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.last = false});
-  final String label, value;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.tokens;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: c.divider, width: borderPx(context)))),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Flexible(child: Text(label, style: Txt.body(c.sub))),
-        const SizedBox(width: 16),
-        Flexible(child: Text(value, textAlign: TextAlign.right, style: Txt.body(c.ink, w: w700))),
-      ]),
     );
   }
 }

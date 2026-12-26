@@ -2,6 +2,8 @@ import 'auth.dart';
 import 'client.dart';
 import 'helpdesk.dart' show ticketDate;
 import 'maintenance.dart';
+import 'module_data.dart';
+import 'my_profile.dart';
 import 'permissions.dart';
 
 // TODO(erp): everything here is demo data for the signed-in resident (name, flat, household, dues, a visitor). Replace
@@ -43,6 +45,17 @@ abstract final class DemoResidentData {
       Bill(id: 'demo-2023-08', month: 'August 2023', amount: dueAmount, dueDate: ago(70), payment: BillPayment(paidAt: ago(75), method: 'Visa •• 1111', reference: 'pay_test_K7QW2M9XD4NB6T')),
     ];
   }
+
+  /// What a demo server's session shows on Profile.
+  static const profile = MyProfile(
+    name: fullName,
+    role: '$role · $flat',
+    place: place,
+    groups: [
+      FactGroup('Contact details', [('Phone', phone), ('Owner ID', ownerId)]),
+    ],
+    household: household,
+  );
 
   /// The visitor in the demo notification.
   static const visitor = 'Amit Sharma';

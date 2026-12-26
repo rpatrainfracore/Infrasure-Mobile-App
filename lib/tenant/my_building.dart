@@ -28,16 +28,6 @@ class BuildingBlock {
   final List<BuildingFloor> floors;
 }
 
-/// One line of the building's details: a label and its value, already as text (a date reads "24 Dec 2026").
-typedef BuildingFact = (String label, String value);
-
-/// A titled group of [BuildingFact]s (only the facts the server has are in it, and only groups with any are kept).
-class BuildingFactGroup {
-  const BuildingFactGroup(this.title, this.facts);
-  final String title;
-  final List<BuildingFact> facts;
-}
-
 /// The building the resident lives in, as the society's server describes it.
 class MyBuilding {
   const MyBuilding({
@@ -60,7 +50,7 @@ class MyBuilding {
 
   final String? name, number, address, state;
   final int? lotsTotal, lotsActive, blockCount, floorCount, unitCount, myUnitCount;
-  final List<BuildingFactGroup> groups;
+  final List<FactGroup> groups;
   final List<BuildingBlock> blocks;
 
   /// Nothing at all to show.
@@ -73,11 +63,6 @@ class MyBuilding {
             for (final u in f.units)
               if (u.mine) (b.name, f.name, u.name),
       ];
-}
-
-BuildingFactGroup? _group(String title, List<(String, String?)> rows) {
-  final facts = <BuildingFact>[for (final (l, v) in rows) if (v != null) (l, v)];
-  return facts.isEmpty ? null : BuildingFactGroup(title, facts);
 }
 
 /// The building the server describes. Null-safe: every field may be missing, null, text or a number. Throws
@@ -122,7 +107,7 @@ MyBuilding parseMyBuilding(Object? body) {
 
   // shortcut: bank, tax and valuation fields the server also sends are not shown; add a group here if a society wants them.
   final groups = [
-    _group('Meetings', [
+    factGroup('Meetings', [
       ('Last AGM', b.date('LastAGM')),
       ('Next AGM', b.date('NextAGM')),
       ('AGM time', b.str('NextAGMTimeAndState')),
@@ -132,20 +117,20 @@ MyBuilding parseMyBuilding(Object? body) {
       ('Committee meeting time', b.str('nextCommitteeMeetingTime')),
       ('Committee meeting venue', b.str('committeeMeetingAddress')),
     ]),
-    _group('Management', [
+    factGroup('Management', [
       ('Account manager', b.str('AccountManager')),
       ('Assistant account manager', b.str('AssistantAccountManager')),
       ('Finance manager', b.str('FinanceManager')),
     ]),
-    _group('Audit', [
+    factGroup('Audit', [
       ('Auditor', b.str('Auditor')),
       ('Last audit', b.date('LastAuditDate')),
     ]),
-    _group('Plan', [
+    factGroup('Plan', [
       ('Plan number', b.str('PlanNumber')),
       ('CTS number', b.str('CtsNumber')),
     ]),
-  ].whereType<BuildingFactGroup>().toList();
+  ].whereType<FactGroup>().toList();
 
   final floors = blocks.fold(0, (n, x) => n + x.floorCount), units = blocks.fold(0, (n, x) => n + x.unitCount), mine = blocks.fold(0, (n, x) => n + x.myUnitCount);
   return MyBuilding(

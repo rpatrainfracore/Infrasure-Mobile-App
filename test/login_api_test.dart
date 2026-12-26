@@ -9,10 +9,13 @@ import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:dio/dio.dart';
+import 'package:community_app/tenant/module_data.dart';
+import 'package:community_app/tenant/my_profile.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
+import 'module_harness.dart' show FakeRepo;
 import 'nav.dart';
 import 'tracking.dart';
 
@@ -105,7 +108,7 @@ FakeHttp _server({List<Object?>? buildings, Future<ResponseBody> Function(Reques
       return jsonResponse(404, {});
     });
 
-AppState _app(FakeHttp http, {MemoryStore? mem, ClientConfig client = _c1004, Session? session, BuildingRepository? buildings, ClientSettingsRepository? settings}) => AppState(
+AppState _app(FakeHttp http, {MemoryStore? mem, ClientConfig client = _c1004, Session? session, BuildingRepository? buildings, ClientSettingsRepository? settings, ModuleRepository<MyProfile>? profile}) => AppState(
       tenants: MockTenantRepository(delay: Duration.zero, clients: [client]),
       settingsRepo: settings ?? MockClientSettingsRepository(delay: Duration.zero),
       buildingRepo: buildings ?? HttpBuildingRepository(adapter: http),
@@ -113,6 +116,7 @@ AppState _app(FakeHttp http, {MemoryStore? mem, ClientConfig client = _c1004, Se
       bio: NoBio(),
       clients: ClientStore(mem ?? MemoryStore()),
       permissionRepo: FixedPermissions(),
+      profileRepo: profile,
       client: client,
       session: session,
     );
@@ -604,7 +608,15 @@ void main() {
 
     testWidgets('signing in lands on Home with the real name, lot and building; Profile and Settings show the real data; Sign out returns to Login', (tester) async {
       final mem = MemoryStore();
-      final s = await _loginScreen(tester, _app(_server(), mem: mem));
+      // The Profile tab asks the society's server for its own answer (not the sign-in's).
+      final profile = FakeRepo(() => parseMyProfile({
+        'status': true,
+        'data': {
+          'account': {'name': 'Dhruvi Shah', 'username': 'dhruvi', 'email': 'dhruvi@example.com', 'mobile': 9876543210},
+          'owner': {'OwnerName': 'Dhruvi Shah', 'ResidenceType': 'Owner', 'LotNumber': 'B-1204', 'BuildingName': 'abc'},
+        },
+      }));
+      final s = await _loginScreen(tester, _app(_server(), mem: mem, profile: profile));
       await tester.tap(find.text('Select your building'));
       await settle(tester);
       await tester.tap(find.text('abc · Building 5'));
@@ -619,7 +631,8 @@ void main() {
       expect(find.text('Aditi'), findsNothing);
 
       await goTo(tester, Paths.profile);
-      for (final t in ['Dhruvi Shah', 'Owner · B-1204', 'abc', 'dhruvi', 'dhruvi@example.com', '9876543210', 'OWN-1']) {
+      await settle(tester);
+      for (final t in ['Dhruvi Shah', 'Owner · B-1204', 'abc', 'dhruvi', 'dhruvi@example.com', '9876543210']) {
         expect(find.text(t), findsWidgets, reason: t);
       }
       expect(find.text('Aditi Rao'), findsNothing);
