@@ -12,6 +12,7 @@ import 'package:community_app/tenant/permissions.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
+import 'package:community_app/widgets/box.dart' show Glass;
 import 'package:community_app/widgets/tab_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -724,6 +725,8 @@ void main() {
 
         final texts = find.byType(RichText).evaluate().where((e) => !hidden(e)).map((e) => tester.getRect(find.byWidget(e.widget))).where((r) => r.overlaps(spin) && r.height > 0);
         expect(texts, isEmpty, reason: '$path: $spin');
+        final cards = find.byType(Glass).evaluate().map((e) => tester.getRect(find.byWidget(e.widget))).where((r) => r.overlaps(spin) && r.top < spin.bottom - 1);
+        expect(cards, isEmpty, reason: '$path: a card under the spinner');
         await g.up();
         await tester.pump(const Duration(seconds: 3));
         await _close(tester);

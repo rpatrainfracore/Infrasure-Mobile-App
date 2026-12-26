@@ -150,6 +150,7 @@ void main() {
         aa(c.avatarInk, c.avatarBottom, 'avatar');
         aa(c.heroInk, c.heroBottom, 'profile avatar');
         aa(c.accent, c.base, 'badge, focus', 3);
+        aa(c.primaryInk, c.refreshDisc, 'refresh spinner ring', 3);
         aa(c.muted, c.base, 'icons, an empty radio', 3);
         // Selected / ON controls (WCAG 1.4.11: 3:1 for their parts, 4.5:1 for their text).
         final tint = Color.alphaBlend(c.controlTint, c.base);

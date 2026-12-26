@@ -130,6 +130,9 @@ class AppTokens extends ThemeExtension<AppTokens> {
   Color get tabShadow => _k(0x12);
   Color get scrim => _k(0x33);
   Color get loaderScrim => base.withValues(alpha: .28);
+  /// The pull-to-refresh spinner's disc: the page, lifted a little toward the text colour, so the ring ([primaryInk]) reads
+  /// on it at 3:1 or more in both themes.
+  Color get refreshDisc => Color.alphaBlend(ink.withValues(alpha: dark ? .14 : .05), base);
   Color get sheetBg => base.withValues(alpha: dark ? .72 : .6);
   Color get orbFill => mix(ink, dark ? .06 : .04);
 

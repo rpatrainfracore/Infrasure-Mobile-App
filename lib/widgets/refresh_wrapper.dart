@@ -63,7 +63,7 @@ class _RefreshWrapperState extends State<RefreshWrapper> {
                 child: AnimatedOpacity(
                   opacity: shown ? 1 : 0,
                   duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
-                  child: RefreshProgressIndicator(value: st == RefreshIndicatorStatus.drag ? .3 : null, color: c.controlInk, backgroundColor: c.sheetBg),
+                  child: RefreshProgressIndicator(value: st == RefreshIndicatorStatus.drag ? .3 : null, color: c.primaryInk, backgroundColor: c.refreshDisc),
                 ),
               );
             },

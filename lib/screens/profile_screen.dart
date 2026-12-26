@@ -35,7 +35,7 @@ class ProfileScreen extends StatelessWidget {
 
     return MainPage(id: 'profile', children: [
       Padding(
-        padding: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.only(top: 26), // room for the refresh spinner above the card
         child: Glass(
           radius: 34,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
