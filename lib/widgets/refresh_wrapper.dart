@@ -17,7 +17,7 @@ class RefreshWrapper extends StatefulWidget {
   final double edge;
 
   /// A tab's page: [edge] is the status bar and this much.
-  static const gap = 3.0;
+  static const gap = 4.0;
 
   @override
   State<RefreshWrapper> createState() => _RefreshWrapperState();
@@ -34,7 +34,6 @@ class _RefreshWrapperState extends State<RefreshWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.tokens;
     final behavior = ScrollConfiguration.of(context);
     return Stack(children: [
       Positioned.fill(
@@ -63,7 +62,7 @@ class _RefreshWrapperState extends State<RefreshWrapper> {
                 child: AnimatedOpacity(
                   opacity: shown ? 1 : 0,
                   duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
-                  child: RefreshProgressIndicator(value: st == RefreshIndicatorStatus.drag ? .3 : null, color: c.primaryInk, backgroundColor: c.refreshDisc),
+                  child: RefreshSpinner(value: st == RefreshIndicatorStatus.drag ? .3 : null),
                 ),
               );
             },
@@ -71,5 +70,31 @@ class _RefreshWrapperState extends State<RefreshWrapper> {
         ),
       ),
     ]);
+  }
+}
+
+/// The spinner: a ring in the brand's readable ink on a disc, with an edge of the same ink (all at 3:1 or more on the
+/// page, light and dark), so it shows on any background. [value] null: spinning.
+class RefreshSpinner extends StatelessWidget {
+  const RefreshSpinner({super.key, this.value});
+  final double? value;
+
+  static const size = 42.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tokens;
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c.refreshDisc,
+        border: Border.all(color: c.primaryInk, width: 1.5),
+        boxShadow: [BoxShadow(color: c.shade.withValues(alpha: .25), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: CircularProgressIndicator(strokeWidth: 3.5, value: value, color: c.primaryInk, backgroundColor: c.primaryInk.withValues(alpha: .18)),
+    );
   }
 }

@@ -13,6 +13,7 @@ import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/widgets/box.dart' show Glass;
+import 'package:community_app/widgets/refresh_wrapper.dart' show RefreshSpinner;
 import 'package:community_app/widgets/tab_bar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -711,7 +712,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         await g.moveBy(const Offset(0, 140));
         await tester.pump(const Duration(milliseconds: 400));
-        final spin = tester.getRect(find.byType(RefreshProgressIndicator)).deflate(4); // the circle, without its shadow room
+        final spin = tester.getRect(find.byType(RefreshSpinner));
         // Everything that says something on the page (but the spinner) is below it, or beside it, not under it.
         bool hidden(Element e) {
           var gone = false;
