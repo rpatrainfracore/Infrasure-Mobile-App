@@ -370,10 +370,10 @@ void main() {
     });
 
     testWidgets('a module that is on but not built opens "Coming soon"; Maintenance opens', (tester) async {
-      await _home(tester, _Repo({AppModule.myBuilding, AppModule.myMaintenance}));
-      await tester.tap(_t('My Building'));
+      await _home(tester, _Repo({AppModule.myCommittee, AppModule.myMaintenance}));
+      await tester.tap(_t('My Committee'));
       await settle(tester);
-      expect(where(tester), Paths.module(AppModule.myBuilding));
+      expect(where(tester), Paths.module(AppModule.myCommittee));
       expect(_t('Coming soon'), findsOneWidget);
       expect(_t('We’re building this. It’ll be available soon.'), findsOneWidget);
       await back(tester);
@@ -618,9 +618,9 @@ void main() {
     testWidgets('off on a Coming soon screen: the same', (tester) async {
       final r = _Repo();
       final s = await _home(tester, r);
-      await pushTo(tester, Paths.module(AppModule.myBuilding));
+      await pushTo(tester, Paths.module(AppModule.myCommittee));
       expect(_t('Coming soon'), findsOneWidget);
-      r.on = {...AppModule.values}..remove(AppModule.myBuilding);
+      r.on = {...AppModule.values}..remove(AppModule.myCommittee);
       s.permissions.load().ignore();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
@@ -666,7 +666,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    for (final path in [Paths.home, Paths.profile, Paths.settings, Paths.notifications, Paths.search, Paths.financialYear, Paths.helpdesk, Paths.maintenance, Paths.module(AppModule.myBuilding)]) {
+    for (final path in [Paths.home, Paths.profile, Paths.settings, Paths.notifications, Paths.search, Paths.financialYear, Paths.helpdesk, Paths.maintenance, Paths.module(AppModule.myCommittee)]) {
       testWidgets('$path: a pull asks for the modules again; one that was switched off goes', (tester) async {
         final r = _Repo();
         final s = await _home(tester, r);

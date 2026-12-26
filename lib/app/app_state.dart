@@ -18,6 +18,7 @@ import '../tenant/financial_years.dart';
 import '../tenant/helpdesk.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/maintenance.dart';
+import '../tenant/my_building.dart';
 import '../tenant/permissions.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
@@ -29,7 +30,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -52,6 +53,7 @@ class AppState extends ChangeNotifier {
       helpdesk.reset();
       maintenance.reset();
       maintenance.load().ignore();
+      myBuilding.reload();
       permissions.load().ignore();
     });
     permissions.addListener(notifyListeners); // Home, the tabs and Search follow what the resident may use
@@ -78,6 +80,10 @@ class AppState extends ChangeNotifier {
   /// bills, and UPI stays off unless a debug or profile build is given a test UPI ID.
   late final maintenance = MaintenanceController(_maintenanceRepo ?? const DemoMaintenanceRepository(), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
   final PermissionRepository? _permissionRepo;
+  final MyBuildingRepository? _myBuildingRepo;
+
+  /// The resident's building (My Building); it talks to the society's server as the signed-in resident.
+  late final myBuilding = MyBuildingController(_myBuildingRepo ?? HttpMyBuildingRepository(clients, refresh: (c, s) => auth.refresh(c, s)), () => client, () => me);
 
   /// Which modules the signed-in resident may use (the society's menu permissions): kept per user on the phone and asked
   /// again after sign-in, at start and on resume. A demo server's session has all of them.
@@ -264,6 +270,7 @@ class AppState extends ChangeNotifier {
     feed.reset();
     helpdesk.reset();
     maintenance.reset();
+    myBuilding.reset();
     permissions.reset();
     financialYears = null;
     financialYearsErr = null;
@@ -823,6 +830,7 @@ class AppState extends ChangeNotifier {
     feed.dispose();
     helpdesk.dispose();
     maintenance.dispose();
+    myBuilding.dispose();
     permissions.dispose();
     reg.dispose();
     postQuery.dispose();

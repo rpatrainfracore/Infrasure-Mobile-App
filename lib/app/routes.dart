@@ -11,6 +11,7 @@ import '../screens/home_screen.dart';
 import '../screens/lock_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/maintenance_screen.dart';
+import '../screens/my_building_screen.dart';
 import '../screens/modules.dart';
 import '../screens/new_ticket_screen.dart';
 import '../screens/notifications_screen.dart';
@@ -98,7 +99,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
               GoRoute(path: 'maintenance', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ModuleGate(module: AppModule.myMaintenance, child: MaintenanceScreen()))),
               GoRoute(path: 'module/:key', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) {
                 final m = AppModule.byKey(st.pathParameters['key']);
-                return _slide(st, m == null ? const ComingSoon(title: 'Not found', sub: '') : ModuleGate(module: m, child: ModuleSoonScreen(m)));
+                return _slide(st, m == null ? const ComingSoon(title: 'Not found', sub: '') : ModuleGate(module: m, child: m == AppModule.myBuilding ? const MyBuildingScreen() : ModuleSoonScreen(m)));
               }),
               GoRoute(path: 'helpdesk', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const HelpdeskScreen()), routes: [
                 GoRoute(path: 'new', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const NewTicketScreen())),
