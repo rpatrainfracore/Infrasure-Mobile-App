@@ -86,6 +86,7 @@ class Fields {
       if (skip.contains(k) || _hidden(k) || v == null || v is Map || v is List) continue;
       final t = v is bool ? (v ? 'Yes' : 'No') : '$v'.trim();
       if (t.isEmpty || t == 'null' || t.startsWith('0000')) continue;
+      if (k.endsWith('by') && RegExp(r'^\d+$').hasMatch(t)) continue; // "booked by": 7 is a user id, no name
       final d = RegExp(r'^\d{4}-\d\d-\d\d').hasMatch(t) ? DateTime.tryParse(t) : null;
       out.add((humanise('${e.key}'), d == null ? t : ticketDate(d)));
     }
@@ -135,6 +136,15 @@ Object? answerData(Object? body) {
   if (st == false || '$st'.toLowerCase() == 'false' || st == 0) throw const FormatException('the server said no');
   if (j['data'] == null) throw const FormatException('no data');
   return j['data'];
+}
+
+/// Throws [FormatException] when a server answer says no. An answer with no `data` is fine (an action's answer).
+void answerOk(Object? body) {
+  final j = body is String && body.isNotEmpty ? jsonDecode(body) : body;
+  if (j is Map) {
+    final st = j['status'];
+    if (st == false || '$st'.toLowerCase() == 'false' || st == 0) throw const FormatException('the server said no');
+  }
 }
 
 /// [answerData] as fields; throws unless it is an object.

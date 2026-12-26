@@ -9,6 +9,7 @@ import '../theme/tokens.dart';
 import '../widgets/app_page.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
+import '../theme/tones.dart';
 import '../widgets/controls.dart';
 import 'feed_cards.dart';
 import 'modules.dart' show SoonCard;
@@ -146,3 +147,12 @@ class FactCard extends StatelessWidget {
 List<Widget> factGroupWidgets(List<FactGroup> groups) => [
       for (final g in groups) ...[H3(g.title), FactCard(g.facts)],
     ];
+
+/// The colour of a status word a server sends ("Active", "Cancelled", "Pending approval"...): red for a no, amber for
+/// waiting or over, green for a yes or running, blue for anything else.
+Tone statusTone(String status) {
+  final s = status.toLowerCase();
+  if (RegExp(r'cancel|reject|declin|denied|fail').hasMatch(s)) return Tone.red;
+  if (RegExp(r'pend|wait|hold|expir|vacat|terminat|ended|inactive|former|past|left').hasMatch(s)) return Tone.amber;
+  return RegExp(r'active|current|live|ongoing|confirm|approv|accept|complet|done|paid').hasMatch(s) ? Tone.green : Tone.blue;
+}

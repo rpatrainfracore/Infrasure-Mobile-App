@@ -6,6 +6,7 @@ import 'package:community_app/app/routes.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/module_data.dart';
+import 'package:community_app/tenant/my_bookings.dart';
 import 'package:community_app/tenant/my_committee.dart';
 import 'package:community_app/tenant/my_tenants.dart';
 import 'package:community_app/tenant/my_profile.dart';
@@ -52,6 +53,7 @@ AppState makeState({
   Future<void> Function(String)? share,
   ModuleRepository<Committee>? committee,
   ModuleRepository<MyTenants>? tenants,
+  BookingsRepository? bookings,
   ModuleRepository<MyProfile>? profile,
 }) =>
     AppState(
@@ -61,6 +63,7 @@ AppState makeState({
       permissionRepo: FixedPermissions(on),
       committeeRepo: committee,
       tenantsRepo: tenants,
+      bookingsRepo: bookings,
       profileRepo: profile,
       openLink: openLink,
       share: share,
