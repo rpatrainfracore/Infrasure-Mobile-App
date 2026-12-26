@@ -8,6 +8,7 @@ import '../payments/upi.dart';
 import 'auth.dart';
 import 'client.dart';
 import 'helpdesk.dart' show ticketDateTime;
+import 'module_data.dart';
 import 'store.dart';
 
 /// "₹1,250" or "₹1,250.50", with Indian grouping (₹1,25,000).
@@ -21,24 +22,33 @@ String rupees(double amount) {
 
 /// How and when a bill was paid. [confirmed] is false while the bank or UPI app has only said "submitted".
 class BillPayment {
-  const BillPayment({required this.paidAt, required this.method, required this.reference, this.bankRef, this.confirmed = true});
+  const BillPayment({required this.paidAt, required this.method, required this.reference, this.bankRef, this.confirmed = true, this.receiptId, this.receiptNo, this.bank, this.paidBy});
   final DateTime paidAt;
 
-  /// What it went through: a UPI app's name ("Google Pay"), "Visa •• 1111", "HDFC Bank".
+  /// What it went through: a UPI app's name ("Google Pay"), "Visa •• 1111", "HDFC Bank", "Cash".
   final String method, reference;
   final String? bankRef;
   final bool confirmed;
+
+  /// The society's own receipt for it: the id that opens it, its number, the bank on it, and who paid.
+  final String? receiptId, receiptNo, bank, paidBy;
 }
 
-/// One month's maintenance bill.
+/// One bill: a month's maintenance, or one charge of the society (a lift, parking).
 class Bill {
-  const Bill({required this.id, required this.month, required this.amount, this.dueDate, this.payment});
+  const Bill({required this.id, required this.month, required this.amount, this.dueDate, this.payment, this.group});
   final String id, month;
   final double amount;
+
+  /// What the charge belongs to ("Monthly Maintenance", "Society Charges"), when the society's server says.
+  final String? group;
 
   /// A day, no time.
   final DateTime? dueDate;
   final BillPayment? payment;
+
+  /// "April · Monthly Maintenance"; just the month for a bill with no group.
+  String get label => group == null ? month : '$month · $group';
 
   bool get isPaid => payment?.confirmed ?? false;
 
@@ -48,7 +58,7 @@ class Bill {
   /// Past its due day and still to pay.
   bool overdue(DateTime now) => payment == null && dueDate != null && dueDate!.isBefore(DateTime(now.year, now.month, now.day));
 
-  Bill paidWith(BillPayment p) => Bill(id: id, month: month, amount: amount, dueDate: dueDate, payment: p);
+  Bill paidWith(BillPayment p) => Bill(id: id, month: month, amount: amount, dueDate: dueDate, payment: p, group: group);
 }
 
 /// The text a resident shares as a receipt.
@@ -56,13 +66,31 @@ String receiptText(Bill b, String society) {
   final p = b.payment!;
   return [
     'Payment receipt — $society',
-    'Bill: ${b.month}',
+    'Bill: ${b.label}',
     'Amount: ${rupees(b.amount)}',
     'Paid on: ${ticketDateTime(p.paidAt)}',
     'Paid via: ${p.method}',
-    'Reference: ${p.reference}',
+    if (p.reference.isNotEmpty) 'Reference: ${p.reference}',
+    if (p.receiptNo != null) 'Receipt no: ${p.receiptNo}',
+    if (p.bank != null) 'Bank: ${p.bank}',
     if (p.bankRef != null) 'Bank reference: ${p.bankRef}',
   ].join('\n');
+}
+
+/// What the society's server gives for a receipt: its details, or the receipt itself as a file (a PDF).
+sealed class ReceiptAnswer {
+  const ReceiptAnswer();
+}
+
+class ReceiptFacts extends ReceiptAnswer {
+  const ReceiptFacts(this.facts);
+  final List<Fact> facts;
+}
+
+class ReceiptFile extends ReceiptAnswer {
+  const ReceiptFile(this.bytes, this.mime, this.name);
+  final List<int> bytes;
+  final String mime, name;
 }
 
 abstract class MaintenanceRepository {
@@ -71,71 +99,127 @@ abstract class MaintenanceRepository {
 
   /// Tells the server a payment was made, so it can verify it and mark the bill.
   Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment payment);
+
+  /// The society's receipt for [receiptId]. Throws when it cannot be had.
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId);
 }
 
-/// The society's own server, as the signed-in resident ([ClientApiClient]: user token, building and year on every call).
-/// Not in use yet: the app runs on its demo bills until the paths below exist.
-// TODO(backend): agree the paths, parameters and answers with the society ERP team, then use this in main.dart. Assumed:
-// GET list    {data: {bills: [{id, month, amount, due_date, paid_at, method, reference, bank_reference, status}]}}
-// POST record {bill_id, method, reference, bank_reference, status} — the server must verify the payment itself (gateway
-//             callback / bank) before it marks the bill paid; a UPI app saying SUCCESS is not proof.
+/// The society's own server, as the signed-in resident ([ServerApi]: user token, building and year on every call).
+/// Checked on the real server: it answers the same with or without the building and year.
+// TODO(backend): there is no path yet to tell the server that a payment was made (record does nothing), and the receipt
+// path answered 500 ("Unable to load this screen") on the test server, so what it sends (JSON or a PDF) is unseen: both
+// are handled by their content type.
 class HttpMaintenanceRepository implements MaintenanceRepository {
-  HttpMaintenanceRepository(this.store, {required this.refresh, this.adapter});
-  final ClientStore store;
-  final HttpClientAdapter? adapter;
-  final Future<Session> Function(ClientConfig c, Session s) refresh;
-  final _apis = <String, ClientApiClient>{};
+  HttpMaintenanceRepository(ClientStore store, {required Future<Session> Function(ClientConfig c, Session s) refresh, HttpClientAdapter? adapter}) : _api = ServerApi(store, refresh: refresh, adapter: adapter);
+  final ServerApi _api;
 
-  static const billsPath = '/api/TODO/maintenance/bills', recordPath = '/api/TODO/maintenance/payments';
-
-  Dio _dio(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, adapter: adapter, refresh: (s) => refresh(c, s))).dio;
+  static const billsPath = '/api/mobile-app/my-maintenance', receiptPath = '/api/mobile-app/my-maintenance/receipt';
 
   @override
-  Future<List<Bill>> list(ClientConfig c, SessionContext? x) async => parseBills((await _dio(c).get<Object?>(billsPath, queryParameters: {'clientId': c.clientId})).data);
+  Future<List<Bill>> list(ClientConfig c, SessionContext? x) async => parseBills((await _api.dio(c).get<Object?>(billsPath)).data);
 
   @override
-  Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment p) async {
-    await _dio(c).post<Object?>(recordPath, data: {
-      'clientId': c.clientId,
-      'bill_id': bill.id,
-      'method': p.method,
-      'reference': p.reference,
-      'bank_reference': p.bankRef,
-      'status': p.confirmed ? 'success' : 'pending',
-    });
+  Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment payment) async {}
+
+  @override
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId) async {
+    final r = await _api.dio(c).get<List<int>>('$receiptPath/${Uri.encodeComponent(receiptId)}', options: Options(responseType: ResponseType.bytes, headers: {'Accept': 'application/json, application/pdf, */*'}));
+    return parseReceipt(r.data ?? const [], r.headers.value('content-type'), 'receipt-$receiptId');
   }
 }
 
-/// The bills in a list answer. Throws [FormatException] when the answer says no or is not this shape; a row without an id,
-/// a month or an amount is skipped.
-List<Bill> parseBills(Object? body) {
-  final j = body is String ? jsonDecode(body) : body;
-  if (j is! Map || j['status'] == false || j['data'] is! Map || (j['data'] as Map)['bills'] is! List) throw const FormatException('no bills');
-  String? str(Object? v) => v == null || '$v'.trim().isEmpty ? null : '$v'.trim();
-  DateTime? day(Object? v) {
-    final d = DateTime.tryParse(str(v) ?? '');
-    return d == null ? null : DateTime(d.year, d.month, d.day);
+/// What a receipt answer holds: a file (a PDF, or any type that is no JSON or text) or JSON, whose plain fields become
+/// the receipt's details. Throws [FormatException] for JSON that says no or has nothing.
+ReceiptAnswer parseReceipt(List<int> bytes, String? contentType, String name) {
+  final type = (contentType ?? '').split(';').first.trim().toLowerCase();
+  final pdf = bytes.length > 4 && String.fromCharCodes(bytes.take(4)) == '%PDF';
+  if (pdf || type == 'application/pdf' || type.startsWith('image/') || type == 'application/octet-stream') {
+    if (bytes.isEmpty) throw const FormatException('empty file');
+    return ReceiptFile(bytes, pdf ? 'application/pdf' : (type.isEmpty ? 'application/octet-stream' : type), pdf || type == 'application/pdf' ? '$name.pdf' : name);
+  }
+  final d = answerData(utf8.decode(bytes));
+  final out = <Fact>[];
+  void add(String key, Object? v) {
+    if (v == null || v is List) return;
+    final k = key.toLowerCase();
+    if (k.contains('url') || k.contains('token') || k.contains('path')) return;
+    if (v is Map) {
+      for (final e in v.entries) {
+        if (e.value is! Map) add('${e.key}', e.value);
+      }
+      return;
+    }
+    final t = '$v'.trim();
+    if (t.isNotEmpty && t != 'null') out.add((_humanise(key), t));
   }
 
-  return [
-    for (final r in (j['data'] as Map)['bills'] as List)
-      if (r is Map && str(r['id']) != null && str(r['month']) != null && num.tryParse('${r['amount']}') != null)
-        Bill(
-          id: str(r['id'])!,
-          month: str(r['month'])!,
-          amount: num.parse('${r['amount']}').toDouble(),
-          dueDate: day(r['due_date']),
-          payment: str(r['paid_at']) == null
-              ? null
-              : BillPayment(
-                  paidAt: DateTime.tryParse(str(r['paid_at'])!)?.toLocal() ?? DateTime.now(),
-                  method: str(r['method']) ?? '',
-                  reference: str(r['reference']) ?? '',
-                  bankRef: str(r['bank_reference']),
-                  confirmed: (str(r['status']) ?? 'success').toLowerCase() != 'pending',
-                ),
-        ),
-  ];
+  if (d is Map) {
+    for (final e in d.entries) {
+      add('${e.key}', e.value);
+    }
+  }
+  if (out.isEmpty) throw const FormatException('no receipt');
+  return ReceiptFacts(out);
+}
+
+/// "receiptNumber" and "paid_by" read "Receipt number" and "Paid by".
+String _humanise(String key) {
+  final words = key.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (m) => '${m[1]} ${m[2]}').replaceAll('_', ' ').trim().toLowerCase();
+  return words.isEmpty ? key : words[0].toUpperCase() + words.substring(1);
+}
+
+/// The bills in a my-maintenance answer: every charge the society bills (grouped as "Monthly Maintenance", "Society Charges"
+/// and so on) has items; what is still owed on an item is one pending bill, and each payment on it is one paid bill (with
+/// its receipt). Throws [FormatException] when the answer says no or is not this shape.
+List<Bill> parseBills(Object? body) {
+  final d = answerFields(body);
+  final out = <Bill>[];
+  for (final g in d.rows('groups')) {
+    final group = g.str('name');
+    for (final it in g.rows('items')) {
+      final id = it.str('id'), name = it.str('name');
+      if (id == null || name == null) continue;
+      final due = _day(it.when('dueDate') ?? _shortDate(it.str('dueDate')));
+      final pending = it.number('pending') ?? 0;
+      if (pending > 0) out.add(Bill(id: 'i$id', month: name, amount: pending, dueDate: due, group: group));
+      final pays = it.rows('payments');
+      for (final p in pays) {
+        final amount = p.number('amount');
+        final at = p.when('paidDate') ?? _shortDate(p.str('paidDate'));
+        if (amount == null || amount <= 0 || at == null) continue;
+        final receipt = p.str('receiptId');
+        out.add(Bill(
+          id: 'i$id-${receipt ?? out.length}',
+          month: name,
+          amount: amount,
+          dueDate: due,
+          group: group,
+          payment: BillPayment(
+            paidAt: at,
+            method: p.str('paymentMode') ?? 'Payment',
+            reference: p.str('referenceNumber') ?? '',
+            receiptId: receipt,
+            receiptNo: p.str('receiptNumber'),
+            bank: p.str('bankName'),
+            paidBy: p.str('paidBy'),
+          ),
+        ));
+      }
+      // shortcut: money paid with no payment record on it (the server sends none yet) is not listed; it only lowers what is owed.
+    }
+  }
+  return out;
+}
+
+DateTime? _day(DateTime? d) => d == null ? null : DateTime(d.year, d.month, d.day);
+
+const _mon = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12};
+
+/// "05 Apr 2026", the way the maintenance answer writes its dates.
+DateTime? _shortDate(String? s) {
+  final m = RegExp(r'^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$').firstMatch(s?.trim() ?? '');
+  final mo = m == null ? null : _mon[m[2]!.toLowerCase()];
+  return m == null || mo == null ? null : DateTime(int.parse(m[3]!), mo, int.parse(m[1]!));
 }
 
 /// Where a society takes UPI payments: its merchant UPI ID and the name the resident's UPI app shows.
@@ -277,6 +361,13 @@ class MaintenanceController extends ChangeNotifier {
       if (era == _era) config = const PaymentConfig();
     }
     notifyListeners();
+  }
+
+  /// The society's receipt for a paid [bill] (one that came from the server has an id to ask with).
+  Future<ReceiptAnswer> receipt(Bill bill) {
+    final id = bill.payment?.receiptId, c = _client();
+    if (id == null || c == null) throw StateError('no receipt to ask for');
+    return repo.receipt(c, _context(), id);
   }
 
   /// [bill] was paid (or is waiting for confirmation): it moves, and the server is told.

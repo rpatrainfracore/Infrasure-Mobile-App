@@ -8,6 +8,7 @@ import 'package:community_app/core/network/client_api_client.dart';
 import 'package:community_app/screens/modules.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
+import 'package:community_app/tenant/demo_resident.dart';
 import 'package:community_app/tenant/permissions.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/store.dart';
@@ -65,6 +66,7 @@ Future<AppState> _home(WidgetTester tester, PermissionRepository repo, {MemorySt
     settingsRepo: MockClientSettingsRepository(delay: Duration.zero),
     auth: HttpAuthRepository(adapter: http, deviceName: () async => 'Pixel'),
     permissionRepo: repo,
+    maintenanceRepo: const DemoMaintenanceRepository(), // the server's own bills are tested in maintenance_test
     bio: NoBio(),
     clients: ClientStore(mem ?? MemoryStore()),
     client: _c1004,

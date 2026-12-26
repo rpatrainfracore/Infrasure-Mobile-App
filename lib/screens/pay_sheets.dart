@@ -112,7 +112,7 @@ class _CardSheetState extends State<CardSheet> with _Paying<CardSheet> {
     if (ne != null || na != null || ee != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final card = CardDetails(number: _num.text, name: _name.text.trim(), expiry: _exp.text, cvv: _cvv.text);
-    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.month}', card: card), 'Contacting your bank…', () => setState(() => _step = _CardStep.working));
+    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.label}', card: card), 'Contacting your bank…', () => setState(() => _step = _CardStep.working));
     if (failed) setState(() => _step = _CardStep.failed);
   }
 
@@ -285,7 +285,7 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
   Future<void> _choose(Bank b) async {
     FocusManager.instance.primaryFocus?.unfocus();
     _bank = b;
-    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.month}', bank: b), 'Opening ${b.name}…', () => setState(() => _step = _BankStep.working));
+    final failed = await _run(PaymentRequest(amount: bill.amount, note: 'Maintenance – ${bill.label}', bank: b), 'Opening ${b.name}…', () => setState(() => _step = _BankStep.working));
     if (failed) setState(() => _step = _BankStep.failed);
   }
 
@@ -375,7 +375,7 @@ class _BankSheetState extends State<BankSheet> with _Paying<BankSheet> {
         SheetHead(_bank?.name ?? 'Your bank', app.gateway.testMode ? 'Simulated bank page: no real money moves.' : 'Approve the payment.', tag: app.gateway.testMode ? const TestModeTag() : null),
         SheetFact('Pay to', app.clientName),
         SheetFact('Amount', rupees(bill.amount)),
-        SheetFact('Note', 'Maintenance – ${bill.month}'),
+        SheetFact('Note', 'Maintenance – ${bill.label}'),
         const SizedBox(height: 6),
         PrimaryBtn('Success', onTap: () => _answer(true)),
         const SizedBox(height: 12),

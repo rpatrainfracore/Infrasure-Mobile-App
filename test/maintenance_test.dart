@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
@@ -8,6 +9,8 @@ import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/client.dart';
 import 'package:community_app/tenant/demo_resident.dart';
 import 'package:community_app/tenant/maintenance.dart';
+import 'package:community_app/tenant/store.dart';
+import 'package:dio/dio.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/tenants.dart';
 import 'package:community_app/widgets/controls.dart';
@@ -16,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fakes.dart';
 import 'nav.dart';
 import 'tracking.dart';
 
@@ -39,6 +43,13 @@ class _Repo implements MaintenanceRepository {
   Future<List<Bill>> list(ClientConfig c, SessionContext? x) async => bills;
   @override
   Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment p) async => recorded.add((bill.id, p.reference));
+  final receiptsAsked = <String>[];
+  Future<ReceiptAnswer> Function(String id) onReceipt = (id) async => throw StateError('no receipt');
+  @override
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId) {
+    receiptsAsked.add(receiptId);
+    return onReceipt(receiptId);
+  }
 }
 
 class _Cfg implements PaymentConfigRepository {
@@ -49,7 +60,7 @@ class _Cfg implements PaymentConfigRepository {
 }
 
 /// A 360x800 phone, signed in, on the Maintenance screen.
-Future<AppState> _screen(WidgetTester tester, {List<Bill>? bills, PaymentConfig config = const PaymentConfig(), _Repo? repo, void Function(String)? onShare, PaymentGateway? gateway}) async {
+Future<AppState> _screen(WidgetTester tester, {List<Bill>? bills, PaymentConfig config = const PaymentConfig(), _Repo? repo, void Function(String)? onShare, Future<void> Function(List<int>, String, String)? onShareFile, PaymentGateway? gateway}) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 3;
   tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 90);
@@ -63,6 +74,7 @@ Future<AppState> _screen(WidgetTester tester, {List<Bill>? bills, PaymentConfig 
     maintenanceRepo: repo ?? _Repo(bills ?? [_open1('o', 'October 2023'), _paid1('s', 'September 2023'), _paid1('a', 'August 2023', method: 'Visa •• 1111', ref: 'pay_test_AB')]),
     paymentConfigRepo: _Cfg(config),
     share: (t) async => onShare?.call(t),
+    shareFile: (b, n, m) async => onShareFile?.call(b, n, m),
     gateway: gateway,
   );
   await tester.pumpWidget(CommunityApp(state: s));
@@ -109,23 +121,84 @@ void main() {
       expect(_paid1('1', 'm').copyDue(DateTime(2020)).overdue(now), isFalse);
     });
 
-    test('bills from the server: rows without an id, month or amount are skipped; "pending" is not paid', () {
+    test('bills from the server (its real shape): what is owed on an item is a pending bill, each payment a paid one with its receipt', () {
       final list = parseBills({
         'status': true,
         'data': {
-          'bills': [
-            {'id': 1, 'month': 'October 2023', 'amount': '4250.00', 'due_date': '2026-12-31'},
-            {'id': 2, 'month': 'September 2023', 'amount': 4250, 'paid_at': '2026-12-04T09:30:00', 'method': 'Google Pay', 'reference': 'INF1', 'status': 'success'},
-            {'id': 3, 'month': 'August 2023', 'amount': 4250, 'paid_at': '2026-12-04T09:30:00', 'method': 'PhonePe', 'reference': 'INF2', 'status': 'pending'},
-            {'id': 4, 'month': 'no amount'},
-            {'month': 'no id', 'amount': 1},
+          'groups': [
+            {
+              'id': '101',
+              'name': 'Monthly Maintenance',
+              'items': [
+                {'id': 1, 'name': 'April', 'amount': 4000, 'paid': 4000, 'pending': 0, 'startDate': '01 Apr 2026', 'dueDate': '10 Apr 2026', 'status': 'Paid', 'payments': [{'receiptId': 77, 'receiptNumber': 5001, 'paidDate': '05 Apr 2026', 'amount': 4000, 'paymentMode': 'Cash', 'referenceNumber': null, 'bankName': null, 'paidBy': 'Pat Resident', 'printUrl': 'https://secret.test/print'}]},
+                {'id': 2, 'name': 'May', 'amount': '4,000.00', 'paid': 0, 'pending': '4000', 'dueDate': '10 May 2026', 'status': 'Pending', 'payments': []},
+                {'id': 3, 'name': 'June', 'amount': 4000, 'paid': 1500, 'pending': 2500, 'dueDate': '2026-06-10', 'payments': [{'receiptId': 78, 'paidDate': '2026-06-02', 'amount': 1500, 'paymentMode': 'UPI', 'referenceNumber': 'REF9', 'bankName': 'Test Bank'}]},
+                {'name': 'no id', 'amount': 1},
+                {'id': 9, 'amount': 1},
+              ],
+            },
+            {
+              'id': '102',
+              'name': 'Society Charges',
+              'items': [
+                {'id': 4, 'name': 'Lift Maintenance', 'amount': 500, 'paid': 0, 'pending': 500, 'dueDate': null, 'payments': null},
+              ],
+            },
           ],
         },
       });
-      expect([for (final b in list) (b.id, b.isPaid, b.isProcessing)], [('1', false, false), ('2', true, false), ('3', false, true)]);
-      expect(list.first.dueDate, DateTime(2026, 12, 31));
+      expect([for (final b in list) (b.id, b.label, b.amount, b.isPaid)], [
+        ('i1-77', 'April · Monthly Maintenance', 4000.0, true),
+        ('i2', 'May · Monthly Maintenance', 4000.0, false),
+        ('i3', 'June · Monthly Maintenance', 2500.0, false), // what is still owed
+        ('i3-78', 'June · Monthly Maintenance', 1500.0, true), // and what was paid
+        ('i4', 'Lift Maintenance · Society Charges', 500.0, false),
+      ]);
+      expect(list[1].dueDate, DateTime(2026, 5, 10));
+      expect(list[2].dueDate, DateTime(2026, 6, 10)); // a date in ISO form too
+      expect(list.last.dueDate, isNull);
+      final p = list.first.payment!;
+      expect((p.paidAt, p.method, p.reference, p.receiptId, p.receiptNo, p.paidBy, p.bank), (DateTime(2026, 4, 5), 'Cash', '', '77', '5001', 'Pat Resident', null));
+      expect(list[3].payment!.reference, 'REF9');
+      expect(list[3].payment!.bank, 'Test Bank');
+      expect(parseBills({'status': true, 'data': {'groups': []}}), isEmpty);
       expect(() => parseBills({'status': false}), throwsFormatException);
       expect(() => parseBills('nope'), throwsA(anything));
+    });
+
+    test('a receipt answer: JSON details (links and files left out), or a file by its type', () {
+      final facts = parseReceipt(utf8.encode(jsonEncode({'status': true, 'data': {'receiptNumber': 5001, 'paid_by': 'Pat', 'amount': '4,000', 'printUrl': 'https://secret.test/x', 'file_path': '/a/b', 'note': null, 'lines': [1], 'society': {'name': 'Test Society'}}})), 'application/json; charset=utf-8', 'receipt-1') as ReceiptFacts;
+      expect(facts.facts, [('Receipt number', '5001'), ('Paid by', 'Pat'), ('Amount', '4,000'), ('Name', 'Test Society')]);
+      final pdf = parseReceipt([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2], 'application/json', 'receipt-1') as ReceiptFile; // the bytes say PDF whatever the header says
+      expect((pdf.mime, pdf.name, pdf.bytes.length), ('application/pdf', 'receipt-1.pdf', 7));
+      final img = parseReceipt([1, 2, 3], 'image/png', 'receipt-2') as ReceiptFile;
+      expect((img.mime, img.name), ('image/png', 'receipt-2'));
+      expect(() => parseReceipt(const [], 'application/pdf', 'r'), throwsFormatException);
+      expect(() => parseReceipt(utf8.encode('{"status":false}'), 'application/json', 'r'), throwsFormatException);
+      expect(() => parseReceipt(utf8.encode('{"status":true,"data":{}}'), 'application/json', 'r'), throwsFormatException);
+      expect(() => parseReceipt(utf8.encode('<html>'), 'text/html', 'r'), throwsA(anything));
+    });
+
+    test('the server: GET my-maintenance and my-maintenance/receipt/{id} as the resident, never with the app\'s token', () async {
+      final store = ClientStore(MemoryStore());
+      await store.saveSession(_society, Session(accessToken: 'user-tok', expiresAt: DateTime(2100), context: const SessionContext(userId: '7', username: 'u', buildingId: '1003', financialYearId: '12')));
+      final http = FakeHttp((o) async => o.path.contains('/receipt/')
+          ? ResponseBody.fromBytes([0x25, 0x50, 0x44, 0x46, 0x2d, 1], 200, headers: {Headers.contentTypeHeader: ['application/pdf']})
+          : jsonResponse(200, {'status': true, 'data': {'groups': []}}));
+      final repo = HttpMaintenanceRepository(store, refresh: (c, s) async => s, adapter: http);
+      expect(await repo.list(_society, null), isEmpty);
+      final r = await repo.receipt(_society, null, '77/8');
+      expect(r, isA<ReceiptFile>());
+      expect(http.seen.map((o) => (o.method, o.path)), [('GET', '/api/mobile-app/my-maintenance'), ('GET', '/api/mobile-app/my-maintenance/receipt/77%2F8')]);
+      for (final o in http.seen) {
+        expect(o.headers['Authorization'], 'Bearer user-tok');
+        expect(o.queryParameters, {'building_id': '1003', 'financial_year_id': '12'});
+      }
+      final bad = HttpMaintenanceRepository(store, refresh: (c, s) async => s, adapter: FakeHttp((o) async => jsonResponse(500, {'status': false, 'message': 'Unable to load this screen'})));
+      await expectLater(bad.receipt(_society, null, '77'), throwsA(anything));
+      await expectLater(bad.list(_society, null), throwsA(anything));
+      await repo.record(_society, null, _open1('o', 'May'), BillPayment(paidAt: DateTime(2026), method: 'x', reference: 'y')); // nothing to tell yet: does nothing
+      expect(http.seen.length, 2);
     });
 
     test('UPI is offered only with a UPI ID that looks like one; a release build never takes the debug one', () async {
@@ -248,6 +321,106 @@ void main() {
     await tester.tap(_t('Close'));
     await settle(tester);
     expect(_t('Share receipt'), findsNothing);
+    await _close(tester);
+  });
+
+  /// The bills a real server lists: a pending one and a paid one with the society's own receipt.
+  List<Bill> serverBills() => [
+        Bill(id: 'i2', month: 'May', group: 'Monthly Maintenance', amount: 4000, dueDate: _day(5)),
+        Bill(
+          id: 'i1-77',
+          month: 'April',
+          group: 'Monthly Maintenance',
+          amount: 4000,
+          dueDate: _day(-30),
+          payment: BillPayment(paidAt: DateTime(2026, 4, 5, 10, 15), method: 'Cash', reference: '', receiptId: '77', receiptNo: '5001', bank: 'Test Bank', paidBy: 'Pat Resident'),
+        ),
+      ];
+
+  testWidgets('a bill of the society\'s server: its charge and group on the cards, the Home card and the pay sheet', (tester) async {
+    await _screen(tester, bills: serverBills());
+    expect(_t('May · Monthly Maintenance'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    expect(find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().replaceAll('\u00A0', ' ').contains('Maintenance – May · Monthly Maintenance')), findsOneWidget);
+    await back(tester);
+    await _close(tester);
+  });
+
+  testWidgets('a receipt from the society: its own number, bank and payer show at once; its details are added when they arrive', (tester) async {
+    final repo = _Repo(serverBills())..onReceipt = (id) async => const ReceiptFacts([('Receipt number', '5001'), ('Towards', 'April maintenance')]);
+    await _screen(tester, repo: repo);
+    await tester.tap(_t('Paid (1)'));
+    await settle(tester);
+    await tester.tap(_t('View receipt'));
+    await settle(tester);
+    expect(repo.receiptsAsked, ['77']);
+    for (final x in ['April · Monthly Maintenance', 'Cash', '5001', 'Test Bank', 'Pat Resident', 'Towards', 'April maintenance']) {
+      expect(find.textContaining(x), findsWidgets, reason: x);
+    }
+    expect(find.textContaining('Reference'), findsNothing); // none on it: no empty row
+    expect(_t('Share receipt'), findsOneWidget);
+    await back(tester); // the sheet stays open otherwise, and blocks the next test's sheet
+    await _close(tester);
+  });
+
+  testWidgets('a receipt that is a file: one button hands it to the phone, once however often it is tapped', (tester) async {
+    final shared = <(List<int>, String, String)>[];
+    final repo = _Repo(serverBills())..onReceipt = (id) async => const ReceiptFile([1, 2, 3], 'application/pdf', 'receipt-77.pdf');
+    final gate = Completer<void>(); // the phone's share sheet stays open until this completes
+    await _screen(tester, repo: repo, onShareFile: (b, n, m) {
+      shared.add((b, n, m));
+      return gate.future;
+    });
+    await tester.tap(_t('Paid (1)'));
+    await settle(tester);
+    await tester.tap(_t('View receipt'));
+    await settle(tester);
+    expect(_t('Share receipt'), findsNothing);
+    await tester.tap(_t('Open or share receipt'));
+    await tester.pump();
+    await tester.tap(_t('Open or share receipt'), warnIfMissed: false);
+    await tester.pump();
+    gate.complete();
+    await settle(tester);
+    expect(shared.map((x) => ('${x.$1}', x.$2, x.$3)), [('[1, 2, 3]', 'receipt-77.pdf', 'application/pdf')]);
+    await back(tester); // the sheet stays open otherwise, and blocks the next test's sheet
+    await _close(tester);
+  });
+
+  testWidgets('a receipt that cannot be loaded: it says so, the bill\'s own details and the text share stay, and Retry asks again', (tester) async {
+    String? shared;
+    final repo = _Repo(serverBills())..onReceipt = (id) async => throw StateError('500');
+    await _screen(tester, repo: repo, onShare: (t) => shared = t);
+    await tester.tap(_t('Paid (1)'));
+    await settle(tester);
+    await tester.tap(_t('View receipt'));
+    await settle(tester);
+    expect(_t('We couldn’t load the society’s receipt.'), findsOneWidget);
+    expect(find.textContaining('5001'), findsWidgets);
+    repo.onReceipt = (id) async => const ReceiptFacts([('Towards', 'April maintenance')]);
+    await tester.tap(_t('Retry'));
+    await settle(tester);
+    expect(_t('We couldn’t load the society’s receipt.'), findsNothing);
+    expect(find.textContaining('April maintenance'), findsWidgets);
+    await tester.tap(_t('Share receipt'));
+    await settle(tester);
+    expect(shared, allOf(contains('April · Monthly Maintenance'), contains('Receipt no: 5001'), contains('Bank: Test Bank')));
+    expect(repo.receiptsAsked, ['77', '77']);
+    await back(tester); // the sheet stays open otherwise, and blocks the next test's sheet
+    await _close(tester);
+  });
+
+  testWidgets('a bill paid in the app (no society receipt) never asks the server for one', (tester) async {
+    final repo = _Repo([_open1('o', 'October 2023'), _paid1('s', 'September 2023')]);
+    await _screen(tester, repo: repo);
+    await tester.tap(_t('Paid (1)'));
+    await settle(tester);
+    await tester.tap(_t('View receipt'));
+    await settle(tester);
+    expect(repo.receiptsAsked, isEmpty);
+    expect(_t('Share receipt'), findsOneWidget);
+    await back(tester); // the sheet stays open otherwise, and blocks the next test's sheet
     await _close(tester);
   });
 
@@ -398,6 +571,8 @@ class _SlowRepo implements MaintenanceRepository {
   Future<List<Bill>> list(ClientConfig c, SessionContext? x) => answer;
   @override
   Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment p) async {}
+  @override
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId) async => throw StateError('no receipt');
 }
 
 class _Boom implements PaymentConfigRepository {

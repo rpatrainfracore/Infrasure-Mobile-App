@@ -83,4 +83,20 @@ class DemoMaintenanceRepository implements MaintenanceRepository {
   Future<List<Bill>> list(ClientConfig c, SessionContext? x) async => DemoResidentData.bills(DateTime.now());
   @override
   Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment payment) async {}
+  @override
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId) async => throw UnsupportedError('the demo bills have no society receipt');
+}
+
+/// The demo bills for a demo server's session (it has no building or year to ask with); the society's server for a real one.
+class DemoOrServerMaintenance implements MaintenanceRepository {
+  const DemoOrServerMaintenance(this.server);
+  final MaintenanceRepository server;
+  static const _demo = DemoMaintenanceRepository();
+  MaintenanceRepository _for(SessionContext? x) => x == null ? _demo : server;
+  @override
+  Future<List<Bill>> list(ClientConfig c, SessionContext? x) => _for(x).list(c, x);
+  @override
+  Future<void> record(ClientConfig c, SessionContext? x, Bill bill, BillPayment payment) => _for(x).record(c, x, bill, payment);
+  @override
+  Future<ReceiptAnswer> receipt(ClientConfig c, SessionContext? x, String receiptId) => _for(x).receipt(c, x, receiptId);
 }

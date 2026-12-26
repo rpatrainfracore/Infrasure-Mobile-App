@@ -182,7 +182,7 @@ class _PendingCard extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(bill.month, style: Txt.sub(c.sub, w: w600)),
+            Text(bill.label, style: Txt.sub(c.sub, w: w600)),
             const SizedBox(height: 2),
             Text(rupees(bill.amount), style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             if (bill.isProcessing)
@@ -216,7 +216,7 @@ class _PaidCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(bill.month, style: Txt.sub(c.sub, w: w600)),
+              Text(bill.label, style: Txt.sub(c.sub, w: w600)),
               const SizedBox(height: 2),
               Text(rupees(bill.amount), style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             ]),

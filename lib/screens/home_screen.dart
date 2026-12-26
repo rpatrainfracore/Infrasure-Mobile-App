@@ -196,7 +196,7 @@ class _DueCardState extends State<_DueCard> {
     final ink = c.dueInk, m = widget.state.maintenance, onTap = widget.onTap;
     final bills = m.pending, paid = m.bills != null && bills.isEmpty, now = DateTime.now();
     final first = bills.firstOrNull, due = first?.dueDate, late = first != null && first.overdue(now);
-    final title = paid ? 'All clear' : (bills.length > 1 ? '${bills.length} bills due' : (first == null ? 'Maintenance' : '${first.month.split(' ').first} maintenance'));
+    final title = paid ? 'All clear' : (bills.length > 1 ? '${bills.length} bills due' : (first == null ? 'Maintenance' : (first.group != null ? first.label : '${first.month.split(' ').first} maintenance')));
     return DueBox(
       child:
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -38,7 +38,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
 
   PaymentConfig get _config => widget.state.maintenance.config ?? const PaymentConfig();
   String get _payee => _config.payeeName ?? widget.state.clientName;
-  String get _note => 'Maintenance – ${widget.bill.month}';
+  String get _note => 'Maintenance – ${widget.bill.label}';
 
   @override
   void initState() {

@@ -34,7 +34,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, this._committeeRepo, this._profileRepo, Future<void> Function(String text)? share, Future<bool> Function(Uri uri)? openLink, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, this._committeeRepo, this._profileRepo, Future<void> Function(String text)? share, Future<bool> Function(Uri uri)? openLink, Future<void> Function(List<int> bytes, String name, String mime)? shareFile, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -45,6 +45,7 @@ class AppState extends ChangeNotifier {
         gateway = gateway ?? MockPaymentGateway(),
         shareText = share ?? core_share.shareText,
         openLink = openLink ?? core_launch.openUri,
+        shareFile = shareFile ?? core_share.shareFile,
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         buildingRepo = buildingRepo ?? MockBuildingRepository(),
         financialYearRepo = financialYearRepo ?? const LoginFinancialYears(),
@@ -83,12 +84,15 @@ class AppState extends ChangeNotifier {
 
   /// The phone's dialer and mail app (a committee member's call and e-mail buttons); false when none can.
   final Future<bool> Function(Uri uri) openLink;
+
+  /// The phone's share sheet for a file (a receipt's PDF): its bytes, name and type.
+  final Future<void> Function(List<int> bytes, String name, String mime) shareFile;
   final MaintenanceRepository? _maintenanceRepo;
   final PaymentConfigRepository? _paymentConfigRepo;
 
   /// The resident's bills and the society's payment settings. Until the society's server serves them it runs on the demo
   /// bills, and UPI stays off unless a debug or profile build is given a test UPI ID.
-  late final maintenance = MaintenanceController(_maintenanceRepo ?? const DemoMaintenanceRepository(), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
+  late final maintenance = MaintenanceController(_maintenanceRepo ?? DemoOrServerMaintenance(HttpMaintenanceRepository(clients, refresh: (c, s) => auth.refresh(c, s))), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
   final PermissionRepository? _permissionRepo;
   final MyBuildingRepository? _myBuildingRepo;
 
