@@ -113,6 +113,28 @@ class ServerApi {
   Dio dio(ClientConfig c) => _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, adapter: adapter, refresh: (s) => refresh(c, s))).dio;
 }
 
+/// One module's data from the society's server: asked for with the resident's building and year.
+abstract class ModuleRepository<T> {
+  /// False while the server's path is not agreed (see [apiReady]): the screen says "almost ready", nothing is asked.
+  bool get ready => true;
+
+  Future<T> fetch(ClientConfig c, SessionContext x);
+}
+
+/// A module that is one GET: [path] answered by [parse] (which throws [FormatException] for an answer that is no good).
+class HttpModuleRepository<T> extends ModuleRepository<T> {
+  HttpModuleRepository(this.api, this.path, this.parse);
+  final ServerApi api;
+  final String path;
+  final T Function(Object? body) parse;
+
+  @override
+  bool get ready => apiReady(path);
+
+  @override
+  Future<T> fetch(ClientConfig c, SessionContext x) async => parse((await api.dio(c).get<Object?>(path)).data);
+}
+
 /// What one module holds: its [data], asked for when its screen opens, and dropped with a change of society, building,
 /// year or sign-in (it belongs to them). Subclasses add their own actions.
 class LoadController<T> extends ChangeNotifier {

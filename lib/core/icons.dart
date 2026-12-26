@@ -58,6 +58,11 @@ const appIcons = <String, IconData>{
   'camera': IconData(0xe10e, fontFamily: _reg, fontPackage: _pkg), // camera
   'image': IconData(0xe2ca, fontFamily: _reg, fontPackage: _pkg), // image
   'info': IconData(0xe2ce, fontFamily: _reg, fontPackage: _pkg), // info
+  'phone': IconData(0xe3b8, fontFamily: _reg, fontPackage: _pkg), // phone
+  'mail': IconData(0xe218, fontFamily: _reg, fontPackage: _pkg), // envelope-simple
+  'pdf': IconData(0xe702, fontFamily: _reg, fontPackage: _pkg), // file-pdf
+  'download': IconData(0xe20a, fontFamily: _reg, fontPackage: _pkg), // download
+  'noentry': IconData(0xe3de, fontFamily: _reg, fontPackage: _pkg), // prohibit
 };
 
 /// Full-colour brand marks from the SSO buttons.

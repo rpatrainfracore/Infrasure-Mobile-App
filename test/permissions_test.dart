@@ -370,10 +370,10 @@ void main() {
     });
 
     testWidgets('a module that is on but not built opens "Coming soon"; Maintenance opens', (tester) async {
-      await _home(tester, _Repo({AppModule.myCommittee, AppModule.myMaintenance}));
-      await tester.tap(_t('My Committee'));
+      await _home(tester, _Repo({AppModule.myTenants, AppModule.myMaintenance}));
+      await tester.tap(_t('My Tenants'));
       await settle(tester);
-      expect(where(tester), Paths.module(AppModule.myCommittee));
+      expect(where(tester), Paths.module(AppModule.myTenants));
       expect(_t('Coming soon'), findsOneWidget);
       expect(_t('We’re building this. It’ll be available soon.'), findsOneWidget);
       await back(tester);
@@ -449,11 +449,11 @@ void main() {
     testWidgets('no answer, but a copy saved for this resident: Home shows those modules and no banner', (tester) async {
       final mem = MemoryStore();
       final store = ClientStore(mem);
-      await store.savePermissions(_c1004, '7', const Permissions({AppModule.myCommittee}));
+      await store.savePermissions(_c1004, '7', const Permissions({AppModule.myTenants}));
       final r = _Repo()..failWith = StateError('offline');
       await _home(tester, r, mem: mem);
       expect(r.asked, greaterThan(0));
-      expect(_t('My Committee'), findsOneWidget);
+      expect(_t('My Tenants'), findsOneWidget);
       expect(_t('My Maintenance'), findsNothing);
       expect(_t('Couldn’t load your modules'), findsNothing);
       await _close(tester);
@@ -497,7 +497,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(seconds: 1));
       expect(_t('My Building'), findsNothing);
-      expect(_t('My Committee'), findsOneWidget);
+      expect(_t('My Tenants'), findsOneWidget);
       r.on = {...AppModule.values};
       s.permissions.load().ignore();
       await tester.pump(const Duration(milliseconds: 100));
@@ -547,11 +547,11 @@ void main() {
       final n = r.asked;
       await tester.pump(const Duration(seconds: 50));
       expect(r.asked, n);
-      r.on = {...AppModule.values}..remove(AppModule.myCommittee);
+      r.on = {...AppModule.values}..remove(AppModule.myTenants);
       await tester.pump(const Duration(seconds: 15));
       await tester.pump(const Duration(seconds: 1));
       expect(r.asked, n + 1);
-      expect(_t('My Committee'), findsNothing);
+      expect(_t('My Tenants'), findsNothing);
       s.lifecycle(AppLifecycleState.paused);
       await tester.pump(const Duration(minutes: 5));
       expect(r.asked, n + 1);
@@ -618,9 +618,9 @@ void main() {
     testWidgets('off on a Coming soon screen: the same', (tester) async {
       final r = _Repo();
       final s = await _home(tester, r);
-      await pushTo(tester, Paths.module(AppModule.myCommittee));
+      await pushTo(tester, Paths.module(AppModule.myTenants));
       expect(_t('Coming soon'), findsOneWidget);
-      r.on = {...AppModule.values}..remove(AppModule.myCommittee);
+      r.on = {...AppModule.values}..remove(AppModule.myTenants);
       s.permissions.load().ignore();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));

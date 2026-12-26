@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/launch.dart' as core_launch;
 import '../core/photo_picker.dart';
 import '../core/share.dart' as core_share;
 import '../payments/gateway.dart';
@@ -18,7 +19,9 @@ import '../tenant/financial_years.dart';
 import '../tenant/helpdesk.dart';
 import '../tenant/launcher_icon.dart';
 import '../tenant/maintenance.dart';
+import '../tenant/module_data.dart';
 import '../tenant/my_building.dart';
+import '../tenant/my_committee.dart';
 import '../tenant/permissions.dart';
 import '../tenant/logo_cache.dart';
 import '../tenant/settings.dart';
@@ -30,7 +33,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, Future<void> Function(String text)? share, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, this._committeeRepo, Future<void> Function(String text)? share, Future<bool> Function(Uri uri)? openLink, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -40,6 +43,7 @@ class AppState extends ChangeNotifier {
         locked = bioOn && client != null && session != null,
         gateway = gateway ?? MockPaymentGateway(),
         shareText = share ?? core_share.shareText,
+        openLink = openLink ?? core_launch.openUri,
         settingsRepo = settingsRepo ?? MockClientSettingsRepository(),
         buildingRepo = buildingRepo ?? MockBuildingRepository(),
         financialYearRepo = financialYearRepo ?? const LoginFinancialYears(),
@@ -53,7 +57,9 @@ class AppState extends ChangeNotifier {
       helpdesk.reset();
       maintenance.reset();
       maintenance.load().ignore();
-      myBuilding.reload();
+      for (final l in _loaders) {
+        l.reload();
+      }
       permissions.load().ignore();
     });
     permissions.addListener(notifyListeners); // Home, the tabs and Search follow what the resident may use
@@ -73,6 +79,9 @@ class AppState extends ChangeNotifier {
 
   /// The phone's share sheet (a receipt).
   final Future<void> Function(String text) shareText;
+
+  /// The phone's dialer and mail app (a committee member's call and e-mail buttons); false when none can.
+  final Future<bool> Function(Uri uri) openLink;
   final MaintenanceRepository? _maintenanceRepo;
   final PaymentConfigRepository? _paymentConfigRepo;
 
@@ -84,6 +93,19 @@ class AppState extends ChangeNotifier {
 
   /// The resident's building (My Building); it talks to the society's server as the signed-in resident.
   late final myBuilding = MyBuildingController(_myBuildingRepo ?? HttpMyBuildingRepository(clients, refresh: (c, s) => auth.refresh(c, s)), () => client, () => me);
+
+  /// The society's own server, as the signed-in resident (every module below reads from it).
+  late final _api = ServerApi(clients, refresh: (c, s) => auth.refresh(c, s));
+
+  /// A module's data: dropped with a change of society, building, year or sign-in, and loaded when its screen opens.
+  LoadController<T> _loader<T>(ModuleRepository<T> r, String what, T Function() demo) => LoadController<T>(() => client, () => me, what: what, fetch: r.fetch, ready: () => r.ready, demo: demo);
+
+  final ModuleRepository<Committee>? _committeeRepo;
+
+  /// The committee (My Committee).
+  late final committee = _loader(_committeeRepo ?? HttpModuleRepository(_api, committeePath, parseCommittee), 'the committee', () => Committee.empty);
+
+  late final List<LoadController<Object?>> _loaders = [myBuilding, committee];
 
   /// Which modules the signed-in resident may use (the society's menu permissions): kept per user on the phone and asked
   /// again after sign-in, at start and on resume. A demo server's session has all of them.
@@ -270,7 +292,9 @@ class AppState extends ChangeNotifier {
     feed.reset();
     helpdesk.reset();
     maintenance.reset();
-    myBuilding.reset();
+    for (final l in _loaders) {
+      l.reset();
+    }
     permissions.reset();
     financialYears = null;
     financialYearsErr = null;

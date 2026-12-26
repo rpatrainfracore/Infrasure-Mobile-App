@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
+import '../screens/committee_screen.dart';
 import '../screens/community_screen.dart';
 import '../screens/financial_year.dart';
 import '../screens/find_community_screen.dart';
@@ -99,7 +100,7 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
               GoRoute(path: 'maintenance', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const ModuleGate(module: AppModule.myMaintenance, child: MaintenanceScreen()))),
               GoRoute(path: 'module/:key', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) {
                 final m = AppModule.byKey(st.pathParameters['key']);
-                return _slide(st, m == null ? const ComingSoon(title: 'Not found', sub: '') : ModuleGate(module: m, child: m == AppModule.myBuilding ? const MyBuildingScreen() : ModuleSoonScreen(m)));
+                return _slide(st, m == null ? const ComingSoon(title: 'Not found', sub: '') : ModuleGate(module: m, child: _moduleScreen(m)));
               }),
               GoRoute(path: 'helpdesk', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const HelpdeskScreen()), routes: [
                 GoRoute(path: 'new', parentNavigatorKey: s.navigatorKey, pageBuilder: (_, st) => _slide(st, const NewTicketScreen())),
@@ -141,6 +142,13 @@ GoRouter buildRouter(AppState s, RouteGate gate) {
     ],
   );
 }
+
+/// The screen of a module that has one; "Coming soon" for the rest.
+Widget _moduleScreen(AppModule m) => switch (m) {
+      AppModule.myBuilding => const MyBuildingScreen(),
+      AppModule.myCommittee => const CommitteeScreen(),
+      _ => ModuleSoonScreen(m),
+    };
 
 /// A screen that replaces the one before it (the tabs, the sign-in screens): they cross-fade.
 Page<void> _fade(GoRouterState st, Widget child, {VoidCallback? back}) => CustomTransitionPage<void>(
