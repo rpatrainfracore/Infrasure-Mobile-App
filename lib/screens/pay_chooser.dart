@@ -9,7 +9,7 @@ import '../widgets/overlays.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
 import '../widgets/sheet.dart';
-import '../tenant/helpdesk.dart' show ticketDateTime;
+import '../tenant/helpdesk.dart' show ticketDate, ticketDateTime;
 import 'pay_sheets.dart';
 import 'upi_sheet.dart';
 
@@ -145,7 +145,7 @@ class _ReceiptState extends State<_Receipt> {
         SheetHead(state.clientName, 'Payment receipt'),
         SheetFact('Bill', bill.label),
         SheetFact('Amount', rupees(bill.amount)),
-        SheetFact('Paid on', ticketDateTime(p.paidAt)),
+        SheetFact('Paid on', p.paidAt.hour == 0 && p.paidAt.minute == 0 ? ticketDate(p.paidAt) : ticketDateTime(p.paidAt)), // a server that sends only the day has no time to show
         SheetFact('Paid via', p.method),
         if (p.reference.isNotEmpty) SheetFact('Reference', p.reference),
         if (p.receiptNo != null) SheetFact('Receipt no', p.receiptNo!),

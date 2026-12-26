@@ -130,7 +130,7 @@ void main() {
               'id': '101',
               'name': 'Monthly Maintenance',
               'items': [
-                {'id': 1, 'name': 'April', 'amount': 4000, 'paid': 4000, 'pending': 0, 'startDate': '01 Apr 2026', 'dueDate': '10 Apr 2026', 'status': 'Paid', 'payments': [{'receiptId': 77, 'receiptNumber': 5001, 'paidDate': '05 Apr 2026', 'amount': 4000, 'paymentMode': 'Cash', 'referenceNumber': null, 'bankName': null, 'paidBy': 'Pat Resident', 'printUrl': 'https://secret.test/print'}]},
+                {'id': 1, 'name': 'April', 'amount': 4000, 'paid': 4000, 'pending': 0, 'startDate': '01 Apr 2026', 'dueDate': '10 Apr 2026', 'status': 'Paid', 'payments': [{'receiptId': 77, 'receiptNumber': 5001, 'paidDate': '05 Apr 2026', 'amount': 4000, 'paymentMode': 'Cash', 'referenceNumber': '-', 'bankName': '—', 'paidBy': 'Pat Resident', 'printUrl': 'https://secret.test/print'}]},
                 {'id': 2, 'name': 'May', 'amount': '4,000.00', 'paid': 0, 'pending': '4000', 'dueDate': '10 May 2026', 'status': 'Pending', 'payments': []},
                 {'id': 3, 'name': 'June', 'amount': 4000, 'paid': 1500, 'pending': 2500, 'dueDate': '2026-06-10', 'payments': [{'receiptId': 78, 'paidDate': '2026-06-02', 'amount': 1500, 'paymentMode': 'UPI', 'referenceNumber': 'REF9', 'bankName': 'Test Bank'}]},
                 {'name': 'no id', 'amount': 1},

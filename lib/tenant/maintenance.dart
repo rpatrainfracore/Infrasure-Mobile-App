@@ -191,11 +191,11 @@ List<Bill> parseBills(Object? body) {
           payment: BillPayment(
             paidAt: at,
             method: p.str('paymentMode') ?? 'Payment',
-            reference: p.str('referenceNumber') ?? '',
+            reference: _real(p.str('referenceNumber')) ?? '',
             receiptId: receipt,
-            receiptNo: p.str('receiptNumber'),
-            bank: p.str('bankName'),
-            paidBy: p.str('paidBy'),
+            receiptNo: _real(p.str('receiptNumber')),
+            bank: _real(p.str('bankName')),
+            paidBy: _real(p.str('paidBy')),
           ),
         ));
       }
@@ -204,6 +204,9 @@ List<Bill> parseBills(Object? body) {
   }
   return out;
 }
+
+/// A field the server filled with a dash or "N/A" has nothing in it.
+String? _real(String? v) => v == null || RegExp(r'^[-–—.\s]*$|^(n/?a|nil|none|null)$', caseSensitive: false).hasMatch(v) ? null : v;
 
 DateTime? _day(DateTime? d) => d == null ? null : DateTime(d.year, d.month, d.day);
 
