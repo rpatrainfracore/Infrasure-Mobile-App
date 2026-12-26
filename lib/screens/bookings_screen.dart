@@ -8,7 +8,6 @@ import '../theme/tokens.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
-import '../widgets/pill.dart';
 import '../widgets/sheet.dart';
 import 'module_page.dart';
 
@@ -54,7 +53,7 @@ class _BookingCard extends StatelessWidget {
         leading: const Ico('calchk'),
         title: b.title,
         sub: b.when,
-        trailing: b.status == null ? null : TonePill(b.status!, statusTone(b.status!)),
+        trailing: b.status == null ? null : StatusPill(b.status!),
         chev: b.status == null,
         onTap: () => showGlassSheet(context, (_) => _BookingSheet(b)),
       );

@@ -8,7 +8,6 @@ import '../theme/tokens.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
-import '../widgets/pill.dart';
 import '../widgets/sheet.dart';
 import 'module_page.dart';
 
@@ -55,7 +54,7 @@ class _ApprovalCard extends StatelessWidget {
       leading: const Ico('chksq'),
       title: a.title,
       sub: sub.isEmpty ? null : sub,
-      trailing: a.status == null ? null : TonePill(a.status!, statusTone(a.status!)),
+      trailing: a.status == null ? null : StatusPill(a.status!),
       chev: a.status == null,
       onTap: () => showGlassSheet(context, (_) => _ApprovalSheet(a)),
     );

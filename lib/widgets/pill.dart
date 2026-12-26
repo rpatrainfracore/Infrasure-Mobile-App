@@ -22,7 +22,7 @@ class TonePill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (dot) ...[Container(width: 7, height: 7, decoration: BoxDecoration(color: ink, shape: BoxShape.circle)), const SizedBox(width: 6)],
-        Text(label, style: Txt.sub(ink, w: w700)),
+        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Txt.sub(ink, w: w700))),
       ]),
     );
   }

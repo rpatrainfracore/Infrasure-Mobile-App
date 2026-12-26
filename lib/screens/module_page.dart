@@ -11,6 +11,7 @@ import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../theme/tones.dart';
 import '../widgets/controls.dart';
+import '../widgets/pill.dart';
 import 'feed_cards.dart';
 import 'modules.dart' show SoonCard;
 
@@ -147,6 +148,15 @@ class FactCard extends StatelessWidget {
 List<Widget> factGroupWidgets(List<FactGroup> groups) => [
       for (final g in groups) ...[H3(g.title), FactCard(g.facts)],
     ];
+
+/// A status word as a pill, at most a third of a phone wide (a long one is cut short).
+class StatusPill extends StatelessWidget {
+  const StatusPill(this.status, {super.key});
+  final String status;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: TonePill(status, statusTone(status)));
+}
 
 /// The colour of a status word a server sends ("Active", "Cancelled", "Pending approval"...): red for a no, amber for
 /// waiting or over, green for a yes or running, blue for anything else.

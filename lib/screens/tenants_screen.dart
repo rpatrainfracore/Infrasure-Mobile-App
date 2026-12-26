@@ -7,7 +7,6 @@ import '../theme/tokens.dart';
 import '../widgets/bits.dart';
 import '../widgets/box.dart';
 import '../widgets/controls.dart';
-import '../widgets/pill.dart';
 import '../widgets/sheet.dart';
 import 'module_page.dart';
 
@@ -48,7 +47,7 @@ class _TenantCard extends StatelessWidget {
       leading: Orb(child: Text(t.name[0].toUpperCase(), style: ts(16, w: w700, c: c.ink))),
       title: t.name,
       sub: sub.isEmpty ? null : sub,
-      trailing: t.status == null ? null : TonePill(t.status!, statusTone(t.status!)),
+      trailing: t.status == null ? null : StatusPill(t.status!),
       chev: t.status == null,
       onTap: () => showGlassSheet(context, (sheet) => GlassSheet(step: 0, children: [
             SheetHead(t.name, sub.isEmpty ? 'Tenant' : sub),
