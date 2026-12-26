@@ -21,6 +21,7 @@ import '../tenant/launcher_icon.dart';
 import '../tenant/maintenance.dart';
 import '../tenant/module_data.dart';
 import '../tenant/my_building.dart';
+import '../tenant/my_approvals.dart';
 import '../tenant/my_bookings.dart';
 import '../tenant/my_committee.dart';
 import '../tenant/my_tenants.dart';
@@ -36,7 +37,7 @@ import '../theme/brand.dart';
 /// router's: see routes.dart.
 class AppState extends ChangeNotifier {
   /// The saved state decides where the router starts: Home with a valid session, Login with only a society, else Register.
-  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, this._committeeRepo, this._tenantsRepo, this._bookingsRepo, this._profileRepo, Future<void> Function(String text)? share, Future<bool> Function(Uri uri)? openLink, Future<void> Function(List<int> bytes, String name, String mime)? shareFile, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
+  AppState({TenantRepository? tenants, FeedRepository? feedRepo, ClientSettingsRepository? settingsRepo, BuildingRepository? buildingRepo, FinancialYearRepository? financialYearRepo, this._helpdeskRepo, PhotoPicker? photos, this._maintenanceRepo, this._paymentConfigRepo, this._permissionRepo, this._myBuildingRepo, this._committeeRepo, this._tenantsRepo, this._bookingsRepo, this._approvalsRepo, this._profileRepo, Future<void> Function(String text)? share, Future<bool> Function(Uri uri)? openLink, Future<void> Function(List<int> bytes, String name, String mime)? shareFile, AuthRepository? auth, ClientStore? clients, BrandController? brand, PaymentGateway? gateway, BiometricService? bio, LogoCache? logos, Duration? lockAfter, this.client, this.session, this.settings, this.bioOn = false, this.hideRecents = false})
       : tenants = tenants ?? MockTenantRepository(),
         feed = FeedController(feedRepo ?? MockFeedRepository()),
         logos = logos ?? LogoCache(),
@@ -122,12 +123,17 @@ class AppState extends ChangeNotifier {
   /// The resident's amenity bookings (My Bookings), and cancelling one.
   late final bookings = BookingsController(_bookingsRepo ?? HttpBookingsRepository(_api), () => client, () => me);
 
+  final ApprovalsRepository? _approvalsRepo;
+
+  /// The resident's approval requests (My Approvals), and answering one.
+  late final approvals = ApprovalsController(_approvalsRepo ?? HttpApprovalsRepository(_api), () => client, () => me);
+
   final ModuleRepository<MyProfile>? _profileRepo;
 
   /// The resident's own details (My Profile, the Profile tab).
   late final profile = _loader(_profileRepo ?? HttpModuleRepository(_api, profilePath, parseMyProfile), 'your profile', () => DemoResidentData.profile);
 
-  late final List<LoadController<Object?>> _loaders = [myBuilding, committee, myTenants, bookings, profile];
+  late final List<LoadController<Object?>> _loaders = [myBuilding, committee, myTenants, bookings, approvals, profile];
 
   /// Which modules the signed-in resident may use (the society's menu permissions): kept per user on the phone and asked
   /// again after sign-in, at start and on resume. A demo server's session has all of them.

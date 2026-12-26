@@ -371,11 +371,10 @@ void main() {
       await _close(tester);
     });
 
-    testWidgets('a module that is on but not built opens "Coming soon"; Maintenance opens', (tester) async {
-      await _home(tester, _Repo({AppModule.myApprovals, AppModule.myMaintenance}));
-      await tester.tap(_t('My Approvals'));
-      await settle(tester);
-      expect(where(tester), Paths.module(AppModule.myApprovals));
+    testWidgets('a module with no screen of its own opens "Coming soon"; Maintenance opens', (tester) async {
+      await _home(tester, _Repo({AppModule.myProfile, AppModule.myMaintenance}));
+      await pushTo(tester, Paths.module(AppModule.myProfile)); // every other module has its screen
+      expect(where(tester), Paths.module(AppModule.myProfile));
       expect(_t('Coming soon'), findsOneWidget);
       expect(_t('We’re building this. It’ll be available soon.'), findsOneWidget);
       await back(tester);
@@ -620,9 +619,9 @@ void main() {
     testWidgets('off on a Coming soon screen: the same', (tester) async {
       final r = _Repo();
       final s = await _home(tester, r);
-      await pushTo(tester, Paths.module(AppModule.myApprovals));
+      await pushTo(tester, Paths.module(AppModule.myProfile));
       expect(_t('Coming soon'), findsOneWidget);
-      r.on = {...AppModule.values}..remove(AppModule.myApprovals);
+      r.on = {...AppModule.values}..remove(AppModule.myProfile);
       s.permissions.load().ignore();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));

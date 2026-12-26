@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/css.dart';
+import '../screens/approvals_screen.dart';
 import '../screens/bookings_screen.dart';
 import '../screens/committee_screen.dart';
 import '../screens/tenants_screen.dart';
@@ -151,6 +152,7 @@ Widget _moduleScreen(AppModule m) => switch (m) {
       AppModule.myCommittee => const CommitteeScreen(),
       AppModule.myTenants => const TenantsScreen(),
       AppModule.myBookings => const BookingsScreen(),
+      AppModule.myApprovals => const ApprovalsScreen(),
       _ => ModuleSoonScreen(m),
     };
 

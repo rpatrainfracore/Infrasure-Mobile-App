@@ -478,8 +478,8 @@ void main() {
       await _close(tester);
     });
 
-    testWidgets('the other modules still say Coming soon', (tester) async {
-      await _home(tester, _Repo(), path: Paths.module(AppModule.myApprovals));
+    testWidgets('a module with no screen of its own still says Coming soon', (tester) async {
+      await _home(tester, _Repo(), path: Paths.module(AppModule.myProfile));
       expect(_t('Coming soon'), findsOneWidget);
       await _close(tester);
     });
