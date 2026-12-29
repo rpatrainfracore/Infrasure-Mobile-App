@@ -195,6 +195,7 @@ class _DueCardState extends State<_DueCard> {
     final c = context.tokens;
     final ink = c.dueInk, m = widget.state.maintenance, onTap = widget.onTap;
     final bills = m.pending, paid = m.bills != null && bills.isEmpty, now = DateTime.now();
+    final failed = m.bills == null && m.err != null; // nothing to show: say so, and Retry asks again
     final first = bills.firstOrNull, due = first?.dueDate, late = first != null && first.overdue(now);
     final title = paid ? 'All clear' : (bills.length > 1 ? '${bills.length} bills due' : (first == null ? 'Maintenance' : (first.group != null ? first.label : '${first.month.split(' ').first} maintenance')));
     return DueBox(
@@ -208,11 +209,11 @@ class _DueCardState extends State<_DueCard> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(paid ? '₹0 due' : (m.bills == null ? '—' : rupees(m.totalDue)), style: Txt.amount(ink))),
                 const SizedBox(height: 4),
-                Text(paid ? 'You’re up to date' : (due == null ? ' ' : (late ? 'Overdue since ${ticketDate(due)}' : 'Due on ${ticketDate(due)}')), style: Txt.sub(ink, w: w600)),
+                Text(paid ? 'You’re up to date' : (failed ? m.err! : due == null ? ' ' : (late ? 'Overdue since ${ticketDate(due)}' : 'Due on ${ticketDate(due)}')), style: Txt.sub(ink, w: w600)),
               ]),
             ),
             Pressable(
-              onTap: onTap,
+              onTap: failed ? () => m.load() : onTap,
               haptic: Haptic.click,
               scale: .94,
               ms: 200,
@@ -223,7 +224,7 @@ class _DueCardState extends State<_DueCard> {
                 layers: [CssRadial(const Offset(.3, 0), [(c.duePillShine, 0), (null, .6)], rx: .8, ry: .6)],
                 insets: [sh(0, 1, 0, 0, c.duePillInset)],
                 shadows: [sh(0, 10, 18, -8, c.duePillShadow)],
-                child: Text(paid ? 'View' : 'Pay now', style: Txt.button(c.shine)),
+                child: Text(failed ? 'Retry' : (paid ? 'View' : 'Pay now'), style: Txt.button(c.shine)),
               ),
             ),
           ]),

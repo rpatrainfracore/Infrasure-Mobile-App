@@ -550,6 +550,21 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('the Home card with no bills and a failed load says so and offers Retry, not Pay now', (tester) async {
+    final s = await _screen(tester);
+    await goTo(tester, Paths.home);
+    s.maintenance
+      ..bills = null
+      ..err = 'We couldn’t load your bills'
+      ..notifyListeners();
+    await settle(tester);
+    expect(_t('We couldn’t load your bills'), findsOneWidget);
+    expect(_t('Retry'), findsOneWidget);
+    expect(_t('Pay now'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await _close(tester);
+  });
+
   testWidgets('sign out drops the bills', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final s = await _screen(tester);
