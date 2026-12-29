@@ -62,18 +62,24 @@ class ClientApiClient {
   Future<void> _renew(DioException e, ErrorInterceptorHandler h) async {
     final o = e.requestOptions;
     if (e.response?.statusCode == 403 && o.extra[keepForbidden] != true) store.onForbidden?.call();
-    if (e.response?.statusCode != 401 || o.extra[noAuth] == true || o.extra[_retried] == true) return h.next(e);
+    if (e.response?.statusCode != 401 || o.extra[noAuth] == true) return h.next(e);
+    if (o.extra[_retried] == true) return _ended(e, h);
     try {
       final s = await store.session(client);
       if (s == null) return h.next(e);
       final fresh = await refresh(s);
-      if (fresh.accessToken == s.accessToken) return h.next(e); // nothing renewed (no refresh call yet): the same token would only fail again
+      if (fresh.accessToken == s.accessToken) return _ended(e, h); // nothing renewed (no refresh call yet): the same token would only fail again
       await store.saveSession(client, fresh);
       o.extra[_retried] = true;
       o.headers['Authorization'] = 'Bearer ${fresh.accessToken}';
       h.resolve(await dio.fetch<Object?>(o));
     } catch (_) {
-      h.next(e); // refused: the caller sees the 401 and asks the resident to sign in again
+      _ended(e, h); // refused: the caller sees the 401, and the permissions check (which sends the resident to sign in) runs now
     }
+  }
+
+  void _ended(DioException e, ErrorInterceptorHandler h) {
+    if (e.requestOptions.extra[keepForbidden] != true) store.onForbidden?.call();
+    h.next(e);
   }
 }

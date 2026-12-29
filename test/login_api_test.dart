@@ -350,13 +350,15 @@ void main() {
       final store = ClientStore(MemoryStore());
       await store.saveSession(_c1004, Session(accessToken: 'demo', expiresAt: DateTime(2100)));
       final http = FakeHttp((o) async => jsonResponse(401, {'message': 'Unauthenticated'}));
-      var refreshed = 0;
+      var refreshed = 0, told = 0;
+      store.onForbidden = () => told++;
       final api = ClientApiClient(_c1004, store, adapter: http, refresh: (s) async {
         refreshed++;
         return s; // no refresh call yet: the same token comes back
       });
       await expectLater(api.dio.get<Object?>('/api/anything'), throwsA(isA<DioException>().having((e) => e.response?.statusCode, 'status', 401)));
       expect((refreshed, http.seen.length, http.seen.single.uri.query), (1, 1, ''));
+      expect(told, 1, reason: 'the session is checked at once, so a refused token sends the resident to sign in');
     });
   });
 
