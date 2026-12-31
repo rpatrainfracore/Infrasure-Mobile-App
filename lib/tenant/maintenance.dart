@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../core/network/client_api_client.dart';
 import '../payments/upi.dart';
 import 'auth.dart';
 import 'client.dart';
@@ -240,27 +239,18 @@ class UnsetPaymentConfig implements PaymentConfigRepository {
   Future<PaymentConfig> fetch(ClientConfig c, SessionContext? x) async => const PaymentConfig();
 }
 
-/// The society's own server. Not in use yet: main.dart runs on [UnsetPaymentConfig] until this endpoint exists.
-// TODO(backend): agree the path and the answer with the society ERP team. Assumed: GET with clientId (and the building
-// and year, which the client adds) answering {data: {upi_id, payee_name}}.
-class HttpPaymentConfigRepository implements PaymentConfigRepository {
-  HttpPaymentConfigRepository(this.store, {required this.refresh, this.adapter});
-  final ClientStore store;
-  final HttpClientAdapter? adapter;
-  final Future<Session> Function(ClientConfig c, Session s) refresh;
-  final _apis = <String, ClientApiClient>{};
-
-  static const path = '/api/TODO/payment-config';
+/// The society's UPI ID from the central ERP's client answer (already in [ClientConfig]: no call of its own), with its
+/// name from the same answer or else the society's own. A missing or malformed ID is no UPI: [fallback] (a debug
+/// build's test ID, else nothing) answers instead.
+class ClientPaymentConfig implements PaymentConfigRepository {
+  const ClientPaymentConfig([this.fallback = const UnsetPaymentConfig()]);
+  final PaymentConfigRepository fallback;
 
   @override
-  Future<PaymentConfig> fetch(ClientConfig c, SessionContext? x) async {
-    final api = _apis.putIfAbsent('${c.clientId} ${c.baseUrl}', () => ClientApiClient(c, store, adapter: adapter, refresh: (s) => refresh(c, s)));
-    final j = (await api.dio.get<Object?>(path, queryParameters: {'clientId': c.clientId})).data;
-    final m = j is String ? jsonDecode(j) : j;
-    if (m is! Map || m['status'] == false || m['data'] is! Map) throw const FormatException('no payment config');
-    final d = m['data'] as Map;
-    String? str(Object? v) => v == null || '$v'.trim().isEmpty ? null : '$v'.trim();
-    return PaymentConfig(upiId: str(d['upi_id']), payeeName: str(d['payee_name']));
+  Future<PaymentConfig> fetch(ClientConfig c, SessionContext? x) {
+    final id = c.upiId?.trim();
+    if (id == null || vpaError(id) != null) return fallback.fetch(c, x);
+    return Future.value(PaymentConfig(upiId: id, payeeName: c.payeeName ?? c.name));
   }
 }
 
@@ -358,6 +348,12 @@ class MaintenanceController extends ChangeNotifier {
       if (era == _era) config = const PaymentConfig();
     }
     notifyListeners();
+  }
+
+  /// The society's UPI setting may have changed (the society was asked about again): read it once more.
+  void reloadConfig() {
+    config = null;
+    loadConfig().ignore();
   }
 
   /// The society's receipt for a paid [bill] (one that came from the server has an id to ask with).

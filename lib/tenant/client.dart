@@ -53,6 +53,8 @@ class ClientConfig {
     this.amcStatus,
     this.amcDueDate,
     this.mobileToken,
+    this.upiId,
+    this.payeeName,
   });
 
   /// From the central ERP's `GET /api/mobile-app/client` `data`. [regNo] is the number the resident typed. Any field
@@ -76,6 +78,8 @@ class ClientConfig {
       amcStatus: str('amc_status'),
       amcDueDate: str('amc_due_date'),
       mobileToken: str('mobile_token'),
+      upiId: str('upi_id') ?? str('vpa') ?? str('upi'),
+      payeeName: str('payee_name') ?? str('upi_name'),
     );
   }
 
@@ -101,6 +105,10 @@ class ClientConfig {
   /// [ClientStore] keeps it apart in secure storage, and nothing prints or logs it. Null when the ERP sent none.
   final String? mobileToken;
 
+  /// Where the society takes UPI payments: its UPI ID (the ERP's `upi_id`) and the name a UPI app shows for it. As the
+  /// ERP sent them: [PaymentConfig] checks the ID before UPI is offered, and the name falls back to [name].
+  final String? upiId, payeeName;
+
   /// Its look: its downloaded ERP logo and the colours read from it; Infrasure's while it has none.
   BrandConfig get brand => BrandConfig(name: name, logoAsset: infrasure.logoAsset, logoFile: logoFile);
 
@@ -113,6 +121,8 @@ class ClientConfig {
   static const _same = Object();
 
   ClientConfig _with({Object? logoFile = _same, Object? mobileToken = _same}) => ClientConfig(
+        upiId: upiId,
+        payeeName: payeeName,
         clientId: clientId,
         regNo: regNo,
         name: name,
@@ -149,6 +159,8 @@ class ClientConfig {
         'isVerified': isVerified,
         'amcStatus': amcStatus,
         'amcDueDate': amcDueDate,
+        'upiId': upiId,
+        'payeeName': payeeName,
       };
 
   factory ClientConfig.fromJson(Map<String, Object?> j) {
@@ -167,6 +179,8 @@ class ClientConfig {
       isVerified: j['isVerified'] != false,
       amcStatus: j['amcStatus'] as String?,
       amcDueDate: j['amcDueDate'] as String?,
+      upiId: j['upiId'] as String?,
+      payeeName: j['payeeName'] as String?,
     );
   }
 

@@ -209,6 +209,34 @@ void main() {
       expect((await debugPaymentConfig(release: false, id: 'debug.test@invalid').fetch(_society, null)).upiId, 'debug.test@invalid');
       expect((await debugPaymentConfig(release: true, id: 'debug.test@invalid').fetch(_society, null)).upiId, isNull);
     });
+
+    test('the society\'s UPI comes from the ERP client answer: its ID, its payee name or else the society\'s name', () async {
+      ClientConfig erp(Map<String, Object?> extra) => ClientConfig.fromErp({'client_id': '7007', 'client_name': 'Zephyr Court Residents', 'client_url': 'https://test.infrasure-tech.com', ...extra}, regNo: '7007');
+      expect(erp({'upi_id': ' society@okhdfc '}).upiId, 'society@okhdfc');
+      expect(erp({'upi_id': 12345}).upiId, '12345'); // any type reads: the check below refuses it
+      expect(erp({}).upiId, isNull);
+      expect(erp({'upi_id': '  '}).upiId, isNull);
+      const repo = ClientPaymentConfig();
+      var cfg = await repo.fetch(erp({'upi_id': 'society@okhdfc'}), null);
+      expect((cfg.upiReady, cfg.upiId, cfg.payeeName), (true, 'society@okhdfc', 'Zephyr Court Residents'));
+      cfg = await repo.fetch(erp({'upi_id': 'society@okhdfc', 'payee_name': 'Zephyr RWA'}), null);
+      expect(cfg.payeeName, 'Zephyr RWA');
+      for (final bad in <Object?>[null, '', 'no at sign', '12345', '9876543210', 'a@b', 'x y@okaxis', 'society@']) {
+        expect((await repo.fetch(erp({'upi_id': bad}), null)).upiReady, isFalse, reason: '$bad');
+      }
+      // A bad or missing ID falls back to the debug test ID if there is one, and to nothing otherwise.
+      final withDebug = ClientPaymentConfig(debugPaymentConfig(release: false, id: 'debug.test@invalid'));
+      expect((await withDebug.fetch(erp({'upi_id': 'nope'}), null)).upiId, 'debug.test@invalid');
+      expect((await withDebug.fetch(erp({'upi_id': 'society@okhdfc'}), null)).upiId, 'society@okhdfc'); // the society's own wins
+    });
+
+    test('the UPI ID and payee name are kept with the saved society', () {
+      const c = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', upiId: 'society@okhdfc', payeeName: 'Zephyr RWA');
+      final back = ClientConfig.fromJson(c.toJson());
+      expect((back.upiId, back.payeeName), ('society@okhdfc', 'Zephyr RWA'));
+      expect((c.withLogoFile('x').upiId, c.withMobileToken('t').payeeName), ('society@okhdfc', 'Zephyr RWA'));
+      expect(ClientConfig.fromJson({...c.toJson()}..remove('upiId')).upiId, isNull); // an older save has none
+    });
   });
 
   group('controller', () {
@@ -250,6 +278,19 @@ void main() {
       slow.complete([_open1('1', 'October 2023')]);
       await loading;
       expect(m.bills, isNull);
+      expect(m.config, isNull);
+    });
+
+    test('the society answering again with another UPI ID is read again; a reset (sign out, another society) clears it', () async {
+      var society = const ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', upiId: 'old@okhdfc');
+      final m = MaintenanceController(_Repo([]), const ClientPaymentConfig(), () => society, () => null);
+      await m.loadConfig();
+      expect(m.config!.upiId, 'old@okhdfc');
+      society = const ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', upiId: 'new@okhdfc');
+      m.reloadConfig();
+      await Future<void>.delayed(Duration.zero);
+      expect(m.config!.upiId, 'new@okhdfc');
+      m.reset();
       expect(m.config, isNull);
     });
 

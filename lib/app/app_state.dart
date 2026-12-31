@@ -101,8 +101,8 @@ class AppState extends ChangeNotifier {
   final PaymentConfigRepository? _paymentConfigRepo;
 
   /// The resident's bills and the society's payment settings. Until the society's server serves them it runs on the demo
-  /// bills, and UPI stays off unless a debug or profile build is given a test UPI ID.
-  late final maintenance = MaintenanceController(_maintenanceRepo ?? DemoOrServerMaintenance(HttpMaintenanceRepository(clients, refresh: (c, s) => auth.refresh(c, s))), _paymentConfigRepo ?? debugPaymentConfig(), () => client, () => me);
+  /// bills; UPI comes from the ERP's client answer (a debug or profile build may be given a test UPI ID instead).
+  late final maintenance = MaintenanceController(_maintenanceRepo ?? DemoOrServerMaintenance(HttpMaintenanceRepository(clients, refresh: (c, s) => auth.refresh(c, s))), _paymentConfigRepo ?? ClientPaymentConfig(debugPaymentConfig()), () => client, () => me);
   final PermissionRepository? _permissionRepo;
   final MyBuildingRepository? _myBuildingRepo;
 
@@ -591,6 +591,7 @@ class AppState extends ChangeNotifier {
     await brand.select(fresh.brand);
     if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
     if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
+    if (old.upiId != fresh.upiId || old.payeeName != fresh.payeeName || old.name != fresh.name) maintenance.reloadConfig(); // UPI follows the society's answer
     notifyListeners();
     if (old.mobileToken != fresh.mobileToken) {
       // The settings call may have gone out with the old token (or none): ask again with this one.
