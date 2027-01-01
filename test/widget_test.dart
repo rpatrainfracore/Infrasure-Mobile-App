@@ -590,6 +590,7 @@ void main() {
     test('payment link, the NPCI way: pa trimmed, lower case and with a plain @; pn, tn and tr cleaned and cut; order fixed', () {
       final uri = upiUri(pa: '\n  Society.Name@OkHDFC \t', pn: 'Infracore Technologies (Dhruvi)', amount: 500, tn: 'Maintenance – August · Monthly Maintenance', tr: 'INF-123 456');
       expect(uri, 'upi://pay?pa=society.name@okhdfc&pn=Infracore%20Technologies%20Dhruvi&am=500.00&cu=INR&tn=Maintenance%20-%20August%20Monthly%20Maintenance&tr=INF123456');
+      expect(upiUri(pa: 'a@b', pn: 'n', amount: 5, tn: 't'), 'upi://pay?pa=a@b&pn=n&am=5.00&cu=INR&tn=t'); // no tr given: none sent
       expect(uri.contains('%40'), isFalse); // the @ is never encoded
       expect(uri.contains('+'), isFalse); // spaces are %20
       expect(uri.contains('%25'), isFalse); // nothing is encoded twice

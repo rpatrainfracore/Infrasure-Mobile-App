@@ -86,7 +86,7 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
     });
     String? raw;
     try {
-      final link = upiUri(pa: _config.upiId!, pn: _payee, amount: widget.bill.amount, tn: _note, tr: tr);
+      final link = upiUri(pa: _config.upiId!, pn: _payee, amount: widget.bill.amount, tn: _note); // no tr: see upiUri
       if (kDebugMode) debugPrint(describeUpiLink(link)); // masked; never in a release build
       raw = await widget.channel.pay(app, link);
     } on PlatformException {

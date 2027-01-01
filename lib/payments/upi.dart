@@ -23,12 +23,14 @@ final _rand = Random.secure();
 /// A fresh transaction reference for every attempt: "INF" + time + random digits, letters and digits only.
 String newTxnRef() => 'INF${DateTime.now().millisecondsSinceEpoch}${_rand.nextInt(1000000).toString().padLeft(6, '0')}';
 
-/// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, am, cu, tn, tr. Each
+/// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, am, cu, tn, tr. [tr]
+/// (a merchant's order reference) is left out when null: a UPI ID that is not a registered merchant's can be refused
+/// by the UPI apps for carrying one. Each
 /// value is cleaned first (see below) and encoded once. The UPI ID goes as it is, '@' included: some apps do not decode
 /// "%40" in pa. The rest have spaces as %20 (some apps misread '+').
-String upiUri({required String pa, required String pn, required double amount, required String tn, required String tr}) {
+String upiUri({required String pa, required String pn, required double amount, required String tn, String? tr}) {
   String enc(String v) => Uri.encodeComponent(v);
-  return 'upi://pay?pa=${upiId(pa)}&pn=${enc(upiPayee(pn))}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${enc(upiNote(tn))}&tr=${upiRef(tr)}';
+  return 'upi://pay?pa=${upiId(pa)}&pn=${enc(upiPayee(pn))}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${enc(upiNote(tn))}${tr == null ? '' : '&tr=${upiRef(tr)}'}';
 }
 
 String _squash(String v, int max) {

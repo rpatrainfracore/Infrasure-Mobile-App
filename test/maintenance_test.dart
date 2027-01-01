@@ -531,7 +531,7 @@ void main() {
     await settle(tester);
     final q = Uri.parse(uris.single).queryParameters;
     expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Zephyr Court Residents', '4250.00', 'INR', 'Maintenance - October 2023'));
-    expect(RegExp(r'^[A-Z0-9]{10,35}$').hasMatch(q['tr']!), isTrue);
+    expect(q.containsKey('tr'), isFalse); // a merchant's order reference is not sent
     await tester.pump(); // the leaving bill is dropped after its animation
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
@@ -548,7 +548,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('UPI: a cancelled payment shows "not completed" and leaves the bill Pending; a Retry gets a new reference', (tester) async {
+  testWidgets('UPI: a cancelled payment shows "not completed" and leaves the bill Pending; a Retry asks the app again', (tester) async {
     final uris = _upiApp('');
     final s = await _screen(tester, config: _upi);
     await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
@@ -562,7 +562,6 @@ void main() {
     await tester.tap(_t('Retry'));
     await settle(tester);
     expect(uris.length, 2);
-    expect(uris[0].split('tr=').last == uris[1].split('tr=').last, isFalse);
     expect(s.maintenance.pending.length, 1);
     await tester.tap(_t('Choose another app'));
     await settle(tester);
