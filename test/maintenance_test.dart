@@ -498,7 +498,7 @@ void main() {
     await tester.tap(_t('PhonePe'));
     await settle(tester);
     final q = Uri.parse(uris.single).queryParameters;
-    expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Zephyr Court Residents', '4250.00', 'INR', 'Maintenance – October 2023'));
+    expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Zephyr Court Residents', '4250.00', 'INR', 'Maintenance - October 2023'));
     expect(RegExp(r'^[A-Z0-9]{10,35}$').hasMatch(q['tr']!), isTrue);
     await tester.pump(); // the leaving bill is dropped after its animation
     await tester.pump(const Duration(milliseconds: 500));

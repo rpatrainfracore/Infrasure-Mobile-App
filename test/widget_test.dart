@@ -582,9 +582,45 @@ void main() {
       expect(a == b, isFalse);
       expect(RegExp(r'^[A-Z0-9]{10,35}$').hasMatch(a), isTrue, reason: a);
       final uri = upiUri(pa: ' society@okaxis ', pn: 'Green & Co', amount: 4250, tn: 'Maintenance – October', tr: a);
-      expect(uri, startsWith('upi://pay?pa=society%40okaxis&pn=Green%20%26%20Co&am=4250.00&cu=INR&tn=Maintenance%20%E2%80%93%20October&tr=$a'));
+      expect(uri, 'upi://pay?pa=society@okaxis&pn=Green%20Co&am=4250.00&cu=INR&tn=Maintenance%20-%20October&tr=$a');
       final q = Uri.parse(uri).queryParameters;
-      expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Green & Co', '4250.00', 'INR', 'Maintenance – October'));
+      expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Green Co', '4250.00', 'INR', 'Maintenance - October'));
+    });
+
+    test('payment link, the NPCI way: pa trimmed, lower case and with a plain @; pn, tn and tr cleaned and cut; order fixed', () {
+      final uri = upiUri(pa: '\n  Society.Name@OkHDFC \t', pn: 'Infracore Technologies (Dhruvi)', amount: 500, tn: 'Maintenance – August · Monthly Maintenance', tr: 'INF-123 456');
+      expect(uri, 'upi://pay?pa=society.name@okhdfc&pn=Infracore%20Technologies%20Dhruvi&am=500.00&cu=INR&tn=Maintenance%20-%20August%20Monthly%20Maintenance&tr=INF123456');
+      expect(uri.contains('%40'), isFalse); // the @ is never encoded
+      expect(uri.contains('+'), isFalse); // spaces are %20
+      expect(uri.contains('%25'), isFalse); // nothing is encoded twice
+      expect(RegExp(r'^upi://pay\?pa=[^&]+&pn=[^&]+&am=[^&]+&cu=INR&tn=[^&]+&tr=[^&]+$').hasMatch(uri), isTrue);
+      expect(Uri.parse(uri).queryParameters['pn'], 'Infracore Technologies Dhruvi');
+      // Payee: brackets, symbols and non-ASCII go; letters, digits, spaces and dots stay; at most 50.
+      expect(upiPayee('A&B [Co.] – Ünïcode #1!'), 'A B Co. n code 1');
+      expect(upiPayee('x' * 80).length, 50);
+      expect(upiPayee('${'y' * 49} ${'z' * 9}'), 'y' * 49); // no trailing space after a cut
+      // Note: every long dash is a hyphen, the rest ASCII, at most 50.
+      expect(upiNote('a – b — c − d'), 'a - b - c - d');
+      expect(upiNote('Maintenance ₹ ☺ café'), 'Maintenance caf');
+      expect(upiNote('n' * 90).length, 50);
+      // Reference: letters and digits, at most 35. Amount: two decimals always.
+      expect(upiRef('A-b_1 2' * 10).length, lessThanOrEqualTo(35));
+      expect(upiRef('A-b_1 2'), 'Ab12');
+      expect(upiUri(pa: 'a@b', pn: 'n', amount: 500, tn: 't', tr: 'r'), contains('&am=500.00&'));
+      expect(upiUri(pa: 'a@b', pn: 'n', amount: 1234.5, tn: 't', tr: 'r'), contains('&am=1234.50&'));
+      expect(upiUri(pa: 'a@b', pn: 'n', amount: 0.1 + 0.2, tn: 't', tr: 'r'), contains('&am=0.30&'));
+    });
+
+    test('the debug description of a link: one parameter a line, the UPI ID masked', () {
+      final text = describeUpiLink(upiUri(pa: 'society@okhdfc', pn: 'Zephyr Court', amount: 500, tn: 'Maintenance - May', tr: 'INF1'));
+      expect(text, contains('pa = so***@okhdfc'));
+      expect(text, isNot(contains('society@')));
+      for (final k in ['pn = Zephyr%20Court', 'am = 500.00', 'cu = INR', 'tn = Maintenance%20-%20May', 'tr = INF1']) {
+        expect(text, contains(k));
+      }
+      expect(maskUpiId('ab@bank'), 'ab***@bank');
+      expect(maskUpiId('a@bank'), 'a***@bank');
+      expect(maskUpiId('nope'), '***');
     });
 
     test('responses: any key case, success / pending / failure, cancel and junk', () {

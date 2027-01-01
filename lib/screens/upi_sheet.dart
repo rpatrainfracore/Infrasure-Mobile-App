@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,7 +85,9 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
     });
     String? raw;
     try {
-      raw = await widget.channel.pay(app, upiUri(pa: _config.upiId!, pn: _payee, amount: widget.bill.amount, tn: _note, tr: tr));
+      final link = upiUri(pa: _config.upiId!, pn: _payee, amount: widget.bill.amount, tn: _note, tr: tr);
+      if (kDebugMode) debugPrint(describeUpiLink(link)); // masked; never in a release build
+      raw = await widget.channel.pay(app, link);
     } on PlatformException {
       raw = null;
     }

@@ -23,10 +23,50 @@ final _rand = Random.secure();
 /// A fresh transaction reference for every attempt: "INF" + time + random digits, letters and digits only.
 String newTxnRef() => 'INF${DateTime.now().millisecondsSinceEpoch}${_rand.nextInt(1000000).toString().padLeft(6, '0')}';
 
-/// The upi://pay link, every value percent-encoded (spaces as %20: some apps misread '+').
+/// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, am, cu, tn, tr. Each
+/// value is cleaned first (see below) and encoded once. The UPI ID goes as it is, '@' included: some apps do not decode
+/// "%40" in pa. The rest have spaces as %20 (some apps misread '+').
 String upiUri({required String pa, required String pn, required double amount, required String tn, required String tr}) {
-  final q = {'pa': pa.trim(), 'pn': pn.trim(), 'am': amount.toStringAsFixed(2), 'cu': 'INR', 'tn': tn, 'tr': tr};
-  return 'upi://pay?${q.entries.map((e) => '${e.key}=${Uri.encodeComponent(e.value)}').join('&')}';
+  String enc(String v) => Uri.encodeComponent(v);
+  return 'upi://pay?pa=${upiId(pa)}&pn=${enc(upiPayee(pn))}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${enc(upiNote(tn))}&tr=${upiRef(tr)}';
+}
+
+String _squash(String v, int max) {
+  final s = v.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return (s.length <= max ? s : s.substring(0, max)).trim();
+}
+
+/// The UPI ID: no space or line break around it, lower case.
+String upiId(String v) => v.trim().toLowerCase();
+
+/// The payee name: letters, digits, spaces and dots only (no brackets or other marks), at most 50 characters.
+String upiPayee(String v) => _squash(v.replaceAll(RegExp(r'[^A-Za-z0-9 .]'), ' '), 50);
+
+/// The note: plain ASCII (a long dash is a hyphen), at most 50 characters.
+String upiNote(String v) => _squash(v.replaceAll(RegExp('[\u2010-\u2015\u2212]'), '-').replaceAll(RegExp(r'[^\x20-\x7E]'), ' '), 50);
+
+/// The transaction reference: letters and digits only, at most 35 characters.
+String upiRef(String v) {
+  final s = v.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  return s.length <= 35 ? s : s.substring(0, 35);
+}
+
+/// A payment link as lines for a debug log, one parameter each, the UPI ID masked (ab***@bank).
+String describeUpiLink(String uri) {
+  final u = Uri.tryParse(uri);
+  if (u == null) return 'upi link: not a valid URI';
+  final at = u.query.split('&').map((p) => p.split('=')).where((p) => p.length == 2);
+  return [
+    'upi link: ${u.scheme}://${u.host}',
+    for (final p in at) '  ${p[0]} = ${p[0] == 'pa' ? maskUpiId(p[1]) : p[1]}  (raw, as sent)',
+  ].join('\n');
+}
+
+/// "ab***@bank": the first two characters of the name part and the bank.
+String maskUpiId(String v) {
+  final i = v.indexOf('@');
+  if (i < 0) return '***';
+  return '${v.substring(0, i < 2 ? i : 2)}***${v.substring(i)}';
 }
 
 enum UpiStatus { success, pending, failed }
