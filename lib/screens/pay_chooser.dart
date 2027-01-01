@@ -1,10 +1,13 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
 import '../core/styles.dart';
 import '../tenant/maintenance.dart';
 import '../tenant/permissions.dart' show why;
+import '../payments/upi.dart' show upiId;
 import '../theme/tokens.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/overlays.dart';
 import '../widgets/bits.dart';
 import '../widgets/controls.dart';
@@ -59,12 +62,14 @@ class _PayChooser extends StatelessWidget {
           builder: (context, _) {
             final cfg = state.maintenance.config;
             final ready = cfg?.upiReady ?? false;
+            final id = ready ? upiId(cfg!.upiId!) : null; // as it is sent: trimmed and lower case
             return Opacity(
               opacity: ready ? 1 : .55,
               child: ItemCard(
                 leading: const Ico('qr'),
                 title: 'UPI',
-                sub: ready ? null : (cfg == null ? 'Checking…' : 'UPI isn’t set up for your society yet'),
+                sub: id != null ? 'Pay to\n$id' : (cfg == null ? 'Checking…' : 'UPI isn’t set up for your society yet'),
+                trailing: id == null ? null : _CopyId(state: state, id: id),
                 chev: ready,
                 button: ready,
                 onTap: ready ? () => pick(PayMethod.upi) : null,
@@ -75,6 +80,28 @@ class _PayChooser extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Copies the society's UPI ID, so it can be pasted into a UPI app's "Pay to UPI ID" to check it.
+class _CopyId extends StatelessWidget {
+  const _CopyId({required this.state, required this.id});
+  final AppState state;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Copy UPI ID',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: id)).ignore();
+            state.toast('UPI ID copied');
+          },
+          child: SizedBox(width: 40, height: 44, child: Center(child: AppIcon('copy', size: 20, color: context.tokens.muted))),
+        ),
+      );
 }
 
 /// The receipt of a paid bill: the society, the amount, when and how, the references; shareable as text. A bill the

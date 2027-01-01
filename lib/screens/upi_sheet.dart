@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/app_state.dart';
+import '../core/styles.dart';
 import '../payments/upi.dart';
 import '../tenant/maintenance.dart';
 import '../theme/tokens.dart';
@@ -116,6 +117,11 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
     final apps = _apps;
     return [
       SheetHead('Choose UPI app', 'Pay ${rupees(widget.bill.amount)} to $_payee'),
+      if (_config.upiReady)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text('Paying $_payee · ${upiId(_config.upiId!)}', style: Txt.sub(c.muted)),
+        ),
       if (!_config.upiReady)
         const SheetMessage('receiptx', 'UPI isn’t set up for your society yet', sub: 'Pay by card or net banking instead.')
       else if (apps == null)

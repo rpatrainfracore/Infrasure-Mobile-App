@@ -13,6 +13,7 @@ import 'package:community_app/tenant/store.dart';
 import 'package:dio/dio.dart';
 import 'package:community_app/tenant/settings.dart';
 import 'package:community_app/tenant/tenants.dart';
+import 'package:community_app/widgets/app_icon.dart';
 import 'package:community_app/widgets/controls.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -483,6 +484,23 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('a long UPI ID wraps on the Pay row and the UPI sheet at 360dp and 1.3x text: no overflow, none cut', (tester) async {
+    const id = 'residents.welfare.association.block.c@okhdfcbank';
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    _upiApp('');
+    await _screen(tester, config: const PaymentConfig(upiId: id, payeeName: 'Residents Welfare Association Block C'));
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    expect(_t('Pay to\n$id'), findsOneWidget);
+    await tester.tap(_t('UPI'));
+    await settle(tester);
+    expect(_t('Paying Residents Welfare Association Block C · $id'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await back(tester);
+    await _close(tester);
+  });
+
   testWidgets('UPI with the society\'s UPI ID: the apps at once, no UPI ID asked, the app gets the society, the amount and the note; success moves the bill', (tester) async {
     final uris = _upiApp('Status=SUCCESS&txnId=T1&ApprovalRefNo=777');
     final repo = _Repo([_open1('o', 'October 2023'), _paid1('s', 'September 2023')]);
@@ -490,11 +508,25 @@ void main() {
     await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
     await settle(tester);
     expect(_t('UPI isn’t set up for your society yet'), findsNothing);
+    // The row shows the society's UPI ID, and a copy icon puts it on the clipboard (to check it in a UPI app).
+    expect(_t('Pay to\nsociety@okaxis'), findsOneWidget);
+    String? copied;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tap(find.byWidgetPredicate((w) => w is AppIcon && w.name == 'copy'));
+    await tester.pump();
+    expect(copied, 'society@okaxis');
+    expect(s.toastMsg, 'UPI ID copied');
+    expect(_t('Choose UPI app'), findsNothing); // the copy icon is not a tap on the row
     await tester.tap(_t('UPI'));
     await settle(tester);
     expect(_t('Choose UPI app'), findsOneWidget);
     expect(find.byType(TextField), findsNothing); // no UPI ID, no receiver name to type
     expect(_t('Pay ₹4,250 to Zephyr Court Residents'), findsOneWidget);
+    expect(_t('Paying Zephyr Court Residents · society@okaxis'), findsOneWidget);
     await tester.tap(_t('PhonePe'));
     await settle(tester);
     final q = Uri.parse(uris.single).queryParameters;

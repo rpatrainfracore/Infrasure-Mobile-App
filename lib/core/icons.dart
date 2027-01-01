@@ -20,6 +20,7 @@ const appIcons = <String, IconData>{
   'card': IconData(0xe1d2, fontFamily: _reg, fontPackage: _pkg), // credit-card
   'bank': IconData(0xe0b4, fontFamily: _reg, fontPackage: _pkg), // bank
   'qr': IconData(0xe3e6, fontFamily: _reg, fontPackage: _pkg), // qr-code
+  'copy': IconData(0xe1ca, fontFamily: _reg, fontPackage: _pkg), // copy
   'key': IconData(0xe2d6, fontFamily: _reg, fontPackage: _pkg), // key
   'sync': IconData(0xe094, fontFamily: _reg, fontPackage: _pkg), // arrows-clockwise
   'out': IconData(0xe42a, fontFamily: _reg, fontPackage: _pkg), // sign-out
