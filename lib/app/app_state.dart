@@ -870,6 +870,19 @@ class AppState extends ChangeNotifier {
     if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
   }
 
+  /// Asks the society's server again about [bill]'s waiting payment: confirmed there, or still not.
+  Future<void> checkPayment(Bill bill) async {
+    await maintenance.load(refresh: true);
+    final b = maintenance.bills?.where((x) => x.id == bill.id).firstOrNull;
+    toast(maintenance.err != null || b == null
+        ? 'We couldn’t check right now. Try again.'
+        : b.isPaid
+            ? 'Payment confirmed'
+            : b.isProcessing
+                ? 'Not confirmed yet. Check again in a few minutes.'
+                : 'No payment found. You can pay again.');
+  }
+
   /// A `tr` for a new UPI attempt at [bill], never one this phone has made before.
   Future<String> newUpiRef(Bill bill) async {
     final c = client;

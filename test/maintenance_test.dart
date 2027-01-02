@@ -656,7 +656,25 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('a UPI payment still waiting on the bank keeps the bill under Pending, with no Pay, so it cannot be paid twice', (tester) async {
+  testWidgets('UPI: a cancel that comes back "SUBMITTED" with no reference is "not completed": the bill keeps its Pay', (tester) async {
+    _upiApp('Status=SUBMITTED');
+    final s = await _screen(tester, config: _upi);
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    await tester.tap(_t('UPI'));
+    await settle(tester);
+    await tester.tap(_t('PhonePe'));
+    await settle(tester);
+    expect(find.textContaining('Payment not'), findsOneWidget);
+    expect(s.maintenance.pending.single.isProcessing, isFalse);
+    await tester.tap(_t('Choose another app'));
+    await settle(tester);
+    await back(tester);
+    expect(find.widgetWithText(PrimaryBtn, 'Pay'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('a waiting UPI payment: no Pay, but Check status and Pay again (with the warning); after 15 minutes the bill is to pay as before', (tester) async {
     _upiApp('Status=SUBMITTED&txnId=T1');
     final s = await _screen(tester, config: _upi);
     await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
@@ -669,7 +687,50 @@ void main() {
     expect(_t('Pending (1)'), findsOneWidget);
     expect(_t('Payment pending'), findsOneWidget);
     expect(find.widgetWithText(PrimaryBtn, 'Pay'), findsNothing);
-    await tester.pump(const Duration(seconds: 2));
+    // Check status asks the server again; it does not know of the payment, so the bill stays waiting.
+    await tester.tap(_t('Check status'));
+    await settle(tester);
+    expect(s.toastMsg, 'Not confirmed yet. Check again in a few minutes.');
+    expect(s.maintenance.pending.single.isProcessing, isTrue);
+    // Pay again asks first, and Cancel changes nothing.
+    await tester.tap(_t('Pay again'));
+    await settle(tester);
+    expect(_t('If money was deducted, don’t pay again — contact the society office.'), findsOneWidget);
+    await tester.tap(_t('Cancel'));
+    await settle(tester);
+    expect(find.text('Credit or debit card'), findsNothing);
+    await tester.tap(_t('Pay again'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay again'));
+    await settle(tester);
+    expect(find.text('Credit or debit card'), findsOneWidget); // the way to pay is open again
+    await back(tester);
+    // Never locked for good: 15 minutes without word and the bill is to pay again.
+    await tester.pump(MaintenanceController.pendingFor);
+    await tester.pump();
+    expect((s.maintenance.pending.single.isProcessing, find.widgetWithText(PrimaryBtn, 'Pay').evaluate().length), (false, 1));
+    expect(_t('Payment pending'), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('Check status: the server now has the bill paid, so it moves to Paid', (tester) async {
+    _upiApp('Status=SUBMITTED&txnId=T1');
+    final repo = _Repo([_open1('o', 'October 2023')]);
+    final s = await _screen(tester, config: _upi, repo: repo);
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    await tester.tap(_t('UPI'));
+    await settle(tester);
+    await tester.tap(_t('PhonePe'));
+    await settle(tester);
+    repo.bills = [_paid1('o', 'October 2023')];
+    await tester.tap(_t('Check status'));
+    await settle(tester);
+    expect(s.toastMsg, 'Payment confirmed');
+    expect((s.maintenance.pending.length, s.maintenance.paid.length), (0, 1));
+    await tester.pump(MaintenanceController.pendingFor); // the old waiting timer must not undo it
+    await tester.pump();
+    expect(s.maintenance.paid.length, 1);
     await _close(tester);
   });
 

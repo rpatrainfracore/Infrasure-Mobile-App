@@ -110,9 +110,12 @@ UpiResult parseUpiResponse(String? raw) {
     f[part.substring(0, i).trim().toLowerCase()] = v.trim();
   }
   String? get(String k) => (f[k]?.isEmpty ?? true) ? null : f[k];
+  // Pending only when the app clearly says so and gives a reference to follow it with: a cancelled payment can come back
+  // as "SUBMITTED" with nothing, and that is not a payment.
+  final hasRef = get('txnid') != null || (get('approvalrefno') ?? get('approvalref')) != null;
   final status = switch ((get('status') ?? '').toUpperCase()) {
     'SUCCESS' || 'SUCCESSFUL' => UpiStatus.success,
-    'SUBMITTED' || 'PENDING' => UpiStatus.pending,
+    'SUBMITTED' || 'PENDING' when hasRef => UpiStatus.pending,
     _ => UpiStatus.failed,
   };
   return UpiResult(status, txnId: get('txnid'), responseCode: get('responsecode'), approvalRef: get('approvalrefno') ?? get('approvalref'), txnRef: get('txnref'));

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -56,6 +57,8 @@ class Bill {
 
   /// Past its due day and still to pay.
   bool overdue(DateTime now) => payment == null && dueDate != null && dueDate!.isBefore(DateTime(now.year, now.month, now.day));
+
+  Bill unpaid() => Bill(id: id, month: month, amount: amount, dueDate: dueDate, group: group);
 
   Bill paidWith(BillPayment p) => Bill(id: id, month: month, amount: amount, dueDate: dueDate, payment: p, group: group);
 }
@@ -304,6 +307,10 @@ class MaintenanceController extends ChangeNotifier {
   int _era = 0;
   bool _disposed = false;
 
+  /// A payment still waiting for its bank's word is given up on after this long: the bill can be paid again.
+  static const pendingFor = Duration(minutes: 15);
+  final _expiry = <String, Timer>{};
+
   List<Bill> get pending => [...?bills?.where((b) => !b.isPaid)];
   List<Bill> get paid => [...?bills?.where((b) => b.isPaid)];
 
@@ -318,11 +325,18 @@ class MaintenanceController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final t in _expiry.values) {
+      t.cancel();
+    }
     super.dispose();
   }
 
   void reset() {
     _era++;
+    for (final t in _expiry.values) {
+      t.cancel();
+    }
+    _expiry.clear();
     bills = null;
     err = null;
     loading = false;
@@ -339,7 +353,9 @@ class MaintenanceController extends ChangeNotifier {
     notifyListeners();
     try {
       final list = await repo.list(c, _context());
-      if (era == _era) bills = list;
+      // A payment waiting for confirmation stays so (the server does not know of it) until it expires.
+      final waiting = {for (final b in bills ?? const <Bill>[]) if (b.isProcessing) b.id: b.payment!};
+      if (era == _era) bills = [for (final b in list) b.payment == null && waiting[b.id] != null ? b.paidWith(waiting[b.id]!) : b];
     } catch (e) {
       debugPrint('Bills not loaded: ${e.runtimeType}');
       if (era == _era) err = 'We couldn’t load your bills';
@@ -381,12 +397,23 @@ class MaintenanceController extends ChangeNotifier {
     return repo.receipt(c, _context(), id);
   }
 
+  /// [p] never got confirmed: the bill is to pay again (unless something newer has happened to it).
+  void _giveUp(String id, BillPayment p) {
+    _expiry.remove(id);
+    final list = bills;
+    if (list == null || !list.any((b) => b.id == id && identical(b.payment, p))) return;
+    bills = [for (final b in list) b.id == id ? b.unpaid() : b];
+    notifyListeners();
+  }
+
   /// [bill] was paid (or is waiting for confirmation): it moves, and the server is told.
   void markPaid(Bill bill, BillPayment p) {
     final list = bills;
     final c = _client();
     if (list == null) return;
     bills = [for (final b in list) b.id == bill.id ? b.paidWith(p) : b];
+    _expiry.remove(bill.id)?.cancel();
+    if (!p.confirmed) _expiry[bill.id] = Timer(pendingFor, () => _giveUp(bill.id, p));
     notifyListeners();
     if (c != null) repo.record(c, _context(), bill, p).catchError((Object e) => debugPrint('Payment not recorded: ${e.runtimeType}')).ignore();
   }

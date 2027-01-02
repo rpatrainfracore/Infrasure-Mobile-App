@@ -52,7 +52,7 @@ void main() {
   group('parsing', () {
     test('the server\'s answer: the hero, and only the groups and facts it has', () {
       final p = parseMyProfile(sample());
-      expect((p.name, p.accountName, p.role, p.place, p.photoUrl), ('Pat Resident', 'Pat Resident', 'Owner · A-101', 'Test Tower', null));
+      expect((p.name, p.accountName, p.ownerName, p.role, p.place, p.photoUrl), ('Pat Resident', 'Pat Resident', 'Patricia Resident', 'Owner · A-101', 'Test Tower', null));
       expect([for (final g in p.groups) g.title], ['Contact details', 'Your flat']);
       final contact = {for (final (l, v) in p.groups.first.facts) l: v};
       expect(contact, {'Username': 'pat', 'Email': 'pat@example.test', 'Mobile': '9876543210', 'Account': 'Active · Verified'}); // the mobile came as a number

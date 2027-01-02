@@ -15,6 +15,7 @@ import '../widgets/box.dart';
 import '../widgets/controls.dart';
 import '../widgets/pill.dart';
 import '../widgets/pressable.dart';
+import '../widgets/sheet.dart';
 import 'feed_cards.dart';
 import 'pay_chooser.dart';
 
@@ -130,7 +131,17 @@ class _PendingTab extends StatelessWidget {
       _AnimatedBills(
         bills: bills,
         empty: const _Empty('All clear 🎉', 'Nothing to pay'),
-        card: (b) => _PendingCard(bill: b, now: now, onPay: () => showPay(context, s, b)),
+        card: (b) => _PendingCard(
+          bill: b,
+          now: now,
+          onPay: () => showPay(context, s, b),
+          onCheck: () => s.checkPayment(b),
+          onPayAgain: () async {
+            var again = false; // the way to pay opens once this sheet is gone: a sheet opened as another closes is ignored
+            await showGlassSheet(context, (_) => _PayAgainSheet(onConfirm: () => again = true));
+            if (again && context.mounted) showPay(context, s, b);
+          },
+        ),
       ),
     ]);
   }
@@ -168,10 +179,10 @@ class _Empty extends StatelessWidget {
 }
 
 class _PendingCard extends StatelessWidget {
-  const _PendingCard({required this.bill, required this.now, required this.onPay});
+  const _PendingCard({required this.bill, required this.now, required this.onPay, required this.onCheck, required this.onPayAgain});
   final Bill bill;
   final DateTime now;
-  final VoidCallback onPay;
+  final VoidCallback onPay, onCheck, onPayAgain;
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +197,16 @@ class _PendingCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(rupees(bill.amount), style: Txt.title(c.ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
             if (bill.isProcessing)
-              Padding(padding: const EdgeInsets.only(top: 6), child: Text('Waiting for ${bill.payment!.method} to confirm', style: Txt.sub(c.sub)))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Waiting for ${bill.payment!.method} to confirm', style: Txt.sub(c.sub)),
+                  Wrap(spacing: 20, children: [
+                    LinkBtn(bold: 'Check status', top: 6, onTap: onCheck),
+                    LinkBtn(bold: 'Pay again', top: 6, onTap: onPayAgain),
+                  ]),
+                ]),
+              )
             else if (due != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -354,4 +374,23 @@ class _SlotState extends State<_Slot> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => SizeTransition(sizeFactor: _curve, alignment: Alignment.topCenter, child: FadeTransition(opacity: _curve, child: widget.child));
+}
+
+/// Before paying a bill whose payment is still waiting: it may have gone through.
+class _PayAgainSheet extends StatelessWidget {
+  const _PayAgainSheet({required this.onConfirm});
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) => GlassSheet(
+        step: 0,
+        children: [
+          const SheetHead('Pay again?', 'If money was deducted, don’t pay again — contact the society office.'),
+          PrimaryBtn('Pay again', onTap: () {
+            Navigator.pop(context);
+            onConfirm();
+          }),
+          LinkBtn(bold: 'Cancel', top: 16, onTap: () => Navigator.pop(context)),
+        ],
+      );
 }

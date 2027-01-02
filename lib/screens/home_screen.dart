@@ -30,7 +30,8 @@ class HomeScreen extends StatelessWidget {
     final c = context.tokens;
     final h = DateTime.now().hour;
     final me = s.me;
-    final name = s.profile.data?.accountName ?? me?.name ?? DemoResidentData.firstName; // the account's own name; the owner's is in Profile
+    // The owner's name (the sign-in's, else the Profile's own record); only without one, the account's.
+    final name = me?.ownerName ?? s.profile.data?.ownerName ?? s.profile.data?.accountName ?? me?.name ?? DemoResidentData.firstName;
     // The chip: the building (the society's name before one is known) and the financial year being looked at.
     final fy = me == null ? s.financialYear : me.financialYearLabel;
     final chip = [me?.buildingName ?? ClientScope.nameOf(context), ?fy].join(' · ');

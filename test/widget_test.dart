@@ -644,8 +644,12 @@ void main() {
       expect((ok.status, ok.txnId, ok.responseCode, ok.approvalRef, ok.txnRef), (UpiStatus.success, 'AXI123', '00', '998877', 'INF1'));
       expect(parseUpiResponse('TXNID=X&STATUS=success&approvalRefNo=1').approvalRef, '1');
       expect(parseUpiResponse('status=Success').status, UpiStatus.success);
-      expect(parseUpiResponse('Status=SUBMITTED').status, UpiStatus.pending);
-      expect(parseUpiResponse('Status=PENDING').status, UpiStatus.pending);
+      // Pending only with a reference to follow it by; a "SUBMITTED" with nothing (what a cancel can come back as) is no payment.
+      expect(parseUpiResponse('Status=SUBMITTED&txnId=T1').status, UpiStatus.pending);
+      expect(parseUpiResponse('Status=PENDING&ApprovalRefNo=9').status, UpiStatus.pending);
+      for (final bare in ['Status=SUBMITTED', 'Status=PENDING', 'Status=SUBMITTED&txnId=&ApprovalRefNo=', 'Status=FAILURE&txnId=T1']) {
+        expect(parseUpiResponse(bare).status, UpiStatus.failed, reason: bare);
+      }
       expect(parseUpiResponse('Status=FAILURE&responseCode=ZD').status, UpiStatus.failed);
       for (final none in [null, '', 'garbage', 'Status=', 'Status=%E0%A4%A&txnId=%']) {
         expect(parseUpiResponse(none).status, UpiStatus.failed, reason: '$none');

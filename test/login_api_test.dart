@@ -616,7 +616,7 @@ void main() {
         'status': true,
         'data': {
           'account': {'name': 'Dhruvi Shah', 'username': 'dhruvi', 'email': 'dhruvi@example.com', 'mobile': 9876543210},
-          'owner': {'OwnerName': 'Dhruvi Shah', 'ResidenceType': 'Owner', 'LotNumber': 'B-1204', 'BuildingName': 'abc'},
+          'owner': {'OwnerName': 'Dhruvi S. Shah', 'ResidenceType': 'Owner', 'LotNumber': 'B-1204', 'BuildingName': 'abc'},
         },
       }));
       final s = await _loginScreen(tester, _app(_server(), mem: mem, profile: profile));
@@ -629,14 +629,13 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect((at(s), where(tester)), ('home', Paths.home));
-      expect(find.text('Dhruvi Shah'), findsOneWidget); // the greeting is the account's name, once the profile has it
-      expect(find.text('Dhruvi S. Shah'), findsNothing);
+      expect(find.text('Dhruvi S. Shah'), findsOneWidget); // the greeting is the owner's name, not the account's
       expect(find.text('abc · 2026-27'), findsOneWidget); // the building and the year
       expect(find.text('Aditi'), findsNothing);
 
       await goTo(tester, Paths.profile);
       await settle(tester);
-      for (final t in ['Dhruvi Shah', 'Owner · B-1204', 'abc', 'dhruvi', 'dhruvi@example.com', '9876543210']) {
+      for (final t in ['Dhruvi Shah', 'Dhruvi S. Shah', 'Owner · B-1204', 'abc', 'dhruvi', 'dhruvi@example.com', '9876543210']) {
         expect(find.text(t), findsWidgets, reason: t);
       }
       expect(find.text('Aditi Rao'), findsNothing);
