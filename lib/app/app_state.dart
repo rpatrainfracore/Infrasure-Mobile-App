@@ -74,6 +74,7 @@ class AppState extends ChangeNotifier {
     // The bell counts what these modules hold.
     maintenance.addListener(notifyListeners);
     approvals.addListener(notifyListeners);
+    profile.addListener(notifyListeners);
     bookings.addListener(notifyListeners);
     this.clients.onForbidden = () => permissions.forbidden(); // a 403 from any call: ask again now
   }
@@ -281,6 +282,7 @@ class AppState extends ChangeNotifier {
   /// The bell reads the approvals and bookings: ask for them once the modules the resident may use are known.
   void _loadNoticeSources() {
     if (me == null) return;
+    if (permissions.allows(AppModule.myProfile)) profile.load().ignore(); // Home greets the account's name
     if (permissions.allows(AppModule.myApprovals)) approvals.load().ignore();
     if (permissions.allows(AppModule.myBookings)) bookings.load().ignore();
   }

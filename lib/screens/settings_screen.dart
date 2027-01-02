@@ -10,6 +10,7 @@ import '../widgets/controls.dart';
 import '../widgets/box.dart';
 import '../widgets/layouts.dart';
 import '../widgets/pressable.dart';
+import '../widgets/sheet.dart';
 
 /// `#settings` — grouped rows, sync, sign out.
 class SettingsScreen extends StatelessWidget {
@@ -82,7 +83,26 @@ class SettingsScreen extends StatelessWidget {
         ),
         item('key', 'Change password', chev: true, last: true, onTap: () => context.push(Paths.password)),
       ]),
-      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => s.busyWhile(s.signOut))]),
+      group([item('out', 'Sign out', sub: 'Ends the session and biometric login on this phone', text: c.danger, last: true, onTap: () => showGlassSheet(context, (_) => _SignOutSheet(onConfirm: () => s.busyWhile(s.signOut))))]),
     ]);
   }
+}
+
+/// "Sign out of Infrasure?": nothing ends until the resident says so.
+class _SignOutSheet extends StatelessWidget {
+  const _SignOutSheet({required this.onConfirm});
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) => GlassSheet(
+        step: 0,
+        children: [
+          const SheetHead('Sign out of Infrasure?', 'You’ll need to sign in again, and biometric login on this phone is turned off.'),
+          PrimaryBtn('Sign out', onTap: () {
+            Navigator.pop(context);
+            onConfirm();
+          }),
+          LinkBtn(bold: 'Cancel', top: 16, onTap: () => Navigator.pop(context)),
+        ],
+      );
 }

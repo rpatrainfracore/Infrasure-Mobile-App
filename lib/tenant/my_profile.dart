@@ -3,11 +3,14 @@ import 'module_data.dart';
 /// The signed-in resident, as the society's server describes them (account and the owner record of their flat). Only
 /// what the server sends is here.
 class MyProfile {
-  const MyProfile({this.name, this.role, this.place, this.photoUrl, this.groups = const [], this.household = const []});
+  const MyProfile({this.name, this.accountName, this.role, this.place, this.photoUrl, this.groups = const [], this.household = const []});
   static const empty = MyProfile();
 
   /// The name the page is headed by, the pill under it ("Owner · A-101") and the line under that (the building).
   final String? name, role, place;
+
+  /// The signed-in user's own name (the account's), for the greeting; [name] falls back to the owner's.
+  final String? accountName;
 
   /// Their own photo, when the server has one.
   final String? photoUrl;
@@ -51,6 +54,7 @@ MyProfile parseMyProfile(Object? body) {
       ('Account', status()),
     ]),
     factGroup('Your flat', [
+      ('Owner', o.str('OwnerName')),
       ('Lot number', o.str('LotNumber')),
       ('Location', unit.isEmpty ? null : unit),
       ('Ownership', o.str('OwnershipType')),
@@ -80,7 +84,7 @@ MyProfile parseMyProfile(Object? body) {
     ]),
   ].whereType<FactGroup>().toList();
 
-  return MyProfile(name: name, role: role.isEmpty ? null : role, place: place, photoUrl: d.str('photo_url') ?? o.str('PhotoPathUrl'), groups: groups);
+  return MyProfile(name: name, accountName: a.str('name'), role: role.isEmpty ? null : role, place: place, photoUrl: d.str('photo_url') ?? o.str('PhotoPathUrl'), groups: groups);
 }
 
 const profilePath = '/api/mobile-app/my-profile';

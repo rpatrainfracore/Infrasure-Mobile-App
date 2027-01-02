@@ -52,12 +52,12 @@ void main() {
   group('parsing', () {
     test('the server\'s answer: the hero, and only the groups and facts it has', () {
       final p = parseMyProfile(sample());
-      expect((p.name, p.role, p.place, p.photoUrl), ('Pat Resident', 'Owner · A-101', 'Test Tower', null));
+      expect((p.name, p.accountName, p.role, p.place, p.photoUrl), ('Pat Resident', 'Pat Resident', 'Owner · A-101', 'Test Tower', null));
       expect([for (final g in p.groups) g.title], ['Contact details', 'Your flat']);
       final contact = {for (final (l, v) in p.groups.first.facts) l: v};
       expect(contact, {'Username': 'pat', 'Email': 'pat@example.test', 'Mobile': '9876543210', 'Account': 'Active · Verified'}); // the mobile came as a number
       final flat = {for (final (l, v) in p.groups[1].facts) l: v};
-      expect(flat, {'Lot number': 'A-101', 'Location': 'A · Floor 1 · Unit 101', 'Ownership': 'Individual', 'Used as': 'Residential', 'Status': 'Active', 'Possession': '15 Jan 2020'});
+      expect(flat, {'Owner': 'Patricia Resident', 'Lot number': 'A-101', 'Location': 'A · Floor 1 · Unit 101', 'Ownership': 'Individual', 'Used as': 'Residential', 'Status': 'Active', 'Possession': '15 Jan 2020'});
       expect(p.household, isEmpty);
     });
 
@@ -88,7 +88,7 @@ void main() {
 
     test('the name falls back to the owner record, the photo to the owner\'s file; nothing at all is empty', () {
       final p = parseMyProfile(sample(account: {'name': null}, owner: {'PhotoPathUrl': 'https://x.test/p.jpg'}));
-      expect((p.name, p.photoUrl), ('Patricia Resident', 'https://x.test/p.jpg'));
+      expect((p.name, p.accountName, p.photoUrl), ('Patricia Resident', null, 'https://x.test/p.jpg')); // the greeting then keeps the sign-in's name
       expect(parseMyProfile({'status': true, 'data': {'account': {}, 'owner': {}}}).isEmpty, isTrue);
       expect(parseMyProfile({'status': true, 'data': {}}).isEmpty, isTrue);
       expect(MyProfile.empty.isEmpty, isTrue);

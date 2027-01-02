@@ -2,6 +2,7 @@ import 'package:community_app/app/app.dart';
 import 'package:community_app/app/app_state.dart';
 import 'package:community_app/app/routes.dart';
 import 'package:community_app/core/network/client_api_client.dart';
+import 'package:community_app/widgets/controls.dart';
 import 'package:community_app/tenant/auth.dart';
 import 'package:community_app/tenant/buildings.dart';
 import 'package:community_app/tenant/client.dart';
@@ -628,7 +629,8 @@ void main() {
       await settle(tester);
       await settle(tester);
       expect((at(s), where(tester)), ('home', Paths.home));
-      expect(find.text('Dhruvi S. Shah'), findsOneWidget);
+      expect(find.text('Dhruvi Shah'), findsOneWidget); // the greeting is the account's name, once the profile has it
+      expect(find.text('Dhruvi S. Shah'), findsNothing);
       expect(find.text('abc · 2026-27'), findsOneWidget); // the building and the year
       expect(find.text('Aditi'), findsNothing);
 
@@ -644,6 +646,14 @@ void main() {
 
       await tester.ensureVisible(find.text('Sign out'));
       await tester.tap(find.text('Sign out'));
+      await settle(tester);
+      expect(find.textContaining('Sign out of'), findsOneWidget); // asked first
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect((where(tester), s.session == null), (Paths.settings, false)); // Cancel changes nothing
+      await tester.tap(find.text('Sign out'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(PrimaryBtn, 'Sign out'));
       await settle(tester);
       await settle(tester);
       expect((where(tester), s.session), (Paths.login, null));
