@@ -54,6 +54,7 @@ class ClientStore {
   static String _tokenKey(ClientConfig c) => 'token.${c.clientId}';
   static String _buildingKey(ClientConfig c) => 'building.${c.clientId}';
   static String _permissionsKey(ClientConfig c) => 'permissions.${c.clientId}';
+  static String _upiRefKey(ClientConfig c) => 'upiref.${c.clientId}';
 
   /// The saved society, its last settings and, if still valid, its session. Unreadable storage counts as empty and is cleared.
   Future<(ClientConfig?, Session?, ClientSettings?)> load() async {
@@ -113,6 +114,18 @@ class ClientStore {
   Future<bool> hideRecents(ClientConfig c) async => await _s.read(_hideKey(c)) == 'on';
   Future<void> saveHideRecents(ClientConfig c, bool on) => _s.write(_hideKey(c), on ? 'on' : 'off');
 
+  /// The `tr` sent to a UPI app for each bill (bill id → ref), kept for checking the payment with the backend later.
+  /// Stays after sign-out: it belongs to the bill.
+  Future<Map<String, String>> upiRefs(ClientConfig c) async {
+    try {
+      return (jsonDecode(await _s.read(_upiRefKey(c)) ?? '{}') as Map).cast<String, String>();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveUpiRef(ClientConfig c, String billId, String tr) async => _s.write(_upiRefKey(c), jsonEncode({...await upiRefs(c), billId: tr}));
+
   /// The username last signed in with, to fill in when the password is needed again.
   Future<String?> user(ClientConfig c) => _s.read(_userKey(c));
   Future<void> saveUser(ClientConfig c, String name) => _s.write(_userKey(c), name);
@@ -165,6 +178,7 @@ class ClientStore {
     await _s.delete(_tokenKey(c));
     await _s.delete(_buildingKey(c));
     await _s.delete(_permissionsKey(c));
+    await _s.delete(_upiRefKey(c));
     await _s.delete(_clientKey);
   }
 }

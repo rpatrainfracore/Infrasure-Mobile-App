@@ -593,7 +593,7 @@ class AppState extends ChangeNotifier {
     await brand.select(fresh.brand);
     if (old.logoFile != fresh.logoFile) await brand.forget(old.brand); // a new logo: the old one's colours go
     if (fresh.logoFile == null && old.logoFile != null) await logos.clear(c.clientId); // no logo any more
-    if (old.upiId != fresh.upiId || old.payeeName != fresh.payeeName || old.name != fresh.name) maintenance.reloadConfig(); // UPI follows the society's answer
+    if (old.upiId != fresh.upiId || old.upiMcc != fresh.upiMcc || old.payeeName != fresh.payeeName || old.name != fresh.name) maintenance.reloadConfig(); // UPI follows the society's answer
     notifyListeners();
     if (old.mobileToken != fresh.mobileToken) {
       // The settings call may have gone out with the old token (or none): ask again with this one.
@@ -868,6 +868,17 @@ class AppState extends ChangeNotifier {
     splash = false;
     notifyListeners();
     if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
+  }
+
+  /// Keeps the `tr` sent for [bill] on this phone, to check the payment with the backend later. A failure to save is not the payment's.
+  Future<void> saveUpiRef(Bill bill, String tr) async {
+    final c = client;
+    if (c == null) return;
+    try {
+      await clients.saveUpiRef(c, bill.id, tr);
+    } catch (e) {
+      debugPrint('UPI ref not saved: ${e.runtimeType}');
+    }
   }
 
   /// What a UPI app reported for [bill] ([ref] is the app's transaction ref). Failures change nothing.

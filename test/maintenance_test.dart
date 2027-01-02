@@ -236,6 +236,18 @@ void main() {
       expect((await release.fetch(erp({'upi_id': 'society@okhdfc'}), null)).upiId, 'society@okhdfc');
     });
 
+    test('the ERP\'s upi_mcc: read, kept with the society, passed on only when it is four digits', () async {
+      ClientConfig erp(Map<String, Object?> extra) => ClientConfig.fromErp({'client_id': '7007', 'client_name': 'Zephyr Court Residents', 'client_url': 'https://test.infrasure-tech.com', 'upi_id': 'society@okhdfc', ...extra}, regNo: '7007');
+      expect(erp({'upi_mcc': ' 8641 '}).upiMcc, '8641');
+      expect(erp({}).upiMcc, isNull);
+      expect(ClientConfig.fromJson(erp({'upi_mcc': '8641'}).toJson()).upiMcc, '8641');
+      expect(ClientConfig.fromJson(erp({'upi_mcc': '8641'}).withLogoFile(null).toJson()).upiMcc, '8641');
+      const repo = ClientPaymentConfig();
+      expect((await repo.fetch(erp({'upi_mcc': '8641'}), null)).merchantCode, '8641');
+      expect((await repo.fetch(erp({'upi_mcc': 864}), null)).merchantCode, isNull);
+      expect((await repo.fetch(erp({}), null)).merchantCode, isNull);
+    });
+
     test('the UPI ID and payee name are kept with the saved society', () {
       const c = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', upiId: 'society@okhdfc', payeeName: 'Zephyr RWA');
       final back = ClientConfig.fromJson(c.toJson());
@@ -550,6 +562,54 @@ void main() {
     await settle(tester);
     expect(_t('October 2023'), findsOneWidget); // the newest paid bill is first
     expect(find.textContaining('PhonePe'), findsWidgets); // the card, and the toast
+    await _close(tester);
+  });
+
+  testWidgets('UPI with a merchant code: mc and our own tr are sent, and the tr is saved with the bill; without one neither is', (tester) async {
+    final uris = _upiApp('');
+    final s = await _screen(tester, config: const PaymentConfig(upiId: 'society@okaxis', payeeName: 'Zephyr Court Residents', mcc: '8641'));
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    await tester.tap(_t('UPI'));
+    await settle(tester);
+    await tester.tap(_t('PhonePe'));
+    await settle(tester);
+    var q = Uri.parse(uris.single).queryParameters;
+    expect(q['mc'], '8641');
+    expect(RegExp(r'^INF\d{8}O[A-Z0-9]{6}$').hasMatch(q['tr']!), isTrue, reason: q['tr']); // INF + date + bill id "o" + random
+    expect((await s.clients.upiRefs(_society))['o'], q['tr']);
+    await tester.tap(_t('Retry'));
+    await settle(tester);
+    q = Uri.parse(uris.last).queryParameters;
+    expect(q['tr'], isNot(Uri.parse(uris.first).queryParameters['tr'])); // new for every attempt
+    expect((await s.clients.upiRefs(_society))['o'], q['tr']); // the latest one is kept
+    await tester.tap(_t('Choose another app'));
+    await settle(tester);
+    await back(tester);
+    await _close(tester);
+  });
+
+  testWidgets('UPI: the backend\'s order reference is sent as tr, with or without a merchant code; a failing order call sends none', (tester) async {
+    final uris = _upiApp('');
+    final s = await _screen(tester, config: _upi);
+    s.maintenance.orderRef = (b) async => 'ORD-${b.id}-77';
+    await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
+    await settle(tester);
+    await tester.tap(_t('UPI'));
+    await settle(tester);
+    await tester.tap(_t('PhonePe'));
+    await settle(tester);
+    var q = Uri.parse(uris.single).queryParameters;
+    expect((q['tr'], q.containsKey('mc')), ('ORDo77', false));
+    expect((await s.clients.upiRefs(_society))['o'], 'ORDo77');
+    s.maintenance.orderRef = (b) async => throw StateError('offline');
+    await tester.tap(_t('Retry'));
+    await settle(tester);
+    q = Uri.parse(uris.last).queryParameters;
+    expect((q.containsKey('tr'), q.containsKey('mc')), (false, false)); // a personal ID: no tr of ours
+    await tester.tap(_t('Choose another app'));
+    await settle(tester);
+    await back(tester);
     await _close(tester);
   });
 

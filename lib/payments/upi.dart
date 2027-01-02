@@ -23,14 +23,28 @@ final _rand = Random.secure();
 /// A fresh transaction reference for every attempt: "INF" + time + random digits, letters and digits only.
 String newTxnRef() => 'INF${DateTime.now().millisecondsSinceEpoch}${_rand.nextInt(1000000).toString().padLeft(6, '0')}';
 
-/// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, am, cu, tn, tr. [tr]
-/// (a merchant's order reference) is left out when null: a UPI ID that is not a registered merchant's can be refused
-/// by the UPI apps for carrying one. Each
+/// A reference for one payment attempt at a bill, for a merchant UPI ID: "INF" + yyyyMMdd + the bill's id + random,
+/// capital letters and digits only, at most 35 characters.
+String newBillRef(String billId, [DateTime? now]) {
+  final d = now ?? DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  final rnd = List.generate(6, (_) => chars[_rand.nextInt(chars.length)]).join();
+  final id = billId.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  return 'INF${d.year}${two(d.month)}${two(d.day)}${id.length <= 18 ? id : id.substring(0, 18)}$rnd';
+}
+
+/// The merchant category code the ERP sent ("upi_mcc"): four digits, else none.
+String? upiMcc(String? v) => v != null && RegExp(r'^\d{4}$').hasMatch(v.trim()) ? v.trim() : null;
+
+/// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, mc, am, cu, tn, tr. [mc]
+/// (the merchant code) and [tr] (a merchant's order reference) are left out when null: a UPI ID that is not a registered
+/// merchant's can be refused by the UPI apps for carrying either. Each
 /// value is cleaned first (see below) and encoded once. The UPI ID goes as it is, '@' included: some apps do not decode
 /// "%40" in pa. The rest have spaces as %20 (some apps misread '+').
-String upiUri({required String pa, required String pn, required double amount, required String tn, String? tr}) {
+String upiUri({required String pa, required String pn, required double amount, required String tn, String? mc, String? tr}) {
   String enc(String v) => Uri.encodeComponent(v);
-  return 'upi://pay?pa=${upiId(pa)}&pn=${enc(upiPayee(pn))}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${enc(upiNote(tn))}${tr == null ? '' : '&tr=${upiRef(tr)}'}';
+  return 'upi://pay?pa=${upiId(pa)}&pn=${enc(upiPayee(pn))}${mc == null ? '' : '&mc=$mc'}&am=${amount.toStringAsFixed(2)}&cu=INR&tn=${enc(upiNote(tn))}${tr == null ? '' : '&tr=${upiRef(tr)}'}';
 }
 
 String _squash(String v, int max) {

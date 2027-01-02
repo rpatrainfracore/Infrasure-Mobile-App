@@ -220,8 +220,11 @@ DateTime? _shortDate(String? s) {
 
 /// Where a society takes UPI payments: its merchant UPI ID and the name the resident's UPI app shows.
 class PaymentConfig {
-  const PaymentConfig({this.upiId, this.payeeName});
-  final String? upiId, payeeName;
+  const PaymentConfig({this.upiId, this.payeeName, this.mcc});
+  final String? upiId, payeeName, mcc;
+
+  /// The merchant code, when the ERP sent a good one (four digits).
+  String? get merchantCode => upiMcc(mcc);
 
   /// UPI can be offered only with a UPI ID that looks like one: never a made-up one.
   bool get upiReady => upiId != null && vpaError(upiId!) == null;
@@ -262,7 +265,7 @@ class ClientPaymentConfig implements PaymentConfigRepository {
   Future<PaymentConfig> _society(ClientConfig c, SessionContext? x) {
     final id = c.upiId?.trim();
     if (id == null || vpaError(id) != null) return fallback.fetch(c, x);
-    return Future.value(PaymentConfig(upiId: id, payeeName: c.payeeName ?? c.name));
+    return Future.value(PaymentConfig(upiId: id, payeeName: c.payeeName ?? c.name, mcc: c.upiMcc));
   }
 }
 
@@ -294,6 +297,9 @@ class MaintenanceController extends ChangeNotifier {
   bool loading = false;
   String? err;
   PaymentConfig? config;
+
+  /// A payment order's reference from the society's backend, when it has such an API (none yet): what `tr` carries.
+  Future<String?> Function(Bill bill)? orderRef;
 
   int _era = 0;
   bool _disposed = false;

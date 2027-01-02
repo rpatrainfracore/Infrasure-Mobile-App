@@ -587,10 +587,20 @@ void main() {
       expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Green Co', '4250.00', 'INR', 'Maintenance - October'));
     });
 
+    test('merchant code and bill reference: four digits or none; INF + date + bill id + random, capitals and digits, at most 35', () {
+      expect([for (final v in ['8641', ' 8641 ', '864', '86411', 'abcd', '', null]) upiMcc(v)], ['8641', '8641', null, null, null, null, null]);
+      final r = newBillRef('b-12 x', DateTime(2027, 1, 2));
+      expect(RegExp(r'^INF20270102B12X[A-Z0-9]{6}$').hasMatch(r), isTrue, reason: r);
+      final long = newBillRef('a' * 40, DateTime(2027, 11, 22));
+      expect((long.length, RegExp(r'^[A-Z0-9]{35}$').hasMatch(long)), (35, true));
+      expect(newBillRef('1') == newBillRef('1'), isFalse);
+    });
+
     test('payment link, the NPCI way: pa trimmed, lower case and with a plain @; pn, tn and tr cleaned and cut; order fixed', () {
       final uri = upiUri(pa: '\n  Society.Name@OkHDFC \t', pn: 'Infracore Technologies (Dhruvi)', amount: 500, tn: 'Maintenance – August · Monthly Maintenance', tr: 'INF-123 456');
       expect(uri, 'upi://pay?pa=society.name@okhdfc&pn=Infracore%20Technologies%20Dhruvi&am=500.00&cu=INR&tn=Maintenance%20-%20August%20Monthly%20Maintenance&tr=INF123456');
       expect(upiUri(pa: 'a@b', pn: 'n', amount: 5, tn: 't'), 'upi://pay?pa=a@b&pn=n&am=5.00&cu=INR&tn=t'); // no tr given: none sent
+      expect(upiUri(pa: 'a@b', pn: 'n', amount: 5, tn: 't', mc: '8641', tr: 'INF1'), 'upi://pay?pa=a@b&pn=n&mc=8641&am=5.00&cu=INR&tn=t&tr=INF1');
       expect(uri.contains('%40'), isFalse); // the @ is never encoded
       expect(uri.contains('+'), isFalse); // spaces are %20
       expect(uri.contains('%25'), isFalse); // nothing is encoded twice

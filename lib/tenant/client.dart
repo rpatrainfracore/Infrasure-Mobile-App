@@ -55,6 +55,7 @@ class ClientConfig {
     this.mobileToken,
     this.upiId,
     this.payeeName,
+    this.upiMcc,
   });
 
   /// From the central ERP's `GET /api/mobile-app/client` `data`. [regNo] is the number the resident typed. Any field
@@ -80,6 +81,7 @@ class ClientConfig {
       mobileToken: str('mobile_token'),
       upiId: str('upi_id') ?? str('vpa') ?? str('upi'),
       payeeName: str('payee_name') ?? str('upi_name'),
+      upiMcc: str('upi_mcc'),
     );
   }
 
@@ -109,6 +111,9 @@ class ClientConfig {
   /// ERP sent them: [PaymentConfig] checks the ID before UPI is offered, and the name falls back to [name].
   final String? upiId, payeeName;
 
+  /// The society's merchant category code (the ERP's `upi_mcc`), sent as `mc` when it has one: a registered merchant's ID.
+  final String? upiMcc;
+
   /// Its look: its downloaded ERP logo and the colours read from it; Infrasure's while it has none.
   BrandConfig get brand => BrandConfig(name: name, logoAsset: infrasure.logoAsset, logoFile: logoFile);
 
@@ -123,6 +128,7 @@ class ClientConfig {
   ClientConfig _with({Object? logoFile = _same, Object? mobileToken = _same}) => ClientConfig(
         upiId: upiId,
         payeeName: payeeName,
+        upiMcc: upiMcc,
         clientId: clientId,
         regNo: regNo,
         name: name,
@@ -161,6 +167,7 @@ class ClientConfig {
         'amcDueDate': amcDueDate,
         'upiId': upiId,
         'payeeName': payeeName,
+        'upiMcc': upiMcc,
       };
 
   factory ClientConfig.fromJson(Map<String, Object?> j) {
@@ -181,6 +188,7 @@ class ClientConfig {
       amcDueDate: j['amcDueDate'] as String?,
       upiId: j['upiId'] as String?,
       payeeName: j['payeeName'] as String?,
+      upiMcc: j['upiMcc'] as String?,
     );
   }
 
