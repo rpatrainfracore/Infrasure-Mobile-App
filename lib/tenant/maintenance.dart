@@ -243,11 +243,23 @@ class UnsetPaymentConfig implements PaymentConfigRepository {
 /// name from the same answer or else the society's own. A missing or malformed ID is no UPI: [fallback] (a debug
 /// build's test ID, else nothing) answers instead.
 class ClientPaymentConfig implements PaymentConfigRepository {
-  const ClientPaymentConfig([this.fallback = const UnsetPaymentConfig()]);
+  const ClientPaymentConfig([this.fallback = const UnsetPaymentConfig(), this.fallbackFirst = false]);
   final PaymentConfigRepository fallback;
 
+  /// A debug or profile build given a test UPI ID uses it before the society's (to tell a problem in the app from one in
+  /// the society's ID). Only ever true with [debugPaymentConfig], which has nothing in a release build.
+  final bool fallbackFirst;
+
   @override
-  Future<PaymentConfig> fetch(ClientConfig c, SessionContext? x) {
+  Future<PaymentConfig> fetch(ClientConfig c, SessionContext? x) async {
+    if (fallbackFirst) {
+      final test = await fallback.fetch(c, x);
+      if (test.upiReady) return test;
+    }
+    return _society(c, x);
+  }
+
+  Future<PaymentConfig> _society(ClientConfig c, SessionContext? x) {
     final id = c.upiId?.trim();
     if (id == null || vpaError(id) != null) return fallback.fetch(c, x);
     return Future.value(PaymentConfig(upiId: id, payeeName: c.payeeName ?? c.name));

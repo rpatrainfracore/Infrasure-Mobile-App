@@ -229,6 +229,11 @@ void main() {
       final withDebug = ClientPaymentConfig(debugPaymentConfig(release: false, id: 'debug.test@invalid'));
       expect((await withDebug.fetch(erp({'upi_id': 'nope'}), null)).upiId, 'debug.test@invalid');
       expect((await withDebug.fetch(erp({'upi_id': 'society@okhdfc'}), null)).upiId, 'society@okhdfc'); // the society's own wins
+      // A build with a test ID asks for it first; a release build has none, so the society's stands.
+      final first = ClientPaymentConfig(debugPaymentConfig(release: false, id: 'debug.test@invalid'), true);
+      expect((await first.fetch(erp({'upi_id': 'society@okhdfc'}), null)).upiId, 'debug.test@invalid');
+      final release = ClientPaymentConfig(debugPaymentConfig(release: true, id: 'debug.test@invalid'), true);
+      expect((await release.fetch(erp({'upi_id': 'society@okhdfc'}), null)).upiId, 'society@okhdfc');
     });
 
     test('the UPI ID and payee name are kept with the saved society', () {

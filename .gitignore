@@ -57,6 +57,8 @@ android/key.properties
 
 # ERP settings with the real token (env/erp.example.json is the template)
 env/erp.json
+# A resident's own UPI ID for a debug/profile control test: {"DEBUG_UPI_ID": "name@bank"}
+env/debug_upi.json
 
 # Gradle build reports and outputs
 android/build/

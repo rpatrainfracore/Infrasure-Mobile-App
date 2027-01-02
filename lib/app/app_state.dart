@@ -102,7 +102,7 @@ class AppState extends ChangeNotifier {
 
   /// The resident's bills and the society's payment settings. Until the society's server serves them it runs on the demo
   /// bills; UPI comes from the ERP's client answer (a debug or profile build may be given a test UPI ID instead).
-  late final maintenance = MaintenanceController(_maintenanceRepo ?? DemoOrServerMaintenance(HttpMaintenanceRepository(clients, refresh: (c, s) => auth.refresh(c, s))), _paymentConfigRepo ?? ClientPaymentConfig(debugPaymentConfig()), () => client, () => me);
+  late final maintenance = MaintenanceController(_maintenanceRepo ?? DemoOrServerMaintenance(HttpMaintenanceRepository(clients, refresh: (c, s) => auth.refresh(c, s))), _paymentConfigRepo ?? ClientPaymentConfig(debugPaymentConfig(), true), () => client, () => me);
   final PermissionRepository? _permissionRepo;
   final MyBuildingRepository? _myBuildingRepo;
 
