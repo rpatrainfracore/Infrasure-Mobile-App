@@ -76,6 +76,15 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
     if (mounted) setState(() => _apps = apps);
   }
 
+  /// The backend's order reference when it gives one (and it has letters or digits), else one of ours, never made before.
+  Future<String> _newRef() async {
+    try {
+      final order = await widget.state.maintenance.orderRef?.call(widget.bill);
+      if (order != null && upiRef(order).isNotEmpty) return upiRef(order);
+    } catch (_) {} // no order reference: carry on as without the API
+    return widget.state.newUpiRef(widget.bill);
+  }
+
   Future<void> _pay(UpiApp app) async {
     if (_step == _Step.paying || !_config.upiReady) return; // a double tap opens one payment
     final attempt = ++_attempt;
@@ -83,26 +92,23 @@ class _UpiSheetState extends State<UpiSheet> with WidgetsBindingObserver {
       _step = _Step.paying;
       _app = app;
     });
-    String? raw, tr; // tr: the backend's order reference if it gives one, else ours but only for a merchant ID (one with mc)
+    final bill = widget.bill;
+    final tr = await _newRef(); // new for every attempt, Retry too
+    await widget.state.saveUpiAttempt(bill, tr, app: app.label);
+    String? raw;
     try {
-      final mc = _config.merchantCode;
-      try {
-        final order = await widget.state.maintenance.orderRef?.call(widget.bill);
-        tr = order == null || upiRef(order).isEmpty ? null : upiRef(order);
-      } catch (_) {} // no order reference: carry on as without the API
-      tr ??= mc == null ? null : newBillRef(widget.bill.id); // new for every attempt
-      if (tr != null) await widget.state.saveUpiRef(widget.bill, tr);
-      final link = upiUri(pa: _config.upiId!, pn: _payee, amount: widget.bill.amount, tn: _note, mc: mc, tr: tr);
+      final link = upiUri(pa: _config.upiId!, pn: _payee, amount: bill.amount, tn: _note, mc: _config.merchantCode, tr: tr);
       if (kDebugMode) debugPrint(describeUpiLink(link)); // masked; never in a release build
       raw = await widget.channel.pay(app, link);
     } on PlatformException {
       raw = null;
     }
+    final r = parseUpiResponse(raw);
+    widget.state.saveUpiAttempt(bill, tr, result: r.status.name).ignore();
     if (!mounted || attempt != _attempt) return;
     _giveUp?.cancel();
-    final r = parseUpiResponse(raw);
     if (r.status == UpiStatus.failed) return setState(() => _step = _Step.failed);
-    widget.state.upiResult(widget.bill, app.label, tr ?? newTxnRef(), r);
+    widget.state.upiResult(bill, app.label, tr, r);
     Navigator.pop(context);
   }
 

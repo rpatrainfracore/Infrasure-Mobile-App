@@ -870,14 +870,26 @@ class AppState extends ChangeNotifier {
     if (locked) later(500, unlock); // the fingerprint prompt opens by itself once the splash has gone
   }
 
-  /// Keeps the `tr` sent for [bill] on this phone, to check the payment with the backend later. A failure to save is not the payment's.
-  Future<void> saveUpiRef(Bill bill, String tr) async {
+  /// A `tr` for a new UPI attempt at [bill], never one this phone has made before.
+  Future<String> newUpiRef(Bill bill) async {
+    final c = client;
+    final used = c == null ? <String>{} : {for (final l in (await clients.upiAttempts(c)).values) for (final a in l) '${a['tr']}'};
+    return newBillRef(bill.id, used: used);
+  }
+
+  /// Keeps the attempt [tr] at [bill] on this phone (its time, amount and UPI app the first time; its [result] later), to
+  /// check the payment with the backend later. A failure to save is not the payment's.
+  Future<void> saveUpiAttempt(Bill bill, String tr, {String? app, String? result}) async {
     final c = client;
     if (c == null) return;
     try {
-      await clients.saveUpiRef(c, bill.id, tr);
+      await clients.saveUpiAttempt(c, bill.id, {
+        'tr': tr,
+        if (app != null) ...{'at': DateTime.now().toIso8601String(), 'amount': bill.amount, 'app': app, 'result': 'started'},
+        'result': ?result,
+      });
     } catch (e) {
-      debugPrint('UPI ref not saved: ${e.runtimeType}');
+      debugPrint('UPI attempt not saved: ${e.runtimeType}');
     }
   }
 

@@ -20,18 +20,20 @@ String? vpaError(String v) {
 
 final _rand = Random.secure();
 
-/// A fresh transaction reference for every attempt: "INF" + time + random digits, letters and digits only.
-String newTxnRef() => 'INF${DateTime.now().millisecondsSinceEpoch}${_rand.nextInt(1000000).toString().padLeft(6, '0')}';
-
-/// A reference for one payment attempt at a bill, for a merchant UPI ID: "INF" + yyyyMMdd + the bill's id + random,
-/// capital letters and digits only, at most 35 characters.
-String newBillRef(String billId, [DateTime? now]) {
+/// A reference for one payment attempt at a bill: "INF" + yyyyMMddHHmmss + the bill's id + 4 random, capital letters and
+/// digits only, at most 35 characters (a long bill id is cut; the time and the random never are). One in [used] (the
+/// references already made on this phone) is never made again: a new random is drawn.
+String newBillRef(String billId, {DateTime? now, Set<String> used = const {}}) {
   final d = now ?? DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  final rnd = List.generate(6, (_) => chars[_rand.nextInt(chars.length)]).join();
   final id = billId.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-  return 'INF${d.year}${two(d.month)}${two(d.day)}${id.length <= 18 ? id : id.substring(0, 18)}$rnd';
+  final head = 'INF${d.year}${two(d.month)}${two(d.day)}${two(d.hour)}${two(d.minute)}${two(d.second)}${id.length <= 14 ? id : id.substring(0, 14)}';
+  String ref;
+  do {
+    ref = head + List.generate(4, (_) => chars[_rand.nextInt(chars.length)]).join();
+  } while (used.contains(ref));
+  return ref;
 }
 
 /// The merchant category code the ERP sent ("upi_mcc"): four digits, else none.
@@ -39,7 +41,7 @@ String? upiMcc(String? v) => v != null && RegExp(r'^\d{4}$').hasMatch(v.trim()) 
 
 /// The upi://pay link the way NPCI's linking spec and the UPI apps want it, in this order: pa, pn, mc, am, cu, tn, tr. [mc]
 /// (the merchant code) and [tr] (a merchant's order reference) are left out when null: a UPI ID that is not a registered
-/// merchant's can be refused by the UPI apps for carrying either. Each
+/// merchant's can be refused by the UPI apps for carrying [mc]. Each
 /// value is cleaned first (see below) and encoded once. The UPI ID goes as it is, '@' included: some apps do not decode
 /// "%40" in pa. The rest have spaces as %20 (some apps misread '+').
 String upiUri({required String pa, required String pn, required double amount, required String tn, String? mc, String? tr}) {

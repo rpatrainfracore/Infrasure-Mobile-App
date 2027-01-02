@@ -248,6 +248,21 @@ void main() {
       expect((await repo.fetch(erp({}), null)).merchantCode, isNull);
     });
 
+    test('the attempts (tr) stay after sign-out and go when the society is forgotten; an unreadable save counts as none', () async {
+      final mem = MemoryStore();
+      final st = ClientStore(mem);
+      await st.saveUpiAttempt(_society, 'b1', {'tr': 'INF1', 'result': 'started', 'amount': 5.0});
+      await st.saveUpiAttempt(_society, 'b1', {'tr': 'INF1', 'result': 'success'});
+      await st.saveUpiAttempt(_society, 'b1', {'tr': 'INF2'});
+      expect([for (final a in (await st.upiAttempts(_society))['b1']!) (a['tr'], a['result'], a['amount'])], [('INF1', 'success', 5.0), ('INF2', null, null)]);
+      await st.signOut(_society);
+      expect((await st.upiAttempts(_society)).keys, ['b1']);
+      await st.forget(_society);
+      expect(await st.upiAttempts(_society), isEmpty);
+      await mem.write('upiref.7007', 'not json');
+      expect(await st.upiAttempts(_society), isEmpty);
+    });
+
     test('the UPI ID and payee name are kept with the saved society', () {
       const c = ClientConfig(clientId: '7007', regNo: '7007', name: 'Zephyr Court Residents', baseUrl: 'https://test.infrasure-tech.com', upiId: 'society@okhdfc', payeeName: 'Zephyr RWA');
       final back = ClientConfig.fromJson(c.toJson());
@@ -548,7 +563,8 @@ void main() {
     await settle(tester);
     final q = Uri.parse(uris.single).queryParameters;
     expect((q['pa'], q['pn'], q['am'], q['cu'], q['tn']), ('society@okaxis', 'Zephyr Court Residents', '4250.00', 'INR', 'Maintenance - October 2023'));
-    expect(q.containsKey('tr'), isFalse); // a merchant's order reference is not sent
+    expect(RegExp(r'^INF\d{14}O[A-Z0-9]{4}$').hasMatch(q['tr']!), isTrue, reason: q['tr']); // our own reference, even on a personal ID
+    expect(q.containsKey('mc'), isFalse); // no merchant code from the ERP: none sent
     await tester.pump(); // the leaving bill is dropped after its animation
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
@@ -558,6 +574,8 @@ void main() {
     expect(_t('All clear 🎉'), findsOneWidget);
     expect(_t('October 2023'), findsNothing);
     expect(repo.recorded.length, 1);
+    final att = (await s.clients.upiAttempts(_society))['o']!.single;
+    expect((att['result'], att['app'], repo.recorded.single.$2), ('success', 'PhonePe', att['tr'])); // the bill's reference is the tr sent
     await tester.tap(_t('Paid (2)'));
     await settle(tester);
     expect(_t('October 2023'), findsOneWidget); // the newest paid bill is first
@@ -565,7 +583,7 @@ void main() {
     await _close(tester);
   });
 
-  testWidgets('UPI with a merchant code: mc and our own tr are sent, and the tr is saved with the bill; without one neither is', (tester) async {
+  testWidgets('UPI: a new tr on every attempt (Retry too), kept per bill with its time, amount, app and result; mc only with a merchant code', (tester) async {
     final uris = _upiApp('');
     final s = await _screen(tester, config: const PaymentConfig(upiId: 'society@okaxis', payeeName: 'Zephyr Court Residents', mcc: '8641'));
     await tester.tap(find.widgetWithText(PrimaryBtn, 'Pay'));
@@ -576,20 +594,22 @@ void main() {
     await settle(tester);
     var q = Uri.parse(uris.single).queryParameters;
     expect(q['mc'], '8641');
-    expect(RegExp(r'^INF\d{8}O[A-Z0-9]{6}$').hasMatch(q['tr']!), isTrue, reason: q['tr']); // INF + date + bill id "o" + random
-    expect((await s.clients.upiRefs(_society))['o'], q['tr']);
+    expect(RegExp(r'^INF\d{14}O[A-Z0-9]{4}$').hasMatch(q['tr']!), isTrue, reason: q['tr']); // INF + date and time + bill id "o" + random
+    final first = q['tr'];
     await tester.tap(_t('Retry'));
     await settle(tester);
     q = Uri.parse(uris.last).queryParameters;
-    expect(q['tr'], isNot(Uri.parse(uris.first).queryParameters['tr'])); // new for every attempt
-    expect((await s.clients.upiRefs(_society))['o'], q['tr']); // the latest one is kept
+    expect(q['tr'], isNot(first)); // new for every attempt
+    final kept = (await s.clients.upiAttempts(_society))['o']!;
+    expect([for (final a in kept) a['tr']], [first, q['tr']]); // both kept, oldest first
+    expect((kept.last['app'], kept.last['amount'], kept.last['result'], DateTime.tryParse('${kept.last['at']}') != null), ('PhonePe', 4250.0, 'failed', true)); // the app answered nothing
     await tester.tap(_t('Choose another app'));
     await settle(tester);
     await back(tester);
     await _close(tester);
   });
 
-  testWidgets('UPI: the backend\'s order reference is sent as tr, with or without a merchant code; a failing order call sends none', (tester) async {
+  testWidgets('UPI: the backend\'s order reference is sent as tr, with or without a merchant code; a failing order call falls back to ours', (tester) async {
     final uris = _upiApp('');
     final s = await _screen(tester, config: _upi);
     s.maintenance.orderRef = (b) async => 'ORD-${b.id}-77';
@@ -601,12 +621,13 @@ void main() {
     await settle(tester);
     var q = Uri.parse(uris.single).queryParameters;
     expect((q['tr'], q.containsKey('mc')), ('ORDo77', false));
-    expect((await s.clients.upiRefs(_society))['o'], 'ORDo77');
+    expect([for (final a in (await s.clients.upiAttempts(_society))['o']!) a['tr']], ['ORDo77']);
     s.maintenance.orderRef = (b) async => throw StateError('offline');
     await tester.tap(_t('Retry'));
     await settle(tester);
     q = Uri.parse(uris.last).queryParameters;
-    expect((q.containsKey('tr'), q.containsKey('mc')), (false, false)); // a personal ID: no tr of ours
+    expect(RegExp(r'^INF\d{14}O[A-Z0-9]{4}$').hasMatch(q['tr']!), isTrue, reason: q['tr']); // no backend reference: ours, on a personal ID too
+    expect(q.containsKey('mc'), isFalse);
     await tester.tap(_t('Choose another app'));
     await settle(tester);
     await back(tester);

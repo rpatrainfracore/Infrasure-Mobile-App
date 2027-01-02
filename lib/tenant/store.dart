@@ -114,17 +114,33 @@ class ClientStore {
   Future<bool> hideRecents(ClientConfig c) async => await _s.read(_hideKey(c)) == 'on';
   Future<void> saveHideRecents(ClientConfig c, bool on) => _s.write(_hideKey(c), on ? 'on' : 'off');
 
-  /// The `tr` sent to a UPI app for each bill (bill id → ref), kept for checking the payment with the backend later.
-  /// Stays after sign-out: it belongs to the bill.
-  Future<Map<String, String>> upiRefs(ClientConfig c) async {
+  /// Every `tr` sent to a UPI app, by bill id, oldest first: {tr, at, amount, app, result}. Kept for checking the payments
+  /// with the backend later; stays after sign-out (it belongs to the bill). shortcut: never trimmed, a few hundred bytes a
+  /// payment; cut it once the verify API has confirmed old ones.
+  Future<Map<String, List<Map<String, Object?>>>> upiAttempts(ClientConfig c) async {
     try {
-      return (jsonDecode(await _s.read(_upiRefKey(c)) ?? '{}') as Map).cast<String, String>();
+      final m = jsonDecode(await _s.read(_upiRefKey(c)) ?? '{}') as Map;
+      return {
+        for (final e in m.entries)
+          if (e.value is List) '${e.key}': [for (final a in e.value as List) if (a is Map) a.cast<String, Object?>()],
+      };
     } catch (_) {
       return {};
     }
   }
 
-  Future<void> saveUpiRef(ClientConfig c, String billId, String tr) async => _s.write(_upiRefKey(c), jsonEncode({...await upiRefs(c), billId: tr}));
+  /// Adds the attempt [a] (its `tr` is its key) to [billId]'s, or updates the one with the same `tr`.
+  Future<void> saveUpiAttempt(ClientConfig c, String billId, Map<String, Object?> a) async {
+    final all = await upiAttempts(c);
+    final list = all[billId] ?? [];
+    final i = list.indexWhere((x) => x['tr'] == a['tr']);
+    if (i < 0) {
+      list.add(a);
+    } else {
+      list[i] = {...list[i], ...a};
+    }
+    await _s.write(_upiRefKey(c), jsonEncode({...all, billId: list}));
+  }
 
   /// The username last signed in with, to fill in when the password is needed again.
   Future<String?> user(ClientConfig c) => _s.read(_userKey(c));

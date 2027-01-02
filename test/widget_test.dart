@@ -578,9 +578,7 @@ void main() {
     });
 
     test('payment link: every value encoded, two decimals, INR, a fresh ref each time', () {
-      final a = newTxnRef(), b = newTxnRef();
-      expect(a == b, isFalse);
-      expect(RegExp(r'^[A-Z0-9]{10,35}$').hasMatch(a), isTrue, reason: a);
+      const a = 'INF20270102030405B12XQ7ZK';
       final uri = upiUri(pa: ' society@okaxis ', pn: 'Green & Co', amount: 4250, tn: 'Maintenance – October', tr: a);
       expect(uri, 'upi://pay?pa=society@okaxis&pn=Green%20Co&am=4250.00&cu=INR&tn=Maintenance%20-%20October&tr=$a');
       final q = Uri.parse(uri).queryParameters;
@@ -589,11 +587,18 @@ void main() {
 
     test('merchant code and bill reference: four digits or none; INF + date + bill id + random, capitals and digits, at most 35', () {
       expect([for (final v in ['8641', ' 8641 ', '864', '86411', 'abcd', '', null]) upiMcc(v)], ['8641', '8641', null, null, null, null, null]);
-      final r = newBillRef('b-12 x', DateTime(2027, 1, 2));
-      expect(RegExp(r'^INF20270102B12X[A-Z0-9]{6}$').hasMatch(r), isTrue, reason: r);
-      final long = newBillRef('a' * 40, DateTime(2027, 11, 22));
-      expect((long.length, RegExp(r'^[A-Z0-9]{35}$').hasMatch(long)), (35, true));
-      expect(newBillRef('1') == newBillRef('1'), isFalse);
+      final r = newBillRef('b-12 x', now: DateTime(2027, 1, 2, 3, 4, 5));
+      expect(RegExp(r'^INF20270102030405B12X[A-Z0-9]{4}$').hasMatch(r), isTrue, reason: r);
+      final long = newBillRef('a' * 40, now: DateTime(2027, 11, 22, 23, 59, 58));
+      expect((long.length, RegExp(r'^INF20271122235958A{14}[A-Z0-9]{4}$').hasMatch(long)), (35, true)); // the bill id is cut, the time and random stay
+      expect(newBillRef('\u2014', now: DateTime(2027, 1, 2)).length, 21); // no usable bill id: still a full reference
+      // 1000 made one after another, each told of the earlier ones (as the phone tells it): no two the same, in the same second too.
+      final used = <String>{};
+      final at = DateTime(2027, 1, 2, 3, 4, 5);
+      for (var i = 0; i < 1000; i++) {
+        final x = newBillRef('b1', now: at, used: used);
+        expect(used.add(x), isTrue, reason: x);
+      }
     });
 
     test('payment link, the NPCI way: pa trimmed, lower case and with a plain @; pn, tn and tr cleaned and cut; order fixed', () {
